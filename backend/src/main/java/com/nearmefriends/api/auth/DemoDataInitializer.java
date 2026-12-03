@@ -28,7 +28,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Ensures baseline demo accounts exist and keep active discoverable presence across fresh
@@ -97,6 +97,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     private final LocationSharingPreferenceRepository locationPrefRepository;
     private final UserLocationRepository locationRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactionTemplate;
 
     public DemoDataInitializer(
         UserRepository userRepository,
@@ -105,7 +106,8 @@ public class DemoDataInitializer implements ApplicationRunner {
         PrivacySettingsRepository privacyRepository,
         LocationSharingPreferenceRepository locationPrefRepository,
         UserLocationRepository locationRepository,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        TransactionTemplate transactionTemplate
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -114,19 +116,19 @@ public class DemoDataInitializer implements ApplicationRunner {
         this.locationPrefRepository = locationPrefRepository;
         this.locationRepository = locationRepository;
         this.passwordEncoder = passwordEncoder;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        try {
-            Instant now = Instant.now();
-            Instant expiresAt = now.plus(7, ChronoUnit.DAYS);
-            for (DemoSeedSpec spec : DEMO_ACCOUNTS) {
-                ensureDemoAccount(spec, now, expiresAt);
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(7, ChronoUnit.DAYS);
+        for (DemoSeedSpec spec : DEMO_ACCOUNTS) {
+            try {
+                transactionTemplate.executeWithoutResult(status -> ensureDemoAccount(spec, now, expiresAt));
+            } catch (Exception ex) {
+                log.warn("Skipped demo seed initialization for {}: {}", spec.email(), ex.getMessage());
             }
-        } catch (Exception ex) {
-            log.warn("Skipped demo seed initialization: {}", ex.getMessage());
         }
     }
 
@@ -141,7 +143,7 @@ public class DemoDataInitializer implements ApplicationRunner {
             user.setDateOfBirth(LocalDate.of(2000, 5, 15));
             user.setStatus(UserStatus.ACTIVE);
             user.setEmailVerifiedAt(now);
-            user = userRepository.save(user);
+            user = userRepository.saveAndFlush(user);
 
             UserRole role = new UserRole();
             role.setUserId(user.getId());
@@ -163,7 +165,7 @@ public class DemoDataInitializer implements ApplicationRunner {
         if (profile.getGender() == null || profile.getGender().isBlank()) {
             profile.setGender(spec.gender());
         }
-        profileRepository.save(profile);
+        profileRepository.saveAndFlush(profile);
 
         PrivacySettings privacy = privacyRepository.findById(persisted.getId()).orElseGet(() -> {
             PrivacySettings ps = new PrivacySettings();
@@ -175,7 +177,7 @@ public class DemoDataInitializer implements ApplicationRunner {
             ps.setShowOnlineStatus(true);
             return ps;
         });
-        privacyRepository.save(privacy);
+        privacyRepository.saveAndFlush(privacy);
 
         LocationSharingPreference locPref = locationPrefRepository.findById(persisted.getId()).orElseGet(() -> {
             LocationSharingPreference lp = new LocationSharingPreference();
@@ -186,7 +188,7 @@ public class DemoDataInitializer implements ApplicationRunner {
         locPref.setDefaultRadiusKm(10);
         locPref.setPrecisionMode(LocationPrecisionMode.APPROXIMATE);
         locPref.setTtlMinutes(240);
-        locationPrefRepository.save(locPref);
+        locationPrefRepository.saveAndFlush(locPref);
 
         locationRepository.upsertLocation(
             persisted.getId(),

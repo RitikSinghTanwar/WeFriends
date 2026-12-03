@@ -71,6 +71,11 @@ app:
   storage:
     local-dir: ${MEDIA_STORAGE_DIR:../infrastructure/docker/data/media}
     max-profile-photo-bytes: 5242880
+  call:
+    stun-urls: ${CALL_STUN_URLS:stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478}
+    turn-urls: ${CALL_TURN_URLS:}
+    turn-username: ${CALL_TURN_USERNAME:}
+    turn-credential: ${CALL_TURN_CREDENTIAL:}
 
 springdoc:
   api-docs:

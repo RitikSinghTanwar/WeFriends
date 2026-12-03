@@ -84,16 +84,22 @@ class WebSocketAuthChannelInterceptorTest {
         String topic = "/topic/conversations/" + conversationId;
         String sendDest = "/app/conversations/" + conversationId + "/send";
         String typingDest = "/app/conversations/" + conversationId + "/typing";
+        String callDest = "/app/conversations/" + conversationId + "/call";
 
         assertDoesNotThrow(() -> interceptor.preSend(stompFrame(StompCommand.SUBSCRIBE, topic, member), channel));
         assertDoesNotThrow(() -> interceptor.preSend(stompFrame(StompCommand.SEND, sendDest, member), channel));
         assertDoesNotThrow(() -> interceptor.preSend(stompFrame(StompCommand.SEND, typingDest, member), channel));
+        assertDoesNotThrow(() -> interceptor.preSend(stompFrame(StompCommand.SEND, callDest, member), channel));
         assertDoesNotThrow(() -> interceptor.preSend(
             stompFrame(StompCommand.SUBSCRIBE, "/user/queue/conversations", outsider),
             channel
         ));
         assertDoesNotThrow(() -> interceptor.preSend(
             stompFrame(StompCommand.SUBSCRIBE, "/user/queue/relationships", outsider),
+            channel
+        ));
+        assertDoesNotThrow(() -> interceptor.preSend(
+            stompFrame(StompCommand.SUBSCRIBE, "/user/queue/calls", outsider),
             channel
         ));
 
@@ -108,6 +114,10 @@ class WebSocketAuthChannelInterceptorTest {
         assertThrows(
             AccessDeniedException.class,
             () -> interceptor.preSend(stompFrame(StompCommand.SEND, typingDest, outsider), channel)
+        );
+        assertThrows(
+            AccessDeniedException.class,
+            () -> interceptor.preSend(stompFrame(StompCommand.SEND, callDest, outsider), channel)
         );
         assertThrows(
             AccessDeniedException.class,

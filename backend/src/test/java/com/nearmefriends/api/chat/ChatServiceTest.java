@@ -9,6 +9,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.nearmefriends.api.chat.ChatDtos.CallMediaType;
+import com.nearmefriends.api.chat.ChatDtos.CallSignalEvent;
+import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
+import com.nearmefriends.api.chat.ChatDtos.CallSignalType;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.SocialEvents.DirectMessageSentEvent;
@@ -230,6 +234,50 @@ class ChatServiceTest {
         assertEquals(originalMsgId, view.replyTo().messageId());
         assertEquals(bob, view.replyTo().senderId());
         assertEquals("Are we meeting at 6?", view.replyTo().body());
+    }
+
+    @Test
+    void sendCallSignalRequiresFriendshipAndConversationMembership() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        ConversationMember m1 = member(convId, alice);
+        ConversationMember m2 = member(convId, bob);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(false);
+
+        CallSignalRequest offer = new CallSignalRequest(
+            "call-123",
+            CallSignalType.OFFER,
+            CallMediaType.VIDEO,
+            "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n",
+            null
+        );
+
+        assertThrows(ForbiddenException.class, () -> chatService.sendCallSignal(alice, convId, offer));
+
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
+        when(userRepository.findById(alice)).thenReturn(Optional.of(activeUser(alice, "Alice")));
+        when(profileRepository.findById(alice)).thenReturn(Optional.empty());
+
+        chatService.sendCallSignal(alice, convId, offer);
+        verify(messagingTemplate).convertAndSendToUser(
+            eq(bob.toString()),
+            eq("/queue/calls"),
+            org.mockito.ArgumentMatchers.argThat((CallSignalEvent evt) ->
+                "call-123".equals(evt.callId())
+                    && evt.signalType() == CallSignalType.OFFER
+                    && evt.mediaType() == CallMediaType.VIDEO
+                    && evt.actorId().equals(alice)
+            )
+        );
     }
 
     private static ConversationMember member(UUID convId, UUID userId) {

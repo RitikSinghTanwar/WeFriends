@@ -1,5 +1,9 @@
 package com.nearmefriends.api.chat;
 
+import com.nearmefriends.api.chat.ChatDtos.CallMediaType;
+import com.nearmefriends.api.chat.ChatDtos.CallSignalEvent;
+import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
+import com.nearmefriends.api.chat.ChatDtos.CallSignalType;
 import com.nearmefriends.api.chat.ChatDtos.ChatPeerSummary;
 import com.nearmefriends.api.chat.ChatDtos.ChatStreamEvent;
 import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
@@ -299,6 +303,54 @@ public class ChatService {
             access.peerId().toString(),
             "/queue/conversations",
             typingEvent
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public void sendCallSignal(UUID actorId, UUID conversationId, CallSignalRequest request) {
+        if (request == null || request.signalType() == null || request.callId() == null || request.callId().isBlank()) {
+            throw new BadRequestException("Valid call signal payload is required");
+        }
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        if (!relationshipAccessLookup.areFriends(actorId, access.peerId())) {
+            throw new ForbiddenException("Only friends in an active conversation can call each other");
+        }
+
+        if ((request.signalType() == CallSignalType.OFFER || request.signalType() == CallSignalType.ANSWER)
+            && (request.sdp() == null || request.sdp().isBlank())) {
+            throw new BadRequestException("Session description is required for this call signal");
+        }
+        if (request.signalType() == CallSignalType.ICE_CANDIDATE
+            && (request.candidate() == null || request.candidate().isBlank())) {
+            throw new BadRequestException("ICE candidate is required");
+        }
+
+        User actor = userRepository.findById(actorId).orElse(null);
+        UserProfile actorProfile = profileRepository.findById(actorId).orElse(null);
+        String actorName = actorProfile != null
+            ? actorProfile.getDisplayName()
+            : (actor != null ? actor.getFullName() : "Friend");
+        String actorAvatar = actorProfile != null
+            ? mediaStorageService.resolveMediaUrl(actorProfile.getAvatarKey())
+            : null;
+        CallMediaType mediaType = request.mediaType() != null ? request.mediaType() : CallMediaType.AUDIO;
+
+        CallSignalEvent event = new CallSignalEvent(
+            request.callId().trim(),
+            conversationId,
+            actorId,
+            actorName,
+            actorAvatar,
+            request.signalType(),
+            mediaType,
+            request.sdp(),
+            request.candidate(),
+            Instant.now()
+        );
+        messagingTemplate.convertAndSendToUser(
+            access.peerId().toString(),
+            "/queue/calls",
+            event
         );
     }
 

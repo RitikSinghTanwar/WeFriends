@@ -56,6 +56,40 @@ export const chatStreamEventSchema = z.object({
   timestamp: z.string(),
 });
 
+export const callMediaTypeSchema = z.enum(["AUDIO", "VIDEO"]);
+export const callSignalTypeSchema = z.enum([
+  "OFFER",
+  "RINGING",
+  "ANSWER",
+  "ICE_CANDIDATE",
+  "DECLINE",
+  "BUSY",
+  "HANGUP",
+]);
+
+export const callSignalEventSchema = z.object({
+  callId: z.string(),
+  conversationId: z.string(),
+  actorId: z.string(),
+  actorDisplayName: z.string(),
+  actorAvatarUrl: z.string().nullable().optional(),
+  signalType: callSignalTypeSchema,
+  mediaType: callMediaTypeSchema.nullable().optional(),
+  sdp: z.string().nullable().optional(),
+  candidate: z.string().nullable().optional(),
+  timestamp: z.string(),
+});
+
+export const iceServersResponseSchema = z.object({
+  iceServers: z.array(
+    z.object({
+      urls: z.array(z.string()),
+      username: z.string().nullable().optional(),
+      credential: z.string().nullable().optional(),
+    })
+  ),
+});
+
 export type MessageStatus = z.infer<typeof messageStatusSchema>;
 export type ChatPeerSummaryDto = z.infer<typeof chatPeerSummarySchema>;
 export type ReplyPreviewDto = z.infer<typeof replyPreviewSchema>;
@@ -63,6 +97,9 @@ export type MessageViewDto = z.infer<typeof messageViewSchema>;
 export type ConversationSummaryDto = z.infer<typeof conversationSummarySchema>;
 export type MessagePageResponseDto = z.infer<typeof messagePageResponseSchema>;
 export type ChatStreamEventDto = z.infer<typeof chatStreamEventSchema>;
+export type CallMediaType = z.infer<typeof callMediaTypeSchema>;
+export type CallSignalType = z.infer<typeof callSignalTypeSchema>;
+export type CallSignalEventDto = z.infer<typeof callSignalEventSchema>;
 
 export function getChatWebSocketUrl(): string {
   const url = new URL(API_BASE_URL);
@@ -147,5 +184,36 @@ export async function sendTypingSignal(
   await apiFetch<void>(`/api/v1/conversations/${conversationId}/typing`, {
     method: "POST",
     body: JSON.stringify({ typing }),
+  });
+}
+
+export interface CallSignalPayload {
+  callId: string;
+  signalType: CallSignalType;
+  mediaType?: CallMediaType;
+  sdp?: string | null;
+  candidate?: string | null;
+}
+
+export async function sendCallSignalRest(
+  conversationId: string,
+  payload: CallSignalPayload
+): Promise<void> {
+  await apiFetch<void>(`/api/v1/conversations/${conversationId}/call`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchCallIceServers(): Promise<RTCIceServer[]> {
+  const data = await apiFetch<unknown>("/api/v1/conversations/ice-servers", {
+    cache: "no-store",
+  });
+  const parsed = iceServersResponseSchema.parse(data);
+  return parsed.iceServers.map((entry) => {
+    const server: RTCIceServer = { urls: entry.urls };
+    if (entry.username) server.username = entry.username;
+    if (entry.credential) server.credential = entry.credential;
+    return server;
   });
 }

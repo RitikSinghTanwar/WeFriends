@@ -1,16 +1,22 @@
 package com.nearmefriends.api.chat;
 
+import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
+import com.nearmefriends.api.chat.ChatDtos.IceServerConfig;
+import com.nearmefriends.api.chat.ChatDtos.IceServersResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.StartConversationRequest;
 import com.nearmefriends.api.chat.ChatDtos.TypingSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
+import com.nearmefriends.api.config.CallProperties;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import jakarta.validation.Valid;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,10 +34,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/conversations")
 public class ChatController {
 
-    private final ChatService chatService;
+    private static final List<String> DEFAULT_OPEN_STUN_URLS = List.of(
+        "stun:stun.l.google.com:19302",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun.cloudflare.com:3478"
+    );
 
-    public ChatController(ChatService chatService) {
+    private final ChatService chatService;
+    private final CallProperties callProperties;
+
+    public ChatController(ChatService chatService, @Autowired(required = false) CallProperties callProperties) {
         this.chatService = chatService;
+        this.callProperties = callProperties;
     }
 
     @GetMapping
@@ -104,5 +118,42 @@ public class ChatController {
     ) {
         chatService.sendTyping(principal.userId(), conversationId, request != null && request.typing());
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{conversationId}/call")
+    public ResponseEntity<Void> sendCallSignal(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody CallSignalRequest request
+    ) {
+        chatService.sendCallSignal(principal.userId(), conversationId, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/ice-servers")
+    public IceServersResponse getIceServers() {
+        List<IceServerConfig> servers = new ArrayList<>();
+        List<String> stunUrls = callProperties != null && callProperties.stunUrls() != null
+            ? callProperties.stunUrls().stream().filter(u -> u != null && !u.isBlank()).toList()
+            : List.of();
+        servers.add(new IceServerConfig(
+            stunUrls.isEmpty() ? DEFAULT_OPEN_STUN_URLS : stunUrls,
+            null,
+            null
+        ));
+
+        if (callProperties != null && callProperties.turnUrls() != null) {
+            List<String> turnUrls = callProperties.turnUrls().stream()
+                .filter(u -> u != null && !u.isBlank())
+                .toList();
+            if (!turnUrls.isEmpty()) {
+                servers.add(new IceServerConfig(
+                    turnUrls,
+                    callProperties.turnUsername(),
+                    callProperties.turnCredential()
+                ));
+            }
+        }
+        return new IceServersResponse(servers);
     }
 }

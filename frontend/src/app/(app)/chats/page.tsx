@@ -19,10 +19,12 @@ import {
   Loader2,
   MessageCircle,
   MessageSquarePlus,
+  Phone,
   Reply,
   Search,
   Send,
   ShieldAlert,
+  Video,
   Wifi,
   WifiOff,
   X,
@@ -40,6 +42,7 @@ import { useCurrentUser } from "@/hooks/use-auth";
 import { useChatStomp } from "@/hooks/use-chat-stomp";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { startCall } from "@/lib/webrtc-call";
 import {
   fetchConversationMessages,
   fetchConversations,
@@ -353,9 +356,17 @@ function ChatsWorkspace() {
   const friendsQuery = useQuery({
     queryKey: ["friends"],
     queryFn: fetchFriends,
-    enabled: isAuthenticated && newChatOpen,
+    enabled: isAuthenticated,
     retry: false,
   });
+
+  const friendIds = useMemo(
+    () => new Set((friendsQuery.data ?? []).map((f) => f.userId)),
+    [friendsQuery.data]
+  );
+  const canCallActivePeer = Boolean(
+    activeConversation && friendIds.has(activeConversation.peer.userId)
+  );
 
   useEffect(() => {
     if (activeId && (activeConversation?.unreadCount ?? 0) > 0) {
@@ -1000,10 +1011,53 @@ function ChatsWorkspace() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {canCallActivePeer && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 w-9 rounded-xl p-0"
+                        aria-label="Start audio call"
+                        title="Audio call"
+                        onClick={() =>
+                          void startCall({
+                            conversationId: activeConversation.id,
+                            peer: activeConversation.peer,
+                            mediaType: "AUDIO",
+                          })
+                        }
+                      >
+                        <Phone className="h-4 w-4 text-[var(--primary)]" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 w-9 rounded-xl p-0"
+                        aria-label="Start video call"
+                        title="Video call"
+                        onClick={() =>
+                          void startCall({
+                            conversationId: activeConversation.id,
+                            peer: activeConversation.peer,
+                            mediaType: "VIDEO",
+                          })
+                        }
+                      >
+                        <Video className="h-4 w-4 text-[var(--primary)]" />
+                      </Button>
+                      <span
+                        aria-hidden="true"
+                        className="mx-0.5 h-5 w-px bg-[var(--border)]"
+                      />
+                    </>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="h-9 w-9 rounded-xl p-0"
                     aria-label="Block user"
                     onClick={() => setConfirmBlockOpen(true)}
                   >
@@ -1013,6 +1067,7 @@ function ChatsWorkspace() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="h-9 w-9 rounded-xl p-0"
                     aria-label="Report user"
                     onClick={() => setReportUserOpen(true)}
                   >

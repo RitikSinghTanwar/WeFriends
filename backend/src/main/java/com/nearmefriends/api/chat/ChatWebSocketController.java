@@ -1,5 +1,6 @@
 package com.nearmefriends.api.chat;
 
+import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.TypingSignalRequest;
 import com.nearmefriends.api.security.AuthenticatedUser;
@@ -63,6 +64,16 @@ public class ChatWebSocketController {
     ) {
         UUID userId = requireUserId(principal);
         chatService.markDelivered(userId, conversationId);
+    }
+
+    @MessageMapping("/conversations/{conversationId}/call")
+    public void handleCallSignal(
+        @DestinationVariable UUID conversationId,
+        @Payload CallSignalRequest payload,
+        Principal principal
+    ) {
+        UUID userId = requireUserId(principal);
+        chatService.sendCallSignal(userId, conversationId, payload);
     }
 
     private UUID requireUserId(Principal principal) {

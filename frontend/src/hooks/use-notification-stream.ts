@@ -5,6 +5,11 @@ import { Client } from "@stomp/stompjs";
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { ensureFreshAccessToken } from "@/lib/api-client";
 import {
+  handleIncomingCallSignal,
+  registerCallStompSender,
+} from "@/lib/webrtc-call";
+import {
+  callSignalEventSchema,
   chatStreamEventSchema,
   getChatWebSocketUrl,
   markConversationDelivered,
@@ -321,10 +326,37 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
             // Ignore malformed conversation event frame
           }
         });
+
+        client.subscribe("/user/queue/calls", (frame) => {
+          try {
+            const event = callSignalEventSchema.parse(JSON.parse(frame.body));
+            void handleIncomingCallSignal(event);
+          } catch {
+            // Ignore malformed call signaling frame
+          }
+        });
+
+        registerCallStompSender((conversationId, payload) => {
+          if (!client.connected) return false;
+          client.publish({
+            destination: `/app/conversations/${conversationId}/call`,
+            body: JSON.stringify(payload),
+          });
+          return true;
+        });
       },
-      onDisconnect: () => setStompConnected(false),
-      onWebSocketClose: () => setStompConnected(false),
-      onStompError: () => setStompConnected(false),
+      onDisconnect: () => {
+        setStompConnected(false);
+        registerCallStompSender(null);
+      },
+      onWebSocketClose: () => {
+        setStompConnected(false);
+        registerCallStompSender(null);
+      },
+      onStompError: () => {
+        setStompConnected(false);
+        registerCallStompSender(null);
+      },
     });
 
     const syncOnVisibility = () => {
@@ -350,6 +382,7 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
     return () => {
       window.removeEventListener("focus", syncOnVisibility);
       document.removeEventListener("visibilitychange", syncOnVisibility);
+      registerCallStompSender(null);
       setStompConnected(false);
       void client.deactivate();
     };

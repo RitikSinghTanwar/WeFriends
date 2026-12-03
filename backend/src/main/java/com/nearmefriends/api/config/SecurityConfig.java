@@ -30,7 +30,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties({CorsProperties.class, AuthProperties.class, StorageProperties.class})
+@EnableConfigurationProperties({
+    CorsProperties.class,
+    AuthProperties.class,
+    StorageProperties.class,
+    CallProperties.class
+})
 public class SecurityConfig {
 
     @Bean

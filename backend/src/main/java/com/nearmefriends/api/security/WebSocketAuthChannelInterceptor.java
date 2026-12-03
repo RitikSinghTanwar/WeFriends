@@ -22,7 +22,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
     private static final Pattern TOPIC_CONVERSATION_PATTERN =
         Pattern.compile("^/topic/conversations/([0-9a-fA-F-]{36})$");
     private static final Pattern APP_CONVERSATION_PATTERN =
-        Pattern.compile("^/app/conversations/([0-9a-fA-F-]{36})/(send|typing|read|delivered)$");
+        Pattern.compile("^/app/conversations/([0-9a-fA-F-]{36})/(send|typing|read|delivered|call)$");
 
     private final JwtService jwtService;
     private final ConversationMembershipChecker membershipChecker;
@@ -67,7 +67,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             if (destination.equals("/user/queue/conversations")
                 || destination.equals("/user/queue/errors")
                 || destination.equals("/user/queue/notifications")
-                || destination.equals("/user/queue/relationships")) {
+                || destination.equals("/user/queue/relationships")
+                || destination.equals("/user/queue/calls")) {
                 return message;
             }
             UUID conversationId = extractConversationId(TOPIC_CONVERSATION_PATTERN, destination);

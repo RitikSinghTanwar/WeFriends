@@ -1,5 +1,7 @@
 package com.nearmefriends.api.chat;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -133,5 +135,22 @@ class ChatControllerTest {
             )
             .andExpect(status().isNoContent());
         verify(chatService).markRead(userId, convId);
+
+        mockMvc.perform(
+                get("/api/v1/conversations/ice-servers")
+                    .cookie(new Cookie(CookieService.ACCESS_COOKIE, jwt))
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.iceServers[0].urls[0]").exists());
+
+        mockMvc.perform(
+                post("/api/v1/conversations/" + convId + "/call")
+                    .with(csrf())
+                    .cookie(new Cookie(CookieService.ACCESS_COOKIE, jwt))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"callId\":\"c1\",\"signalType\":\"HANGUP\",\"mediaType\":\"AUDIO\"}")
+            )
+            .andExpect(status().isNoContent());
+        verify(chatService).sendCallSignal(eq(userId), eq(convId), any());
     }
 }

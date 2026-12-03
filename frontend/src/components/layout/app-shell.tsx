@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { CallOverlay } from "@/components/calls/call-overlay";
 import { Avatar } from "@/components/ui/avatar";
 import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -371,6 +372,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </aside>
         </div>
       )}
+      <CallOverlay />
     </div>
   );
 }

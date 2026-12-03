@@ -101,4 +101,57 @@ public final class ChatDtos {
         Instant timestamp
     ) {
     }
+
+    public enum CallMediaType {
+        AUDIO,
+        VIDEO
+    }
+
+    public enum CallSignalType {
+        OFFER,
+        RINGING,
+        ANSWER,
+        ICE_CANDIDATE,
+        DECLINE,
+        BUSY,
+        HANGUP
+    }
+
+    public record CallSignalRequest(
+        @NotBlank(message = "Call ID is required")
+        @Size(max = 64, message = "Call ID is too long")
+        String callId,
+        @NotNull(message = "Signal type is required")
+        CallSignalType signalType,
+        CallMediaType mediaType,
+        @Size(max = 65536, message = "SDP payload is too large")
+        String sdp,
+        @Size(max = 8192, message = "ICE candidate payload is too large")
+        String candidate
+    ) {
+    }
+
+    public record CallSignalEvent(
+        String callId,
+        UUID conversationId,
+        UUID actorId,
+        String actorDisplayName,
+        String actorAvatarUrl,
+        CallSignalType signalType,
+        CallMediaType mediaType,
+        String sdp,
+        String candidate,
+        Instant timestamp
+    ) {
+    }
+
+    public record IceServerConfig(
+        List<String> urls,
+        String username,
+        String credential
+    ) {
+    }
+
+    public record IceServersResponse(List<IceServerConfig> iceServers) {
+    }
 }

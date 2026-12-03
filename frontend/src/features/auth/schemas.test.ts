@@ -1,32 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { registerSchema } from "./schemas";
 
-describe("registerSchema 18+ age gate and password policy", () => {
-  it("rejects users under 18 years old", () => {
-    const today = new Date();
-    const under18Dob = `${today.getFullYear() - 17}-01-01`;
-
+describe("registerSchema validation and password policy", () => {
+  it("rejects weak passwords", () => {
     const result = registerSchema.safeParse({
-      fullName: "Young User",
-      email: "young@example.com",
-      dateOfBirth: under18Dob,
+      fullName: "Aarav Sharma",
+      email: "aarav@example.com",
       city: "Bengaluru",
-      password: "Password123!",
-      confirmPassword: "Password123!",
+      password: "weak",
+      confirmPassword: "weak",
       acceptPolicies: true,
     });
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.some((i) => i.path.includes("dateOfBirth"))).toBe(true);
+      expect(result.error.issues.some((i) => i.path.includes("password"))).toBe(true);
     }
   });
 
-  it("accepts verified adult registration input", () => {
+  it("accepts simple registration input without age gate", () => {
     const result = registerSchema.safeParse({
       fullName: "Aarav Sharma",
       email: "aarav@example.com",
-      dateOfBirth: "1999-05-15",
       city: "Bengaluru",
       password: "Password123!",
       confirmPassword: "Password123!",
@@ -40,7 +35,6 @@ describe("registerSchema 18+ age gate and password policy", () => {
     const result = registerSchema.safeParse({
       fullName: "Aarav Sharma",
       email: "aarav@example.com",
-      dateOfBirth: "1999-05-15",
       password: "Password123!",
       confirmPassword: "Password123!",
       acceptPolicies: false,

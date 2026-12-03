@@ -1,6 +1,6 @@
 {
-  "name": "Near Me Friends",
-  "short_name": "NearMeFriends",
+  "name": "Doodle",
+  "short_name": "Doodle",
   "description": "Discover People. Build Connections. Find Your Community.",
   "start_url": "/discover",
   "scope": "/",

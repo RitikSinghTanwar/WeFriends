@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
-  Compass,
   LayoutGrid,
   Loader2,
   LocateFixed,
   Map as MapIcon,
+  MapPin,
   Menu,
   Search,
   SlidersHorizontal,
@@ -685,7 +685,7 @@ export default function DiscoverPage() {
       {isAuthenticated ? (
         !canQueryLiveDiscovery ? (
           <EmptyState
-            icon={Compass}
+            icon={MapPin}
             title="Location is off"
             description="Turn on location to discover people nearby."
             action={
@@ -708,7 +708,7 @@ export default function DiscoverPage() {
           </div>
         ) : (nearbyCardsQuery.data?.items.length ?? 0) === 0 ? (
           <EmptyState
-            icon={Compass}
+            icon={MapPin}
             title="No nearby people match your filters"
             description="Try a wider radius or another interest."
           />

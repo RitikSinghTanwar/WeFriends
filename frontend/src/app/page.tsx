@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Compass,
   Lock,
   MapPin,
   MessageCircle,
@@ -25,15 +24,15 @@ export default function HomePage() {
           <div className="space-y-6 lg:col-span-7">
             <Badge variant="default">
               <Sparkles className="h-3.5 w-3.5" />
-              Adults 18+ · India Launch Edition
+              Discover · Connect · Chat
             </Badge>
             <h1 className="text-4xl font-bold tracking-tight text-[var(--foreground)] sm:text-5xl">
               Discover People. Build Connections. Find Your Community.
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-[var(--muted-foreground)] sm:text-lg">
-              Near Me Friends helps verified adults discover nearby people who
-              share real interests—through privacy-safe maps, profile cards,
-              mutual friendships, social feeds, and real-time chat.
+              Doodle helps people discover nearby friends who share real
+              interests—through privacy-safe maps, profile cards, mutual
+              friendships, social feeds, and real-time chat.
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -41,14 +40,14 @@ export default function HomePage() {
                 href="/register"
                 className={buttonVariants({ variant: "primary", size: "lg" })}
               >
-                Create 18+ Account
+                Create Account
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/discover"
                 className={buttonVariants({ variant: "outline", size: "lg" })}
               >
-                <Compass className="h-4 w-4 text-[var(--primary)]" />
+                <MapPin className="h-4 w-4 text-[var(--primary)]" />
                 Open Map
               </Link>
             </div>
@@ -143,11 +142,11 @@ export default function HomePage() {
             <CardContent className="p-6">
               <ShieldCheck className="h-5 w-5 text-[var(--primary)]" />
               <h2 className="mt-3 font-semibold text-[var(--foreground)]">
-                Safety & 18+ Gate
+                Safety & Privacy Controls
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted-foreground)]">
-                One-tap blocking, reporting, location pause, and strict adult-only
-                MVP access.
+                One-tap blocking, reporting, and location pause to keep your
+                space safe.
               </p>
             </CardContent>
           </Card>
@@ -158,7 +157,7 @@ export default function HomePage() {
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs text-[var(--muted-foreground)] sm:px-6">
           <p className="inline-flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-[var(--primary)]" />
-            Near Me Friends
+            Doodle
           </p>
           <div className="flex items-center gap-4">
             <Link href="/privacy" className="hover:text-[var(--foreground)]">

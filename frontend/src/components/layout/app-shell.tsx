@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
-  Compass,
   LogOut,
+  MapPin,
   Menu,
   MessageCircle,
   Newspaper,
@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/use-auth";
 import { useNotificationStream } from "@/hooks/use-notification-stream";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,7 @@ import { fetchMyProfile } from "@/services/profile";
 import { useUiStore } from "@/store/ui-store";
 
 const PRIMARY_TABS = [
-  { href: "/discover", label: "Discover", icon: Compass },
+  { href: "/discover", label: "Discover", icon: MapPin },
   { href: "/feed", label: "Feed", icon: Newspaper },
   { href: "/chats", label: "Chats", icon: MessageCircle },
   { href: "/friends", label: "Friends", icon: Users },
@@ -112,9 +113,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               <Link
                 href="/discover"
-                className="truncate text-sm font-bold tracking-tight text-[var(--foreground)] sm:text-lg"
+                className="truncate text-[var(--foreground)]"
               >
-                Near Me Friends
+                <BrandWordmark className="text-xl sm:text-2xl" />
               </Link>
             </div>
 
@@ -232,8 +233,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <div>
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
-                <p className="text-base font-bold text-[var(--foreground)]">
-                  Near Me Friends
+                <p className="text-[var(--foreground)]">
+                  <BrandWordmark className="text-xl" />
                 </p>
                 <button
                   type="button"

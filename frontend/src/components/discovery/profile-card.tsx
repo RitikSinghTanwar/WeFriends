@@ -54,7 +54,7 @@ export function ProfileCard({
             </span>
           </div>
           <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            {person.bio || "Nearby on Near Me Friends"}
+            {person.bio || "Nearby on Doodle"}
           </p>
         </div>
       </div>

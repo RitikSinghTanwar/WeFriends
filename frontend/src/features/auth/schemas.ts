@@ -1,17 +1,5 @@
 import { z } from "zod";
 
-function isAtLeast18(dobString: string): boolean {
-  const dob = new Date(dobString);
-  if (Number.isNaN(dob.getTime())) return false;
-  const today = new Date();
-  let age = today.getFullYear() - dob.getFullYear();
-  const monthDiff = today.getMonth() - dob.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
-    age -= 1;
-  }
-  return age >= 18;
-}
-
 const strongPasswordSchema = z
   .string()
   .min(10, "Password must be at least 10 characters")
@@ -32,10 +20,6 @@ export const registerSchema = z
       .min(2, "Full name must be at least 2 characters")
       .max(100, "Full name is too long"),
     email: z.string().email("Enter a valid email address"),
-    dateOfBirth: z
-      .string()
-      .min(1, "Date of birth is required")
-      .refine(isAtLeast18, "You must be at least 18 years old to join"),
     city: z.string().trim().max(100, "City name is too long").optional(),
     password: strongPasswordSchema,
     confirmPassword: z.string(),

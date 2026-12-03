@@ -16,9 +16,8 @@ export default function PrivacyPolicyPage() {
           </CardHeader>
           <CardContent className="space-y-4 text-sm leading-relaxed text-[var(--muted-foreground)]">
             <p>
-              Near Me Friends (We Friends) is designed around data minimization,
-              explicit consent, and strict location privacy for verified adults
-              aged 18 and above.
+              Doodle is designed around data minimization, explicit consent,
+              and strict location privacy.
             </p>
             <p>
               <strong>Foreground Location Only:</strong> In the Progressive Web

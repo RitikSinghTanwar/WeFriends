@@ -105,20 +105,32 @@ class AuthServiceTest {
     }
 
     @Test
-    void registerRejectsUnderageUser() {
+    void registerDefaultsOptionalDateOfBirthWhenOmitted() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.existsByEmailIgnoreCase("aarav@example.com")).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(userId);
+            return u;
+        });
+
         RegisterRequest request = new RegisterRequest(
-            "Young User",
-            "young@example.com",
+            "Aarav Sharma",
+            "aarav@example.com",
             "StrongPass123",
-            LocalDate.now().minusYears(17),
+            null,
             "Bengaluru",
-            true,
+            false,
             true,
             true
         );
 
-        assertThrows(BadRequestException.class, () -> authService.register(request, "127.0.0.1"));
-        verify(userRepository, never()).save(any());
+        authService.register(request, "127.0.0.1");
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        assertEquals(LocalDate.of(2000, 1, 1), userCaptor.getValue().getDateOfBirth());
+        verify(consentRepository, times(2)).save(any(Consent.class));
     }
 
     @Test

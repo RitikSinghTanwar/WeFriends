@@ -7,7 +7,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { PublicHeader } from "@/components/layout/public-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -37,9 +36,7 @@ export default function RegisterPage() {
         fullName: values.fullName,
         email: values.email,
         password: values.password,
-        dateOfBirth: values.dateOfBirth,
         city: values.city,
-        confirmAdult18Plus: values.acceptPolicies,
         acceptTerms: values.acceptPolicies,
         acceptPrivacy: values.acceptPolicies,
       }),
@@ -73,12 +70,9 @@ export default function RegisterPage() {
       <main className="mx-auto flex w-full max-w-lg flex-1 items-center px-4 py-8">
         <Card className="w-full p-2">
           <CardHeader>
-            <Badge variant="default" className="w-fit">
-              Adults 18+ Only
-            </Badge>
-            <CardTitle className="mt-2 text-2xl">Create your account</CardTitle>
+            <CardTitle className="text-2xl">Create your account</CardTitle>
             <CardDescription>
-              Join Near Me Friends. Your exact location is never shared publicly.
+              Join Doodle. Your exact location is never shared publicly.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -106,27 +100,14 @@ export default function RegisterPage() {
                 )}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium">
-                    Date of birth (18+)
-                  </label>
-                  <Input type="date" {...register("dateOfBirth")} />
-                  {errors.dateOfBirth && (
-                    <p className="mt-1 text-xs text-rose-600">
-                      {errors.dateOfBirth.message}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium">
-                    City / General area
-                  </label>
-                  <Input placeholder="Bengaluru" {...register("city")} />
-                  {errors.city && (
-                    <p className="mt-1 text-xs text-rose-600">{errors.city.message}</p>
-                  )}
-                </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium">
+                  City / General area
+                </label>
+                <Input placeholder="Bengaluru" {...register("city")} />
+                {errors.city && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.city.message}</p>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -157,7 +138,7 @@ export default function RegisterPage() {
                   {...register("acceptPolicies")}
                 />
                 <span>
-                  I confirm I am at least 18 years old and agree to the{" "}
+                  I agree to the{" "}
                   <Link href="/terms" className="font-medium text-[var(--primary)] underline">
                     Terms of Service
                   </Link>{" "}

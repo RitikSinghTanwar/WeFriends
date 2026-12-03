@@ -38,7 +38,7 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setFrom(fromAddress);
         msg.setTo(recipientEmail);
-        msg.setSubject("Verify your Near Me Friends account");
+        msg.setSubject("Verify your Doodle account");
         msg.setText(
             "Hi " + fullName + ",\n\n"
                 + "Your verification code is:\n" + rawToken + "\n\n"
@@ -54,7 +54,7 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setFrom(fromAddress);
         msg.setTo(recipientEmail);
-        msg.setSubject("Reset your Near Me Friends password");
+        msg.setSubject("Reset your Doodle password");
         msg.setText(
             "Hi " + fullName + ",\n\n"
                 + "Your password reset code is:\n" + rawToken + "\n\n"

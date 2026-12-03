@@ -36,7 +36,7 @@ public class ResendAuthEmailSender implements AuthEmailSender {
     ) {
         this.apiKey = apiKey.trim();
         this.fromAddress = (fromAddress == null || fromAddress.isBlank())
-            ? "Near Me Friends <onboarding@resend.dev>"
+            ? "Doodle <onboarding@resend.dev>"
             : fromAddress.trim();
         this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/$", "") : "http://localhost:3000";
         this.httpClient = HttpClient.newBuilder()
@@ -57,7 +57,7 @@ public class ResendAuthEmailSender implements AuthEmailSender {
             + "Your verification code is:\n" + rawToken + "\n\n"
             + "Verify your account at: " + frontendUrl + "/verify-email?token=" + encodedToken + "\n\n"
             + "This code expires in 24 hours.";
-        sendViaResend(recipientEmail, "Verify your Near Me Friends account", body);
+        sendViaResend(recipientEmail, "Verify your Doodle account", body);
     }
 
     @Override
@@ -67,7 +67,7 @@ public class ResendAuthEmailSender implements AuthEmailSender {
             + "Your password reset code is:\n" + rawToken + "\n\n"
             + "Reset your password at: " + frontendUrl + "/reset-password?token=" + encodedToken + "\n\n"
             + "If you didn't request this, you can ignore this email.";
-        sendViaResend(recipientEmail, "Reset your Near Me Friends password", body);
+        sendViaResend(recipientEmail, "Reset your Doodle password", body);
     }
 
     private void sendViaResend(String to, String subject, String text) {

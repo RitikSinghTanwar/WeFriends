@@ -142,12 +142,12 @@ export default function LoginPage() {
             </form>
 
             <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted-foreground)]">
-              <span>New to Near Me Friends?</span>
+              <span>New to Doodle?</span>
               <Link
                 href="/register"
                 className="font-semibold text-[var(--primary)] hover:underline"
               >
-                Create 18+ account
+                Create account
               </Link>
             </div>
           </CardContent>

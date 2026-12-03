@@ -26,7 +26,7 @@ public class AuthEmailConfiguration {
         if (resendApiKey != null && !resendApiKey.isBlank()) {
             String effectiveFrom = (fromAddress != null && !fromAddress.isBlank())
                 ? fromAddress
-                : "Near Me Friends <onboarding@resend.dev>";
+                : "Doodle <onboarding@resend.dev>";
             return new ResendAuthEmailSender(resendApiKey, effectiveFrom, frontendUrl);
         }
 

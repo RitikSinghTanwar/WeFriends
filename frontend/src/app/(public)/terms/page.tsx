@@ -16,8 +16,8 @@ export default function TermsPage() {
           </CardHeader>
           <CardContent className="space-y-4 text-sm leading-relaxed text-[var(--muted-foreground)]">
             <p>
-              Access to Near Me Friends during the initial MVP release is
-              strictly limited to individuals aged 18 years or older.
+              Use of Doodle is subject to our community safety guidelines and
+              privacy standards.
             </p>
             <p>
               Harassment, impersonation, automated scraping/triangulation of user

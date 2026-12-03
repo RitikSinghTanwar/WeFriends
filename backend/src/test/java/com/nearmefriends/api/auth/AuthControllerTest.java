@@ -80,8 +80,6 @@ class AuthControllerTest {
                           "fullName": "A",
                           "email": "not-an-email",
                           "password": "short",
-                          "dateOfBirth": "2015-01-01",
-                          "confirmAdult18Plus": false,
                           "acceptTerms": false,
                           "acceptPrivacy": false
                         }

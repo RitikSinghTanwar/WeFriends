@@ -231,7 +231,7 @@ export default function ProfilePage() {
               href="/register"
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              Create 18+ account
+              Create account
             </Link>
           </CardContent>
         </Card>

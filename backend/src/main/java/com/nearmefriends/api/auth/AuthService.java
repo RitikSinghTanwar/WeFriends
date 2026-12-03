@@ -22,8 +22,6 @@ import com.nearmefriends.api.user.UserRoleRepository;
 import com.nearmefriends.api.user.UserStatus;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.Period;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
@@ -38,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private static final String POLICY_VERSION = "2026.1";
-    private static final int MINIMUM_AGE_YEARS = 18;
+    private static final LocalDate DEFAULT_DATE_OF_BIRTH = LocalDate.of(2000, 1, 1);
 
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
@@ -87,8 +85,6 @@ public class AuthService {
 
     @Transactional
     public MessageResponse register(RegisterRequest request, String ipAddress) {
-        validateAdultAge(request.dateOfBirth());
-
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ConflictException("An account with this email already exists");
@@ -99,7 +95,7 @@ public class AuthService {
         user.setFullName(request.fullName().trim());
         user.setCity(request.city() != null && !request.city().isBlank() ? request.city().trim() : null);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setDateOfBirth(request.dateOfBirth());
+        user.setDateOfBirth(request.dateOfBirth() != null ? request.dateOfBirth() : DEFAULT_DATE_OF_BIRTH);
 
         if (authProperties.autoVerifyInDev()) {
             user.setStatus(UserStatus.ACTIVE);
@@ -117,7 +113,9 @@ public class AuthService {
 
         saveConsent(saved.getId(), "TERMS", ipAddress);
         saveConsent(saved.getId(), "PRIVACY_POLICY", ipAddress);
-        saveConsent(saved.getId(), "AGE_18_PLUS", ipAddress);
+        if (Boolean.TRUE.equals(request.confirmAdult18Plus())) {
+            saveConsent(saved.getId(), "AGE_18_PLUS", ipAddress);
+        }
 
         if (!authProperties.autoVerifyInDev()) {
             String rawToken = tokenHashService.generateOpaqueToken();
@@ -299,14 +297,6 @@ public class AuthService {
             throw new UnauthorizedException("Password confirmation failed");
         }
         return user;
-    }
-
-    private void validateAdultAge(LocalDate dob) {
-        LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
-        int age = Period.between(dob, todayUtc).getYears();
-        if (age < MINIMUM_AGE_YEARS) {
-            throw new BadRequestException("You must be at least 18 years old to register");
-        }
     }
 
     private void ensureCanSignIn(User user) {

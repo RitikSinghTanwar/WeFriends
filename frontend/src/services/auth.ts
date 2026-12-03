@@ -30,9 +30,9 @@ export interface RegisterPayload {
   fullName: string;
   email: string;
   password: string;
-  dateOfBirth: string;
+  dateOfBirth?: string | null;
   city?: string;
-  confirmAdult18Plus: boolean;
+  confirmAdult18Plus?: boolean;
   acceptTerms: boolean;
   acceptPrivacy: boolean;
 }

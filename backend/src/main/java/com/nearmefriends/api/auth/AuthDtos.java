@@ -35,15 +35,13 @@ public final class AuthDtos {
         )
         String password,
 
-        @NotNull(message = "Date of birth is required")
         @Past(message = "Date of birth must be in the past")
         LocalDate dateOfBirth,
 
         @Size(max = 100, message = "City cannot exceed 100 characters")
         String city,
 
-        @AssertTrue(message = "You must confirm you are at least 18 years old")
-        boolean confirmAdult18Plus,
+        Boolean confirmAdult18Plus,
 
         @AssertTrue(message = "You must accept the Terms of Service")
         boolean acceptTerms,

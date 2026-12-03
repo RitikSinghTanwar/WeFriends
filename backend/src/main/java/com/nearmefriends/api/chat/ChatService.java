@@ -194,7 +194,10 @@ public class ChatService {
                 .filter(m -> conversationId.equals(m.getConversationId()))
                 .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
         List<MessageView> items = content.stream()
-            .map(msg -> toMessageView(msg, replyById.get(msg.getReplyToMessageId())))
+            .map(msg -> {
+                UUID replyId = msg.getReplyToMessageId();
+                return toMessageView(msg, replyId != null ? replyById.get(replyId) : null);
+            })
             .toList();
         return new MessagePageResponse(items, clampedPage, clampedSize, result.hasNext());
     }

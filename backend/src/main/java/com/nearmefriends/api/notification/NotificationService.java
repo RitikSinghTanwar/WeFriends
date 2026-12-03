@@ -137,7 +137,14 @@ public class NotificationService {
                 .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));
 
         List<NotificationView> items = result.getContent().stream()
-            .map(n -> toView(n, actors.get(n.getActorId()), profiles.get(n.getActorId())))
+            .map(n -> {
+                UUID actorId = n.getActorId();
+                return toView(
+                    n,
+                    actorId != null ? actors.get(actorId) : null,
+                    actorId != null ? profiles.get(actorId) : null
+                );
+            })
             .toList();
 
         return new NotificationPageResponse(items, clampedPage, clampedSize, result.hasNext(), unreadCount);

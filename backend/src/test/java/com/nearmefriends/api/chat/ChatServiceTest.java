@@ -38,6 +38,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 @ExtendWith(MockitoExtension.class)
@@ -278,6 +280,37 @@ class ChatServiceTest {
                     && evt.actorId().equals(alice)
             )
         );
+    }
+
+    @Test
+    void getMessagesHandlesMessagesWithoutReplies() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        ConversationMember m1 = member(convId, alice);
+        ConversationMember m2 = member(convId, bob);
+
+        ChatMessage msg = new ChatMessage();
+        msg.setId(UUID.randomUUID());
+        msg.setConversationId(convId);
+        msg.setSenderId(alice);
+        msg.setBody("Hello without reply");
+        msg.setStatus(MessageStatus.SENT);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(messageRepository.findByConversationIdOrderByCreatedAtDesc(convId, PageRequest.of(0, 30)))
+            .thenReturn(new PageImpl<>(List.of(msg), PageRequest.of(0, 30), 1));
+
+        var page = chatService.getMessages(alice, convId, 0, 30);
+        assertEquals(1, page.items().size());
+        assertEquals("Hello without reply", page.items().get(0).body());
+        assertEquals(null, page.items().get(0).replyTo());
     }
 
     private static ConversationMember member(UUID convId, UUID userId) {

@@ -60,5 +60,28 @@ public final class DiscoveryDtos {
         int defaultRadiusKm
     ) {
     }
+
+    public record DirectoryPersonDto(
+        UUID userId,
+        String displayName,
+        String gender,
+        Integer age,
+        String bio,
+        String avatarUrl,
+        String areaLabel,
+        String city,
+        List<String> interests,
+        List<String> sharedInterests,
+        boolean isFriend
+    ) {
+    }
+
+    public record PeopleDirectoryResponse(
+        List<DirectoryPersonDto> items,
+        int page,
+        int size,
+        int totalReturned
+    ) {
+    }
 }
 

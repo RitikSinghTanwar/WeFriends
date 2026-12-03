@@ -3,6 +3,7 @@ package com.nearmefriends.api.discovery;
 import com.nearmefriends.api.discovery.DiscoveryDtos.DiscoveryFiltersResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyMapResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbySearchResponse;
+import com.nearmefriends.api.discovery.DiscoveryDtos.PeopleDirectoryResponse;
 import com.nearmefriends.api.discovery.DiscoveryService.DiscoveryFilterParams;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import org.springframework.context.annotation.Profile;
@@ -59,6 +60,16 @@ public class DiscoveryController {
     @GetMapping("/filters")
     public DiscoveryFiltersResponse getFilters() {
         return discoveryService.getFiltersMetadata();
+    }
+
+    @GetMapping("/people")
+    public PeopleDirectoryResponse searchPeople(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @RequestParam(required = false) String query,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ) {
+        return discoveryService.searchPeopleDirectory(principal.userId(), query, page, size);
     }
 }
 

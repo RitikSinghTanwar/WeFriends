@@ -61,6 +61,9 @@ public class UserProfile {
     @Column(name = "availability_status", length = 32)
     private String availabilityStatus;
 
+    @Column(length = 40)
+    private String gender;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -181,6 +184,14 @@ public class UserProfile {
 
     public void setAvailabilityStatus(String availabilityStatus) {
         this.availabilityStatus = availabilityStatus;
+    }
+
+    public String getGender() {
+        return gender;
+    }
+
+    public void setGender(String gender) {
+        this.gender = gender;
     }
 
     public Instant getCreatedAt() {

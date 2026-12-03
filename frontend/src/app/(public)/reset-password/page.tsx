@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
@@ -13,12 +14,15 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api-client";
+import { useGsapReveal } from "@/lib/gsap-animations";
 import { resetPasswordAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
   const pushToast = useUiStore((state) => state.pushToast);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useGsapReveal(containerRef, []);
 
   const {
     register,
@@ -51,10 +55,10 @@ export default function ResetPasswordPage() {
         : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)]">
+    <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
       <PublicHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
-        <Card className="w-full p-2">
+      <main className="mx-auto flex w-full max-w-md flex-1 items-start px-4 pb-10 pt-5 sm:items-center sm:py-8">
+        <Card data-gsap="reveal" className="w-full p-2">
           <CardHeader>
             <CardTitle className="text-2xl">Set new password</CardTitle>
             <CardDescription>

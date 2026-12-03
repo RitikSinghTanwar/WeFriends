@@ -1,8 +1,9 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { AlertCircle, Loader2 } from "lucide-react";
@@ -12,13 +13,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { registerSchema, type RegisterInput } from "@/features/auth/schemas";
+import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
-import { registerAccount } from "@/services/auth";
+import { useGsapReveal } from "@/lib/gsap-animations";
+import { loginAccount, registerAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useGsapReveal(containerRef, []);
 
   const {
     register,
@@ -32,24 +38,46 @@ export default function RegisterPage() {
   });
 
   const registerMutation = useMutation({
-    mutationFn: (values: RegisterInput) =>
-      registerAccount({
+    mutationFn: async (values: RegisterInput) => {
+      const res = await registerAccount({
         fullName: values.fullName,
         email: values.email,
         password: values.password,
         city: values.city,
         acceptTerms: values.acceptPolicies,
         acceptPrivacy: values.acceptPolicies,
-      }),
-    onSuccess: (res) => {
+      });
+      if (res.requiresVerification === false) {
+        try {
+          const user = await loginAccount({
+            email: values.email,
+            password: values.password,
+          });
+          return { res, user };
+        } catch {
+          return { res, user: null };
+        }
+      }
+      return { res, user: null };
+    },
+    onSuccess: ({ res, user }) => {
+      if (user) {
+        queryClient.setQueryData(CURRENT_USER_QUERY_KEY, user);
+        pushToast({
+          title: `Welcome, ${user.fullName}!`,
+          description: "Let's quickly set up your profile.",
+        });
+        router.push("/profile?onboarding=1");
+        return;
+      }
       pushToast({
         title: "Account created",
         description: res.message,
       });
       if (res.requiresVerification === false) {
-        router.push("/login");
+        router.push("/login?next=/profile?onboarding=1");
       } else {
-        router.push("/verify-email");
+        router.push("/verify-email?next=/profile?onboarding=1");
       }
     },
   });
@@ -66,10 +94,10 @@ export default function RegisterPage() {
         : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)]">
+    <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
       <PublicHeader />
-      <main className="mx-auto flex w-full max-w-lg flex-1 items-center px-4 py-8">
-        <Card className="w-full p-2">
+      <main className="mx-auto flex w-full max-w-lg flex-1 items-start px-4 pb-10 pt-4 sm:items-center sm:py-8">
+        <Card data-gsap="reveal" className="w-full p-2">
           <CardHeader>
             <CardTitle className="text-2xl">Create your account</CardTitle>
             <CardDescription>

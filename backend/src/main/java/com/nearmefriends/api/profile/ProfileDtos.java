@@ -51,8 +51,36 @@ public final class ProfileDtos {
         String availabilityStatus,
         List<InterestDto> interests,
         PrivacySettingsDto privacySettings,
-        Instant memberSince
+        Instant memberSince,
+        String gender
     ) {
+        public MyProfileResponse(
+            UUID userId,
+            String email,
+            String fullName,
+            String displayName,
+            String bio,
+            String avatarUrl,
+            String coverUrl,
+            int age,
+            boolean showAge,
+            String city,
+            String areaLabel,
+            List<String> languages,
+            String profession,
+            String education,
+            Map<String, String> socialLinks,
+            String availabilityStatus,
+            List<InterestDto> interests,
+            PrivacySettingsDto privacySettings,
+            Instant memberSince
+        ) {
+            this(
+                userId, email, fullName, displayName, bio, avatarUrl, coverUrl, age, showAge,
+                city, areaLabel, languages, profession, education, socialLinks, availabilityStatus,
+                interests, privacySettings, memberSince, null
+            );
+        }
     }
 
     public record PublicProfileResponse(
@@ -73,8 +101,35 @@ public final class ProfileDtos {
         List<InterestDto> sharedInterests,
         int mutualFriendsCount,
         boolean isFriend,
-        Instant memberSince
+        Instant memberSince,
+        String gender
     ) {
+        public PublicProfileResponse(
+            UUID userId,
+            String displayName,
+            String bio,
+            String avatarUrl,
+            String coverUrl,
+            Integer age,
+            String city,
+            String areaLabel,
+            List<String> languages,
+            String profession,
+            String education,
+            Map<String, String> socialLinks,
+            String availabilityStatus,
+            List<InterestDto> interests,
+            List<InterestDto> sharedInterests,
+            int mutualFriendsCount,
+            boolean isFriend,
+            Instant memberSince
+        ) {
+            this(
+                userId, displayName, bio, avatarUrl, coverUrl, age, city, areaLabel, languages,
+                profession, education, socialLinks, availabilityStatus, interests, sharedInterests,
+                mutualFriendsCount, isFriend, memberSince, null
+            );
+        }
     }
 
     public record UpdateProfileRequest(
@@ -106,8 +161,28 @@ public final class ProfileDtos {
         boolean showAge,
 
         @Size(max = 32, message = "Availability status cannot exceed 32 characters")
-        String availabilityStatus
+        String availabilityStatus,
+
+        @Size(max = 40, message = "Gender cannot exceed 40 characters")
+        String gender
     ) {
+        public UpdateProfileRequest(
+            String displayName,
+            String bio,
+            String city,
+            String areaLabel,
+            List<String> languages,
+            String profession,
+            String education,
+            Map<String, String> socialLinks,
+            boolean showAge,
+            String availabilityStatus
+        ) {
+            this(
+                displayName, bio, city, areaLabel, languages, profession, education,
+                socialLinks, showAge, availabilityStatus, null
+            );
+        }
     }
 
     public record UpdatePrivacyRequest(

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { verifyEmailSchema, type VerifyEmailInput } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api-client";
+import { useGsapReveal } from "@/lib/gsap-animations";
 import { verifyEmailAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
@@ -21,6 +22,11 @@ function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialToken = searchParams.get("token") ?? "";
+  const rawNext = searchParams.get("next");
+  const nextQuery =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? `?next=${encodeURIComponent(rawNext)}`
+      : "";
   const pushToast = useUiStore((state) => state.pushToast);
 
   const {
@@ -46,7 +52,7 @@ function VerifyEmailContent() {
         title: "Email verified",
         description: res.message,
       });
-      router.push("/login");
+      router.push(`/login${nextQuery}`);
     },
   });
 
@@ -58,7 +64,7 @@ function VerifyEmailContent() {
         : null;
 
   return (
-    <Card className="w-full p-2">
+    <Card data-gsap="reveal" className="w-full p-2">
       <CardHeader className="items-center text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface-muted)] text-[var(--primary)]">
           <MailCheck className="h-6 w-6" />
@@ -120,10 +126,13 @@ function VerifyEmailContent() {
 }
 
 export default function VerifyEmailPage() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useGsapReveal(containerRef, []);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)]">
+    <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
       <PublicHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
+      <main className="mx-auto flex w-full max-w-md flex-1 items-start px-4 pb-10 pt-5 sm:items-center sm:py-8">
         <Suspense fallback={<Skeleton className="h-80 w-full" />}>
           <VerifyEmailContent />
         </Suspense>

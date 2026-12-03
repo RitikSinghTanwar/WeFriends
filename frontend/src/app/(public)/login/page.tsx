@@ -1,7 +1,8 @@
 "use client";
 
+import { Suspense, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -11,14 +12,25 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { loginSchema, type LoginInput } from "@/features/auth/schemas";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
+import { useGsapReveal } from "@/lib/gsap-animations";
 import { loginAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
-export default function LoginPage() {
+function safeRedirectTarget(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/discover";
+  }
+  return raw;
+}
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextTarget = safeRedirectTarget(searchParams.get("next"));
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
 
@@ -37,7 +49,7 @@ export default function LoginPage() {
       pushToast({
         title: `Welcome, ${user.fullName}`,
       });
-      router.push("/discover");
+      router.push(nextTarget);
     },
   });
 
@@ -53,105 +65,116 @@ export default function LoginPage() {
         : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)]">
-      <PublicHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
-        <Card className="w-full p-2">
-          <CardHeader>
-            <CardTitle className="text-2xl">Sign in</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {apiError && (
-              <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs text-rose-700 dark:text-rose-300">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{apiError}</span>
-              </div>
+    <Card data-gsap="reveal" className="w-full p-2">
+      <CardHeader>
+        <CardTitle className="text-2xl">Sign in</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {apiError && (
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs text-rose-700 dark:text-rose-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{apiError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--foreground)]">
+              Email address
+            </label>
+            <Input
+              type="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+              {...register("email")}
+            />
+            {errors.email && (
+              <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
             )}
+          </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--foreground)]">
-                  Email address
-                </label>
-                <Input
-                  type="email"
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  {...register("email")}
-                />
-                {errors.email && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
-                )}
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-xs font-medium text-[var(--foreground)]">
-                    Password
-                  </label>
-                  <Link
-                    href="/forgot-password"
-                    className="text-xs font-medium text-[var(--primary)] hover:underline"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-                <PasswordInput
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                  {...register("password")}
-                />
-                {errors.password && (
-                  <p className="mt-1 text-xs text-rose-600">
-                    {errors.password.message}
-                  </p>
-                )}
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full"
-                size="lg"
-                disabled={loginMutation.isPending}
-              >
-                {loginMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Signing in...
-                  </>
-                ) : (
-                  "Sign in"
-                )}
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                size="md"
-                disabled={loginMutation.isPending}
-                onClick={() =>
-                  loginMutation.mutate({
-                    email: "demo@nearmefriends.com",
-                    password: "Demo@12345",
-                  })
-                }
-              >
-                Try Demo Account
-              </Button>
-            </form>
-
-            <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted-foreground)]">
-              <span>New to Doodle?</span>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-medium text-[var(--foreground)]">
+                Password
+              </label>
               <Link
-                href="/register"
-                className="font-semibold text-[var(--primary)] hover:underline"
+                href="/forgot-password"
+                className="text-xs font-medium text-[var(--primary)] hover:underline"
               >
-                Create account
+                Forgot password?
               </Link>
             </div>
-          </CardContent>
-        </Card>
+            <PasswordInput
+              placeholder="••••••••"
+              autoComplete="current-password"
+              {...register("password")}
+            />
+            {errors.password && (
+              <p className="mt-1 text-xs text-rose-600">
+                {errors.password.message}
+              </p>
+            )}
+          </div>
+
+          <Button
+            type="submit"
+            className="w-full"
+            size="lg"
+            disabled={loginMutation.isPending}
+          >
+            {loginMutation.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Signing in...
+              </>
+            ) : (
+              "Sign in"
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            size="md"
+            disabled={loginMutation.isPending}
+            onClick={() =>
+              loginMutation.mutate({
+                email: "demo@nearmefriends.com",
+                password: "Demo@12345",
+              })
+            }
+          >
+            Try Demo Account
+          </Button>
+        </form>
+
+        <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted-foreground)]">
+          <span>New to Doodle?</span>
+          <Link
+            href="/register"
+            className="font-semibold text-[var(--primary)] hover:underline"
+          >
+            Create account
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function LoginPage() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useGsapReveal(containerRef, []);
+
+  return (
+    <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
+      <PublicHeader />
+      <main className="mx-auto flex w-full max-w-md flex-1 items-start px-4 pb-10 pt-5 sm:items-center sm:py-8">
+        <Suspense fallback={<Skeleton className="h-80 w-full" />}>
+          <LoginContent />
+        </Suspense>
       </main>
     </div>
   );

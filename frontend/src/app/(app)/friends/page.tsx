@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -13,6 +13,7 @@ import {
   Search,
   Send,
   UserMinus,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -26,7 +27,9 @@ import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { ApiError, userProfileHref } from "@/lib/api-client";
+import { useGsapReveal } from "@/lib/gsap-animations";
 import { cn } from "@/lib/utils";
+import { fetchPeopleDirectory } from "@/services/discovery";
 import {
   acceptFriendRequest,
   cancelFriendRequest,
@@ -35,23 +38,40 @@ import {
   fetchSentFriendRequests,
   rejectFriendRequest,
   removeFriend,
+  sendFriendRequest,
   type FriendSummaryDto,
 } from "@/services/friendship";
 import { startOrGetConversation } from "@/services/chat";
 import { useUiStore } from "@/store/ui-store";
 
-type FriendsTab = "friends" | "received" | "sent";
+type FriendsTab = "friends" | "discover" | "received" | "sent";
 
-export default function FriendsPage() {
+function FriendsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const { data: currentUser, isLoading: authLoading } = useCurrentUser();
   const isAuthenticated = Boolean(currentUser);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<FriendsTab>("friends");
+  const [tabOverride, setTabOverride] = useState<FriendsTab | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [peopleQuery, setPeopleQuery] = useState("");
+  const [debouncedPeopleQuery, setDebouncedPeopleQuery] = useState("");
   const [confirmUnfriend, setConfirmUnfriend] = useState<FriendSummaryDto | null>(null);
+
+  const activeTab: FriendsTab =
+    tabOverride ??
+    (searchParams.get("tab") === "discover" ? "discover" : "friends");
+  const setActiveTab = (tab: FriendsTab) => setTabOverride(tab);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedPeopleQuery(peopleQuery.trim()), 220);
+    return () => clearTimeout(t);
+  }, [peopleQuery]);
+
+  useGsapReveal(containerRef, [activeTab, isAuthenticated]);
 
   const friendsQuery = useQuery({
     queryKey: ["friends"],
@@ -77,16 +97,42 @@ export default function FriendsPage() {
     retry: false,
   });
 
+  const peopleDirectoryQuery = useQuery({
+    queryKey: ["people-directory", debouncedPeopleQuery],
+    queryFn: () =>
+      fetchPeopleDirectory({ query: debouncedPeopleQuery, size: 30 }),
+    enabled: isAuthenticated && activeTab === "discover",
+    retry: false,
+  });
+
   const invalidateFriendshipQueries = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["friends"] }),
       queryClient.invalidateQueries({ queryKey: ["friend-requests-received"] }),
       queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] }),
+      queryClient.invalidateQueries({ queryKey: ["people-directory"] }),
       queryClient.invalidateQueries({ queryKey: ["relationship-status"] }),
       queryClient.invalidateQueries({ queryKey: ["public-profile"] }),
       queryClient.invalidateQueries({ queryKey: ["nearby-cards"] }),
     ]);
   };
+
+  const sendRequestMutation = useMutation({
+    mutationFn: (targetUserId: string) => sendFriendRequest(targetUserId),
+    onSuccess: async (view) => {
+      await invalidateFriendshipQueries();
+      pushToast({
+        title: `Request sent to ${view.displayName}`,
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not send request",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
 
   const acceptMutation = useMutation({
     mutationFn: acceptFriendRequest,
@@ -219,14 +265,21 @@ export default function FriendsPage() {
   const receivedCount = receivedQuery.data?.length ?? 0;
   const sentCount = sentQuery.data?.length ?? 0;
 
+  const sentTargetIds = new Set(
+    (sentQuery.data ?? []).map((item) => item.userId)
+  );
+  const receivedByUserId = new Map(
+    (receivedQuery.data ?? []).map((item) => [item.userId, item.requestId])
+  );
+
   return (
-    <div className="space-y-5">
+    <div ref={containerRef} className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-[var(--foreground)] sm:text-2xl">
           Friends
         </h1>
 
-        <div className="grid w-full grid-cols-3 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xs sm:inline-flex sm:w-auto">
+        <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xs sm:inline-flex sm:w-auto sm:rounded-full sm:gap-0">
           <button
             type="button"
             onClick={() => setActiveTab("friends")}
@@ -239,6 +292,19 @@ export default function FriendsPage() {
           >
             <Users className="h-3.5 w-3.5 shrink-0" />
             Friends ({friendsCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("discover")}
+            className={cn(
+              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
+              activeTab === "discover"
+                ? "bg-[var(--primary)] text-white"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            )}
+          >
+            <UserPlus className="h-3.5 w-3.5 shrink-0" />
+            Find People
           </button>
           <button
             type="button"
@@ -314,13 +380,34 @@ export default function FriendsPage() {
               }
               action={
                 !searchQuery ? (
-                  <Link
-                    href="/discover"
-                    className={buttonVariants({ variant: "primary" })}
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => setActiveTab("discover")}
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      Find People & Demo Accounts
+                    </Button>
+                    <Link
+                      href="/discover"
+                      className={buttonVariants({ variant: "outline" })}
+                    >
+                      Discover Map
+                    </Link>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setPeopleQuery(searchQuery);
+                      setActiveTab("discover");
+                    }}
                   >
-                    Discover Nearby People
-                  </Link>
-                ) : undefined
+                    Search all Doodle people for &ldquo;{searchQuery}&rdquo;
+                  </Button>
+                )
               }
             />
           ) : (
@@ -385,6 +472,143 @@ export default function FriendsPage() {
                   </div>
                 </Card>
               ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {activeTab === "discover" && (
+        <section className="space-y-4">
+          <div className="relative max-w-md">
+            <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+            <Input
+              value={peopleQuery}
+              onChange={(e) => setPeopleQuery(e.target.value)}
+              placeholder="Search people by name, city, or email..."
+              className="rounded-full bg-[var(--surface)] pl-10"
+              aria-label="Search people on Doodle"
+            />
+          </div>
+
+          {peopleDirectoryQuery.isLoading ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              <Skeleton className="h-28" />
+              <Skeleton className="h-28" />
+            </div>
+          ) : peopleDirectoryQuery.isError ? (
+            <EmptyState
+              icon={Users}
+              badge="Error"
+              title="Could not search people"
+              description={
+                peopleDirectoryQuery.error instanceof ApiError
+                  ? peopleDirectoryQuery.error.message
+                  : "Please try again."
+              }
+            />
+          ) : (peopleDirectoryQuery.data?.items.length ?? 0) === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No matching accounts found"
+              description="Try another name, city, or full email address."
+            />
+          ) : (
+            <div data-gsap="stagger" className="grid gap-3 md:grid-cols-2">
+              {peopleDirectoryQuery.data?.items.map((person) => {
+                const hasSent = sentTargetIds.has(person.userId);
+                const incomingReqId = receivedByUserId.get(person.userId);
+                return (
+                  <Card
+                    key={person.userId}
+                    className="flex flex-col justify-between gap-3 p-4"
+                  >
+                    <div className="flex items-start gap-3">
+                      <Avatar
+                        src={person.avatarUrl}
+                        name={person.displayName}
+                        className="h-12 w-12 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={userProfileHref(person.userId)}
+                            className="truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
+                          >
+                            {person.displayName}
+                            {person.age != null ? `, ${person.age}` : ""}
+                          </Link>
+                          {person.gender && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {person.gender}
+                            </Badge>
+                          )}
+                        </div>
+                        {(person.areaLabel || person.city) && (
+                          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--muted-foreground)]">
+                            <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                            <span className="truncate">
+                              {[person.areaLabel, person.city]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </span>
+                          </p>
+                        )}
+                        {person.bio && (
+                          <p className="mt-1 line-clamp-2 text-xs text-[var(--muted-foreground)]">
+                            {person.bio}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)]/60 pt-2.5">
+                      <Link
+                        href={userProfileHref(person.userId)}
+                        className={buttonVariants({ variant: "outline", size: "sm" })}
+                      >
+                        View
+                      </Link>
+                      {person.isFriend ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={messageMutation.isPending}
+                          onClick={() => messageMutation.mutate(person.userId)}
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          Message
+                        </Button>
+                      ) : incomingReqId ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={acceptMutation.isPending}
+                          onClick={() => acceptMutation.mutate(incomingReqId)}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Accept
+                        </Button>
+                      ) : hasSent ? (
+                        <Badge variant="neutral">
+                          <Clock className="h-3 w-3" />
+                          Requested
+                        </Badge>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={sendRequestMutation.isPending}
+                          onClick={() => sendRequestMutation.mutate(person.userId)}
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Add Friend
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
             </div>
           )}
         </section>
@@ -585,5 +809,13 @@ export default function FriendsPage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+export default function FriendsPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64" />}>
+      <FriendsContent />
+    </Suspense>
   );
 }

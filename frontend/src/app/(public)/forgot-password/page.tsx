@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,9 +12,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { forgotPasswordSchema, type ForgotPasswordInput } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api-client";
+import { useGsapReveal } from "@/lib/gsap-animations";
 import { forgotPasswordAccount } from "@/services/auth";
 
 export default function ForgotPasswordPage() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useGsapReveal(containerRef, []);
   const {
     register,
     handleSubmit,
@@ -35,10 +39,10 @@ export default function ForgotPasswordPage() {
         : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--background)]">
+    <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
       <PublicHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
-        <Card className="w-full p-2">
+      <main className="mx-auto flex w-full max-w-md flex-1 items-start px-4 pb-10 pt-5 sm:items-center sm:py-8">
+        <Card data-gsap="reveal" className="w-full p-2">
           <CardHeader>
             <CardTitle className="text-2xl">Reset password</CardTitle>
             <CardDescription>

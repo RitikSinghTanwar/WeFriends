@@ -1,11 +1,14 @@
 package com.nearmefriends.api.discovery;
 
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
+import com.nearmefriends.api.discovery.DiscoveryDtos.DirectoryPersonDto;
 import com.nearmefriends.api.discovery.DiscoveryDtos.DiscoveryFiltersResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyMapMarkerDto;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyMapResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyPersonCardDto;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbySearchResponse;
+import com.nearmefriends.api.discovery.DiscoveryDtos.PeopleDirectoryResponse;
+import com.nearmefriends.api.discovery.DiscoveryRepository.RawDirectoryCandidate;
 import com.nearmefriends.api.discovery.DiscoveryRepository.RawNearbyCandidate;
 import com.nearmefriends.api.interest.InterestDtos.InterestDto;
 import com.nearmefriends.api.interest.InterestService;
@@ -110,6 +113,52 @@ public class DiscoveryService {
 
     public DiscoveryFiltersResponse getFiltersMetadata() {
         return new DiscoveryFiltersResponse(1, MAX_RADIUS_KM, 10);
+    }
+
+    @Transactional(readOnly = true)
+    public PeopleDirectoryResponse searchPeopleDirectory(UUID viewerId, String query, int page, int size) {
+        rateLimitService.checkLimit("discovery-people", viewerId.toString(), 40, Duration.ofMinutes(1));
+        int clampedSize = Math.max(1, Math.min(MAX_PAGE_SIZE, size > 0 ? size : 20));
+        int clampedPage = Math.max(0, page);
+        List<RawDirectoryCandidate> raw = discoveryRepository.findDiscoverablePeople(viewerId, query, 100);
+        List<UUID> candidateIds = raw.stream().map(RawDirectoryCandidate::userId).toList();
+        Map<UUID, List<String>> interestMap = discoveryRepository.findInterestNamesByUserIds(candidateIds);
+        Set<String> viewerInterests = interestService.getUserInterests(viewerId).stream()
+            .map(InterestDto::name)
+            .collect(Collectors.toSet());
+
+        List<DirectoryPersonDto> filtered = raw.stream()
+            .filter(c -> !relationshipAccessLookup.isBlockedEitherWay(viewerId, c.userId()))
+            .filter(c -> c.profileVisibility() != ProfileVisibility.FRIENDS_ONLY
+                || relationshipAccessLookup.areFriends(viewerId, c.userId()))
+            .map(c -> {
+                List<String> interests = interestMap.getOrDefault(c.userId(), List.of());
+                List<String> shared = interests.stream().filter(viewerInterests::contains).toList();
+                Integer age = c.showAge() ? calculateAge(c.dateOfBirth()) : null;
+                boolean isFriend = relationshipAccessLookup.areFriends(viewerId, c.userId());
+                return new DirectoryPersonDto(
+                    c.userId(),
+                    c.displayName(),
+                    c.gender(),
+                    age,
+                    c.bio(),
+                    mediaStorageService.resolveMediaUrl(c.avatarKey()),
+                    c.areaLabel(),
+                    c.city(),
+                    interests,
+                    shared,
+                    isFriend
+                );
+            })
+            .toList();
+
+        int offset = clampedPage * clampedSize;
+        List<DirectoryPersonDto> pageItems = filtered.stream()
+            .skip(offset)
+            .limit(clampedSize)
+            .toList();
+
+        return new PeopleDirectoryResponse(pageItems, clampedPage, clampedSize, filtered.size());
     }
 
     private record PreparedSearch(

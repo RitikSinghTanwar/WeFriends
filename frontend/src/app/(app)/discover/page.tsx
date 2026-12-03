@@ -22,7 +22,7 @@ import {
   type ProfileCardPerson,
 } from "@/components/discovery/profile-card";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -687,16 +687,24 @@ export default function DiscoverPage() {
           <EmptyState
             icon={MapPin}
             title="Location is off"
-            description="Turn on location to discover people nearby."
+            description="Turn on location to discover people nearby, or browse everyone on Doodle."
             action={
-              <Button
-                type="button"
-                onClick={shareCurrentForegroundLocation}
-                disabled={isUpdating}
-              >
-                <LocateFixed className="h-4 w-4" />
-                Enable Location
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  type="button"
+                  onClick={shareCurrentForegroundLocation}
+                  disabled={isUpdating}
+                >
+                  <LocateFixed className="h-4 w-4" />
+                  Enable Location
+                </Button>
+                <Link
+                  href="/friends?tab=discover"
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  Find People Anywhere
+                </Link>
+              </div>
             }
           />
         ) : nearbyCardsQuery.isLoading ? (
@@ -710,7 +718,15 @@ export default function DiscoverPage() {
           <EmptyState
             icon={MapPin}
             title="No nearby people match your filters"
-            description="Try a wider radius or another interest."
+            description="Try a wider radius, another interest, or search all Doodle accounts regardless of distance."
+            action={
+              <Link
+                href="/friends?tab=discover"
+                className={buttonVariants({ variant: "primary" })}
+              >
+                Find People & Demo Accounts
+              </Link>
+            }
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">

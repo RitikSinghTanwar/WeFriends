@@ -79,6 +79,7 @@ public class ProfileService {
         profile.setEducation(trimToNull(request.education()));
         profile.setShowAge(request.showAge());
         profile.setAvailabilityStatus(trimToNull(request.availabilityStatus()));
+        profile.setGender(trimToNull(request.gender()));
         profile.setLanguages(sanitizeLanguages(request.languages()));
         profile.setSocialLinks(sanitizeSocialLinks(request.socialLinks()));
 
@@ -163,7 +164,8 @@ public class ProfileService {
             sharedInterests,
             mutualFriends,
             areFriends,
-            targetUser.getCreatedAt()
+            targetUser.getCreatedAt(),
+            profile.getGender()
         );
     }
 
@@ -275,7 +277,8 @@ public class ProfileService {
             profile.getAvailabilityStatus(),
             interests,
             PrivacySettingsDto.from(privacy),
-            user.getCreatedAt()
+            user.getCreatedAt(),
+            profile.getGender()
         );
     }
 }

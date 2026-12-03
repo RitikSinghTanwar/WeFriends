@@ -33,6 +33,20 @@ public class DiscoveryRepository {
     ) {
     }
 
+    public record RawDirectoryCandidate(
+        UUID userId,
+        String displayName,
+        String gender,
+        LocalDate dateOfBirth,
+        boolean showAge,
+        String bio,
+        String avatarKey,
+        String areaLabel,
+        String city,
+        ProfileVisibility profileVisibility
+    ) {
+    }
+
     private final JdbcClient jdbcClient;
 
     public DiscoveryRepository(JdbcClient jdbcClient) {
@@ -109,6 +123,67 @@ public class DiscoveryRepository {
                 rs.getDouble("exact_lat"),
                 rs.getDouble("exact_lon"),
                 rs.getDouble("exact_distance_meters")
+            ))
+            .list();
+    }
+
+    public List<RawDirectoryCandidate> findDiscoverablePeople(
+        UUID viewerId,
+        String query,
+        int limit
+    ) {
+        String trimmed = query != null ? query.trim() : "";
+        String likePattern = trimmed.isEmpty() ? "" : "%" + trimmed.toLowerCase() + "%";
+        return jdbcClient.sql("""
+            SELECT
+                u.id AS user_id,
+                COALESCE(up.display_name, u.full_name) AS display_name,
+                up.gender,
+                u.date_of_birth,
+                COALESCE(up.show_age, TRUE) AS show_age,
+                up.bio,
+                up.avatar_key,
+                up.area_label,
+                COALESCE(up.city, u.city) AS city,
+                COALESCE(ps.profile_visibility, 'PUBLIC_NEARBY') AS profile_visibility
+            FROM users u
+            LEFT JOIN user_profiles up ON up.user_id = u.id
+            LEFT JOIN privacy_settings ps ON ps.user_id = u.id
+            WHERE u.id <> :viewerId
+              AND u.status = 'ACTIVE'
+              AND COALESCE(ps.discoverable, TRUE) = TRUE
+              AND COALESCE(ps.profile_visibility, 'PUBLIC_NEARBY') <> 'PRIVATE'
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks ub
+                  WHERE (ub.blocker_id = :viewerId AND ub.blocked_id = u.id)
+                     OR (ub.blocker_id = u.id AND ub.blocked_id = :viewerId)
+              )
+              AND (
+                  :exactQuery = ''
+                  OR LOWER(COALESCE(up.display_name, u.full_name)) LIKE :likePattern
+                  OR LOWER(u.full_name) LIKE :likePattern
+                  OR LOWER(COALESCE(up.city, u.city, '')) LIKE :likePattern
+                  OR LOWER(COALESCE(up.bio, '')) LIKE :likePattern
+                  OR LOWER(u.email) = LOWER(:exactQuery)
+              )
+            ORDER BY u.created_at DESC
+            LIMIT :limit
+            """)
+            .param("viewerId", viewerId)
+            .param("exactQuery", trimmed)
+            .param("likePattern", likePattern)
+            .param("limit", limit)
+            .query((rs, rowNum) -> new RawDirectoryCandidate(
+                rs.getObject("user_id", UUID.class),
+                rs.getString("display_name"),
+                rs.getString("gender"),
+                rs.getDate("date_of_birth").toLocalDate(),
+                rs.getBoolean("show_age"),
+                rs.getString("bio"),
+                rs.getString("avatar_key"),
+                rs.getString("area_label"),
+                rs.getString("city"),
+                ProfileVisibility.valueOf(rs.getString("profile_visibility"))
             ))
             .list();
     }

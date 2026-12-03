@@ -274,6 +274,11 @@ export function UserProfileClient() {
                 {profile.displayName}
                 {profile.age != null ? `, ${profile.age}` : ""}
               </CardTitle>
+              {profile.gender && (
+                <p className="mt-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+                  {profile.gender}
+                </p>
+              )}
               {(profile.areaLabel || profile.city) && (
                 <p className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
                   <MapPin className="h-3.5 w-3.5 text-[var(--primary)]" />

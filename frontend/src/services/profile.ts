@@ -37,6 +37,7 @@ export const myProfileSchema = z.object({
   interests: z.array(interestSchema),
   privacySettings: privacySettingsSchema,
   memberSince: z.string(),
+  gender: z.string().nullable().optional(),
 });
 
 export const publicProfileSchema = z.object({
@@ -58,6 +59,7 @@ export const publicProfileSchema = z.object({
   mutualFriendsCount: z.number(),
   isFriend: z.boolean(),
   memberSince: z.string(),
+  gender: z.string().nullable().optional(),
 });
 
 export type InterestDto = z.infer<typeof interestSchema>;
@@ -88,6 +90,7 @@ export async function updateMyProfile(payload: {
   socialLinks: Record<string, string>;
   showAge: boolean;
   availabilityStatus?: string | null;
+  gender?: string | null;
 }): Promise<MyProfileResponse> {
   const data = await apiFetch<unknown>("/api/v1/users/me/profile", {
     method: "PUT",

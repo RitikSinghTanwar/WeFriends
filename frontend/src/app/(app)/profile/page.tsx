@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Camera,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   User,
 } from "lucide-react";
+import { ProfileOnboardingWizard } from "@/components/profile/profile-onboarding-wizard";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,6 +25,7 @@ import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CURRENT_USER_QUERY_KEY, useLogoutMutation } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
+import { useGsapReveal } from "@/lib/gsap-animations";
 import { cn } from "@/lib/utils";
 import {
   fetchInterestsCatalog,
@@ -33,10 +36,20 @@ import {
 } from "@/services/profile";
 import { useUiStore } from "@/store/ui-store";
 
-export default function ProfilePage() {
+const GENDER_SUGGESTIONS = [
+  "Male",
+  "Female",
+  "Non-binary",
+  "Prefer not to say",
+];
+
+function ProfileContent() {
+  const searchParams = useSearchParams();
+  const onboardingParam = searchParams.get("onboarding") === "1";
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const logoutMutation = useLogoutMutation();
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -56,9 +69,15 @@ export default function ProfilePage() {
     retry: false,
   });
 
+  const [onboardingOverride, setOnboardingOverride] = useState<boolean | null>(
+    null
+  );
+  const showOnboarding = onboardingOverride ?? onboardingParam;
+  const setShowOnboarding = (open: boolean) => setOnboardingOverride(open);
   const [editOpen, setEditOpen] = useState(false);
   const [interestsOpen, setInterestsOpen] = useState(false);
   const [displayName, setDisplayName] = useState("");
+  const [gender, setGender] = useState("");
   const [bio, setBio] = useState("");
   const [city, setCity] = useState("");
   const [areaLabel, setAreaLabel] = useState("");
@@ -68,9 +87,12 @@ export default function ProfilePage() {
   const [showAge, setShowAge] = useState(true);
   const [selectedInterestIds, setSelectedInterestIds] = useState<string[]>([]);
 
+  useGsapReveal(containerRef, [profile?.userId, showOnboarding]);
+
   const openEditModal = () => {
     if (!profile) return;
     setDisplayName(profile.displayName);
+    setGender(profile.gender ?? "");
     setBio(profile.bio ?? "");
     setCity(profile.city ?? "");
     setAreaLabel(profile.areaLabel ?? "");
@@ -111,6 +133,7 @@ export default function ProfilePage() {
         socialLinks: profile?.socialLinks ?? {},
         showAge,
         availabilityStatus: profile?.availabilityStatus ?? null,
+        gender: gender.trim() || null,
       });
     },
     onSuccess: (updated) => {
@@ -190,18 +213,31 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
+    <div ref={containerRef} className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-[var(--foreground)]">
           My Profile
         </h1>
-        <Link
-          href="/settings"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          <Settings className="h-4 w-4" />
-          Settings
-        </Link>
+        <div className="flex items-center gap-2">
+          {profile && !showOnboarding && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowOnboarding(true)}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Setup Guide
+            </Button>
+          )}
+          <Link
+            href="/settings"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <Settings className="h-4 w-4" />
+            Settings
+          </Link>
+        </div>
       </div>
 
       {isLoading ? (
@@ -237,7 +273,15 @@ export default function ProfilePage() {
         </Card>
       ) : (
         <>
-          <Card>
+          {showOnboarding && (
+            <ProfileOnboardingWizard
+              profile={profile}
+              catalog={catalog}
+              onClose={() => setShowOnboarding(false)}
+            />
+          )}
+
+          <Card data-gsap="reveal">
             <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
                 <div className="relative">
@@ -312,7 +356,11 @@ export default function ProfilePage() {
                 {profile.bio || "Add a short bio so nearby people know what you enjoy."}
               </p>
 
-              <div className="grid gap-3 text-xs text-[var(--muted-foreground)] sm:grid-cols-3">
+              <div className="grid gap-3 text-xs text-[var(--muted-foreground)] sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <span className="font-semibold text-[var(--foreground)]">Gender: </span>
+                  {profile.gender || "Not set"}
+                </div>
                 <div>
                   <span className="font-semibold text-[var(--foreground)]">Profession: </span>
                   {profile.profession || "Not set"}
@@ -376,6 +424,32 @@ export default function ProfilePage() {
               minLength={2}
               maxLength={100}
               required
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium">Gender</label>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {GENDER_SUGGESTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setGender(opt)}
+                  className={cn(
+                    "rounded-full px-3 py-1 text-xs font-medium transition",
+                    gender.trim().toLowerCase() === opt.toLowerCase()
+                      ? "bg-[var(--primary)] text-white"
+                      : "bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  )}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+            <Input
+              value={gender}
+              onChange={(e) => setGender(e.target.value)}
+              placeholder="Optional"
+              maxLength={40}
             />
           </div>
           <div>
@@ -483,5 +557,13 @@ export default function ProfilePage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64" />}>
+      <ProfileContent />
+    </Suspense>
   );
 }

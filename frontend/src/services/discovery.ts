@@ -43,10 +43,33 @@ export const nearbyMapResponseSchema = z.object({
   markers: z.array(nearbyMapMarkerSchema),
 });
 
+export const directoryPersonSchema = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+  gender: z.string().nullable().optional(),
+  age: z.number().nullable().optional(),
+  bio: z.string().nullable().optional(),
+  avatarUrl: z.string().nullable().optional(),
+  areaLabel: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+  interests: z.array(z.string()),
+  sharedInterests: z.array(z.string()),
+  isFriend: z.boolean(),
+});
+
+export const peopleDirectoryResponseSchema = z.object({
+  items: z.array(directoryPersonSchema),
+  page: z.number(),
+  size: z.number(),
+  totalReturned: z.number(),
+});
+
 export type NearbyCardDto = z.infer<typeof nearbyCardSchema>;
 export type NearbyMapMarkerDto = z.infer<typeof nearbyMapMarkerSchema>;
 export type NearbySearchResponse = z.infer<typeof nearbySearchResponseSchema>;
 export type NearbyMapResponse = z.infer<typeof nearbyMapResponseSchema>;
+export type DirectoryPersonDto = z.infer<typeof directoryPersonSchema>;
+export type PeopleDirectoryResponse = z.infer<typeof peopleDirectoryResponseSchema>;
 
 export interface DiscoveryQueryParams {
   radiusKm?: number;
@@ -90,5 +113,22 @@ export async function fetchNearbyMap(
     { cache: "no-store" }
   );
   return nearbyMapResponseSchema.parse(data);
+}
+
+export async function fetchPeopleDirectory(params?: {
+  query?: string;
+  page?: number;
+  size?: number;
+}): Promise<PeopleDirectoryResponse> {
+  const sp = new URLSearchParams();
+  if (params?.query?.trim()) sp.set("query", params.query.trim());
+  if (params?.page !== undefined) sp.set("page", String(params.page));
+  if (params?.size !== undefined) sp.set("size", String(params.size));
+  const qs = sp.toString();
+  const data = await apiFetch<unknown>(
+    `/api/v1/discovery/people${qs ? `?${qs}` : ""}`,
+    { cache: "no-store" }
+  );
+  return peopleDirectoryResponseSchema.parse(data);
 }
 

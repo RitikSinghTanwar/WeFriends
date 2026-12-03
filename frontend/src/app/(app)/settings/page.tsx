@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Bell, ShieldAlert, ShieldCheck, Trash2, UserX } from "lucide-react";
+import { AlertCircle, Bell, Moon, ShieldAlert, ShieldCheck, Sun, Trash2, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +44,8 @@ export default function SettingsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const theme = useUiStore((state) => state.theme);
+  const setTheme = useUiStore((state) => state.setTheme);
   const { data: user } = useCurrentUser();
 
   const { data: profile } = useQuery({
@@ -179,6 +181,50 @@ export default function SettingsPage() {
         <Badge variant="default">Privacy & Account Active</Badge>
       </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            {theme === "dark" ? (
+              <Moon className="h-5 w-5 text-[var(--primary)]" />
+            ) : (
+              <Sun className="h-5 w-5 text-[var(--primary)]" />
+            )}
+            Appearance
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-xs text-[var(--muted-foreground)]">
+            Choose light or dark mode across the app.
+          </p>
+          <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface-muted)]/60 p-1">
+            <button
+              type="button"
+              onClick={() => setTheme("light")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                theme === "light"
+                  ? "bg-[var(--primary)] text-white"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              Light
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("dark")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                theme === "dark"
+                  ? "bg-[var(--primary)] text-white"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              Dark
+            </button>
+          </div>
+        </CardContent>
+      </Card>
+
       {user ? (
         <>
           <Card>
@@ -202,7 +248,7 @@ export default function SettingsPage() {
                         e.target.value as PrivacySettingsDto["profileVisibility"]
                       )
                     }
-                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-white px-3 text-xs"
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground)]"
                   >
                     <option value="PUBLIC_NEARBY">Public Nearby</option>
                     <option value="FRIENDS_ONLY">Friends Only</option>
@@ -222,7 +268,7 @@ export default function SettingsPage() {
                         e.target.value as PrivacySettingsDto["friendRequestPolicy"]
                       )
                     }
-                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-white px-3 text-xs"
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground)]"
                   >
                     <option value="EVERYONE">Everyone</option>
                     <option value="FRIENDS_OF_FRIENDS">Friends of Friends</option>
@@ -242,7 +288,7 @@ export default function SettingsPage() {
                         e.target.value as PrivacySettingsDto["messagePolicy"]
                       )
                     }
-                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-white px-3 text-xs"
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground)]"
                   >
                     <option value="FRIENDS_ONLY">Friends Only</option>
                     <option value="EVERYONE">Everyone</option>

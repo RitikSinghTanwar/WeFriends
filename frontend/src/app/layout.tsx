@@ -26,7 +26,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`h-full antialiased ${dynaPuff.variable}`}>
-      <body className="min-h-full flex flex-col bg-[#f6f5ff] text-slate-900 font-sans">
+      <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)] font-sans transition-colors">
         <AppProviders>
           {children}
           <Toaster />

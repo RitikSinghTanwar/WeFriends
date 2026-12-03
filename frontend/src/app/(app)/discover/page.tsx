@@ -352,13 +352,13 @@ export default function DiscoverPage() {
         <button
           type="button"
           onClick={() => setRadiusMenuOpen((v) => !v)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-[#ebe7ff]/95 px-3 py-1.5 text-xs font-semibold text-[#3f2f8d] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-white"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)]/95 px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
         >
           {radiusKm} km
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
         {radiusMenuOpen && (
-          <div className="absolute left-0 top-9 z-30 flex flex-col gap-0.5 rounded-2xl border border-white/80 bg-white/95 p-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
+          <div className="absolute left-0 top-9 z-30 flex flex-col gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
             {RADIUS_STEPS.map((km) => (
               <button
                 key={km}
@@ -371,7 +371,7 @@ export default function DiscoverPage() {
                   "rounded-xl px-3 py-1 text-left text-xs font-medium whitespace-nowrap transition",
                   radiusKm === km
                     ? "bg-[var(--primary)] text-white"
-                    : "text-[var(--foreground)] hover:bg-violet-50"
+                    : "text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
                 )}
               >
                 {km} km
@@ -392,8 +392,8 @@ export default function DiscoverPage() {
               className={cn(
                 "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur-md transition active:scale-95",
                 active
-                  ? "border-emerald-200 bg-[#dcfce7]/95 text-emerald-900"
-                  : "border-white/80 bg-[#ebe7ff]/90 text-[#3f2f8d] hover:bg-white"
+                  ? "border-emerald-200 bg-[#dcfce7]/95 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-200"
+                  : "border-[var(--border)] bg-[var(--surface-muted)]/90 text-[var(--foreground)] hover:bg-[var(--surface)]"
               )}
             >
               {chipDisplayName(chip)}
@@ -405,7 +405,7 @@ export default function DiscoverPage() {
           type="button"
           onClick={() => setDiscoveryView(discoveryView === "map" ? "cards" : "map")}
           aria-label={discoveryView === "map" ? "Cards" : "Map"}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-white/92 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-white"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
         >
           {discoveryView === "map" ? (
             <>
@@ -452,12 +452,12 @@ export default function DiscoverPage() {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/80 bg-white/92 text-[var(--foreground)] shadow-lg shadow-violet-950/10 backdrop-blur-md transition active:scale-95 hover:bg-white"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)]/92 text-[var(--foreground)] shadow-lg shadow-violet-950/10 backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
               >
                 <Menu className="h-5 w-5" />
               </button>
 
-              <div className="flex h-11 min-w-0 flex-1 items-center rounded-2xl border border-white/80 bg-white/92 px-3 shadow-lg shadow-violet-950/10 backdrop-blur-md">
+              <div className="flex h-11 min-w-0 flex-1 items-center rounded-2xl border border-[var(--border)] bg-[var(--surface)]/92 px-3 shadow-lg shadow-violet-950/10 backdrop-blur-md">
                 <Search className="mr-2 h-4 w-4 shrink-0 text-slate-400" />
                 <input
                   type="text"
@@ -493,7 +493,7 @@ export default function DiscoverPage() {
           </div>
 
           {/* Right: Approximate Location Pill + Avatar */}
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-white/80 bg-white/92 py-1 pl-3 pr-1 shadow-lg shadow-violet-950/10 backdrop-blur-md">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 py-1 pl-3 pr-1 shadow-lg shadow-violet-950/10 backdrop-blur-md">
             <button
               type="button"
               onClick={handleToggleLocation}
@@ -546,7 +546,7 @@ export default function DiscoverPage() {
         {/* Authenticated but Location Off Prompt Pill */}
         {isAuthenticated && !canQueryLiveDiscovery && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/80 bg-white/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-[var(--foreground)]">
                   Location is off
@@ -578,7 +578,7 @@ export default function DiscoverPage() {
             {(() => {
               const connect = renderConnectState(displayedMarker);
               return (
-                <div className="rounded-2xl border border-white/80 bg-white/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md transition-all">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md transition-all">
                   <div className="flex items-center justify-between gap-2.5">
                     <Link
                       href={isAuthenticated ? userProfileHref(displayedMarker.userId) : "/login"}
@@ -614,7 +614,7 @@ export default function DiscoverPage() {
                         type="button"
                         onClick={() => setCardDismissed(true)}
                         aria-label="Close preview card"
-                        className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                        className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -626,7 +626,7 @@ export default function DiscoverPage() {
                       {displayedMarker.sharedInterests.slice(0, 3).map((tag) => (
                         <span
                           key={tag}
-                          className="rounded-full bg-[#eeebff] px-2.5 py-0.5 text-[11px] font-medium text-[#4a37a8]"
+                          className="rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--primary)]"
                         >
                           {tag}
                         </span>

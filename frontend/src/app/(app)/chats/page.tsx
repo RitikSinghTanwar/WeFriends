@@ -3,12 +3,14 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowDown,
   ArrowLeft,
   Check,
   CheckCheck,
   Flag,
+  Loader2,
   MessageCircle,
   MessageSquarePlus,
   Reply,
@@ -69,6 +71,7 @@ function ChatMessageBubble({
   onJumpToMessage: (messageId: string) => void;
 }) {
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  const offsetXRef = useRef(0);
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const canReply = !msg.id.startsWith("temp-");
@@ -77,6 +80,7 @@ function ChatMessageBubble({
     if (!canReply || e.touches.length !== 1) return;
     const t = e.touches[0];
     swipeStartRef.current = { x: t.clientX, y: t.clientY, active: false };
+    offsetXRef.current = 0;
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -98,18 +102,21 @@ function ChatMessageBubble({
       }
     }
 
+    const clamped = Math.max(0, Math.min(dx * 0.65, 64));
+    offsetXRef.current = clamped;
     setDragging(true);
-    setOffsetX(Math.max(0, Math.min(dx * 0.65, 64)));
+    setOffsetX(clamped);
   };
 
   const finishSwipe = () => {
-    if (offsetX >= 42 && canReply) {
+    if (offsetXRef.current >= 42 && canReply) {
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate(10);
       }
       onReply(msg);
     }
     swipeStartRef.current = null;
+    offsetXRef.current = 0;
     setDragging(false);
     setOffsetX(0);
   };
@@ -160,7 +167,7 @@ function ChatMessageBubble({
             "min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
             isMine
               ? "rounded-br-sm bg-[var(--primary)] text-white"
-              : "rounded-bl-sm border border-[var(--border)] bg-white text-[var(--foreground)]",
+              : "rounded-bl-sm border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]",
             highlighted && "ring-2 ring-amber-400 ring-offset-2"
           )}
         >
@@ -218,6 +225,7 @@ function ChatsWorkspace() {
   const initialConversationId = searchParams.get("conversationId");
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const setChatThreadOpen = useUiStore((state) => state.setChatThreadOpen);
 
   const { data: currentUser, isLoading: authLoading } = useCurrentUser();
   const isAuthenticated = Boolean(currentUser);
@@ -227,7 +235,6 @@ function ChatsWorkspace() {
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState("");
-  const [page, setPage] = useState(0);
   const [liveMessagesByConv, setLiveMessagesByConv] = useState<
     Record<string, MessageViewDto[]>
   >({});
@@ -237,17 +244,29 @@ function ChatsWorkspace() {
   const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageViewDto | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const composerInputRef = useRef<HTMLInputElement | null>(null);
   const wsConnectedRef = useRef(false);
+  const isNearBottomRef = useRef(true);
+  const justSentRef = useRef(false);
+  const lastScrolledConvRef = useRef<string | null>(null);
+  const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
 
   const effectiveSelectedId = selectedConvId ?? initialConversationId;
 
+  useEffect(() => {
+    setChatThreadOpen(Boolean(effectiveSelectedId));
+    return () => setChatThreadOpen(false);
+  }, [effectiveSelectedId, setChatThreadOpen]);
+
   const selectConversation = useCallback((convId: string | null) => {
     setSelectedConvId(convId);
-    setPage(0);
     setReplyingTo(null);
+    setShowScrollToBottom(false);
+    isNearBottomRef.current = true;
+    prependAnchorRef.current = null;
   }, []);
 
   const conversationsQuery = useQuery({
@@ -267,11 +286,13 @@ function ChatsWorkspace() {
     return null;
   }, [conversationsQuery.data, effectiveSelectedId]);
 
-  const activeId = activeConversation?.id ?? null;
+  const activeId = activeConversation?.id ?? effectiveSelectedId ?? null;
 
-  const messagesQuery = useQuery({
-    queryKey: ["conversation-messages", activeId, page],
-    queryFn: () => fetchConversationMessages(activeId!, page, 30),
+  const messagesQuery = useInfiniteQuery({
+    queryKey: ["conversation-messages", activeId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => fetchConversationMessages(activeId!, pageParam, 30),
+    getNextPageParam: (lastPage) => (lastPage.hasNext ? lastPage.page + 1 : undefined),
     enabled: Boolean(activeId),
     refetchInterval: () => (wsConnectedRef.current ? false : 3000),
     retry: false,
@@ -298,17 +319,20 @@ function ChatsWorkspace() {
       setLiveMessagesByConv((prev) => {
         const existing = prev[incoming.conversationId] ?? [];
         if (existing.some((m) => m.id === incoming.id)) return prev;
-        const cleaned = existing.filter(
+        const matchedTemp = existing.find(
           (m) =>
-            !(
-              m.id.startsWith("temp-") &&
-              m.senderId === incoming.senderId &&
-              m.body === incoming.body
-            )
+            m.id.startsWith("temp-") &&
+            m.senderId === incoming.senderId &&
+            m.body === incoming.body
         );
+        const mergedIncoming: MessageViewDto =
+          incoming.replyTo || !matchedTemp?.replyTo
+            ? incoming
+            : { ...incoming, replyTo: matchedTemp.replyTo };
+        const cleaned = existing.filter((m) => m !== matchedTemp);
         return {
           ...prev,
-          [incoming.conversationId]: [...cleaned, incoming],
+          [incoming.conversationId]: [...cleaned, mergedIncoming],
         };
       });
     },
@@ -454,22 +478,86 @@ function ChatsWorkspace() {
   const peerTyping = activeId ? Boolean(typingByConv[activeId]) : false;
 
   const combinedMessages = useMemo(() => {
-    const paged = [...(messagesQuery.data?.items ?? [])].reverse();
+    const pagedNewestFirst = (messagesQuery.data?.pages ?? []).flatMap(
+      (p) => p.items
+    );
+    const paged = [...pagedNewestFirst].reverse();
     const liveMessages = activeId ? (liveMessagesByConv[activeId] ?? []) : [];
     const map = new Map<string, MessageViewDto>();
     for (const m of paged) map.set(m.id, m);
-    for (const m of liveMessages) map.set(m.id, m);
+    for (const m of liveMessages) {
+      if (
+        m.id.startsWith("temp-") &&
+        paged.some(
+          (pm) => pm.senderId === m.senderId && pm.body === m.body
+        )
+      ) {
+        continue;
+      }
+      const existingPaged = map.get(m.id);
+      if (existingPaged && !m.replyTo && existingPaged.replyTo) {
+        map.set(m.id, { ...m, replyTo: existingPaged.replyTo });
+      } else {
+        map.set(m.id, m);
+      }
+    }
     return Array.from(map.values()).sort(
       (a, b) =>
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-  }, [messagesQuery.data?.items, liveMessagesByConv, activeId]);
+  }, [messagesQuery.data?.pages, liveMessagesByConv, activeId]);
+
+  const scrollToNewest = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior });
+    isNearBottomRef.current = true;
+    setShowScrollToBottom(false);
+  }, []);
+
+  const handleMessagesScroll = useCallback(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    const nearBottom = distanceFromBottom < 120;
+    isNearBottomRef.current = nearBottom;
+    setShowScrollToBottom(!nearBottom);
+  }, []);
+
+  const handleLoadOlder = useCallback(() => {
+    const container = messagesContainerRef.current;
+    if (container) {
+      prependAnchorRef.current = {
+        prevScrollHeight: container.scrollHeight,
+        prevScrollTop: container.scrollTop,
+      };
+    }
+    void messagesQuery.fetchNextPage();
+  }, [messagesQuery]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
-    if (!container) return;
-    container.scrollTop = container.scrollHeight;
-  }, [combinedMessages.length, activeId]);
+    if (!container || !activeId) return;
+
+    if (prependAnchorRef.current && !messagesQuery.isFetchingNextPage) {
+      const anchor = prependAnchorRef.current;
+      prependAnchorRef.current = null;
+      const diff = container.scrollHeight - anchor.prevScrollHeight;
+      if (diff > 0) {
+        container.scrollTop = anchor.prevScrollTop + diff;
+      }
+      return;
+    }
+
+    const switchingConv = lastScrolledConvRef.current !== activeId;
+    if (switchingConv || justSentRef.current || isNearBottomRef.current) {
+      container.scrollTop = container.scrollHeight;
+      lastScrolledConvRef.current = activeId;
+      justSentRef.current = false;
+      isNearBottomRef.current = true;
+    }
+  }, [combinedMessages, activeId, messagesQuery.isFetchingNextPage]);
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -523,6 +611,8 @@ function ChatsWorkspace() {
 
     setDraft("");
     setReplyingTo(null);
+    justSentRef.current = true;
+    setShowScrollToBottom(false);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     sendTyping(activeId, false);
 
@@ -587,30 +677,6 @@ function ChatsWorkspace() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl font-bold text-[var(--foreground)]">Chats</h1>
-          <Badge variant={connected ? "success" : "neutral"}>
-            {connected ? (
-              <>
-                <Wifi className="h-3 w-3" />
-                Live
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3 w-3" />
-                REST Fallback
-              </>
-            )}
-          </Badge>
-        </div>
-
-        <Button type="button" size="sm" onClick={() => setNewChatOpen(true)}>
-          <MessageSquarePlus className="h-4 w-4" />
-          New Chat
-        </Button>
-      </div>
-
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[320px_1fr]">
         {/* Conversation List */}
         <Card
@@ -619,6 +685,29 @@ function ChatsWorkspace() {
             effectiveSelectedId ? "hidden md:flex" : "flex"
           )}
         >
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-[var(--foreground)]">Chats</h1>
+              <Badge variant={connected ? "success" : "neutral"} className="px-2 py-0.5 text-[10px]">
+                {connected ? (
+                  <>
+                    <Wifi className="h-3 w-3" />
+                    Live
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="h-3 w-3" />
+                    REST
+                  </>
+                )}
+              </Badge>
+            </div>
+            <Button type="button" size="sm" onClick={() => setNewChatOpen(true)}>
+              <MessageSquarePlus className="h-4 w-4" />
+              New Chat
+            </Button>
+          </div>
+
           <div className="relative shrink-0">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <Input
@@ -653,7 +742,7 @@ function ChatsWorkspace() {
                       "flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition",
                       selected
                         ? "bg-[var(--surface-muted)] text-[var(--foreground)]"
-                        : "hover:bg-violet-50/70"
+                        : "hover:bg-[var(--surface-muted)]/60"
                     )}
                   >
                     <div className="relative shrink-0">
@@ -665,7 +754,7 @@ function ChatsWorkspace() {
                       {conv.peer.online && (
                         <span
                           aria-label="Online"
-                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white"
+                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
                         />
                       )}
                     </div>
@@ -717,13 +806,13 @@ function ChatsWorkspace() {
           ) : (
             <>
               {/* Thread Header */}
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-white px-4 py-3">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
                     aria-label="Back to conversations"
                     onClick={() => selectConversation(null)}
-                    className="shrink-0 rounded-full p-1.5 text-slate-500 hover:bg-violet-50 md:hidden"
+                    className="shrink-0 rounded-full p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] md:hidden"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -774,48 +863,74 @@ function ChatsWorkspace() {
               </div>
 
               {/* Messages */}
-              <div
-                ref={messagesContainerRef}
-                className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain bg-[var(--surface-muted)]/25 p-4"
-              >
-                {messagesQuery.data?.hasNext && (
-                  <div className="flex justify-center pb-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPage((p) => p + 1)}
-                    >
-                      Load older messages
-                    </Button>
-                  </div>
-                )}
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div
+                  ref={messagesContainerRef}
+                  onScroll={handleMessagesScroll}
+                  className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain bg-[var(--surface-muted)]/25 p-4"
+                >
+                  {messagesQuery.hasNextPage && (
+                    <div className="flex justify-center pb-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={messagesQuery.isFetchingNextPage}
+                        onClick={handleLoadOlder}
+                      >
+                        {messagesQuery.isFetchingNextPage ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Loading older messages...
+                          </>
+                        ) : (
+                          "Load older messages"
+                        )}
+                      </Button>
+                    </div>
+                  )}
 
-                {messagesQuery.isLoading && combinedMessages.length === 0 ? (
-                  <Skeleton className="h-24" />
-                ) : combinedMessages.length === 0 ? (
-                  <p className="my-auto text-center text-xs text-[var(--muted-foreground)]">
-                    No messages yet. Send a message below to start chatting.
-                  </p>
-                ) : (
-                  combinedMessages.map((msg) => (
-                    <ChatMessageBubble
-                      key={msg.id}
-                      msg={msg}
-                      isMine={msg.senderId === currentUser?.id}
-                      peerDisplayName={activeConversation.peer.displayName}
-                      highlighted={highlightedMsgId === msg.id}
-                      onReply={handleReplySelect}
-                      onJumpToMessage={handleJumpToMessage}
-                    />
-                  ))
+                  {messagesQuery.isLoading && combinedMessages.length === 0 ? (
+                    <div className="my-auto flex flex-col items-center justify-center gap-2 py-8 text-xs text-[var(--muted-foreground)]">
+                      <Loader2 className="h-5 w-5 animate-spin text-[var(--primary)]" />
+                      Loading messages...
+                    </div>
+                  ) : combinedMessages.length === 0 ? (
+                    <p className="my-auto text-center text-xs text-[var(--muted-foreground)]">
+                      No messages yet. Send a message below to start chatting.
+                    </p>
+                  ) : (
+                    combinedMessages.map((msg) => (
+                      <ChatMessageBubble
+                        key={msg.id}
+                        msg={msg}
+                        isMine={msg.senderId === currentUser?.id}
+                        peerDisplayName={activeConversation.peer.displayName}
+                        highlighted={highlightedMsgId === msg.id}
+                        onReply={handleReplySelect}
+                        onJumpToMessage={handleJumpToMessage}
+                      />
+                    ))
+                  )}
+                </div>
+
+                {showScrollToBottom && combinedMessages.length > 0 && (
+                  <button
+                    type="button"
+                    aria-label="Scroll to newest messages"
+                    onClick={() => scrollToNewest("smooth")}
+                    className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-md backdrop-blur transition hover:bg-[var(--surface-muted)]"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5 text-[var(--primary)]" />
+                    Newest
+                  </button>
                 )}
               </div>
 
               {/* Composer */}
-              <div className="shrink-0 border-t border-[var(--border)] bg-white">
+              <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)]">
                 {replyingTo && (
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-violet-50/80 px-3.5 py-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--surface-muted)]/60 px-3.5 py-2">
                     <div className="min-w-0 flex-1 border-l-2 border-[var(--primary)] pl-2.5">
                       <p className="text-[11px] font-semibold text-[var(--primary)]">
                         Replying to{" "}
@@ -831,7 +946,7 @@ function ChatsWorkspace() {
                       type="button"
                       aria-label="Cancel reply"
                       onClick={() => setReplyingTo(null)}
-                      className="shrink-0 rounded-full p-1 text-slate-400 transition hover:bg-white hover:text-slate-700"
+                      className="shrink-0 rounded-full p-1 text-[var(--muted-foreground)] transition hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>

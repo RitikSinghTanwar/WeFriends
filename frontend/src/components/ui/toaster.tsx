@@ -17,7 +17,7 @@ export function Toaster() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-white/95 p-4 shadow-lg backdrop-blur"
+          className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-4 shadow-lg backdrop-blur"
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
           <div className="flex-1 text-sm">

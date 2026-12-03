@@ -40,7 +40,7 @@ export function Modal({
     >
       <div
         className={cn(
-          "relative w-full max-w-md rounded-3xl border border-[var(--border)] bg-white p-6 shadow-xl",
+          "relative w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl",
           className
         )}
         onClick={(e) => e.stopPropagation()}
@@ -60,7 +60,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-full p-1.5 text-slate-400 transition hover:bg-violet-50 hover:text-slate-700"
+            className="rounded-full p-1.5 text-slate-400 transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
           >
             <X className="h-4 w-4" />
           </button>

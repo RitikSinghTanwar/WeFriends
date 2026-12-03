@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#f6f5ff] via-white to-[#eeebff]">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#f6f5ff] via-white to-[#eeebff] dark:from-[#0e0c1a] dark:via-[#141126] dark:to-[#1a1533]">
       <PublicHeader />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-14 px-4 py-10 sm:px-6 sm:py-14">
@@ -54,7 +54,7 @@ export default function HomePage() {
           </div>
 
           <div className="space-y-4 lg:col-span-5">
-            <Card className="overflow-hidden border-violet-200/90 bg-white/95 p-6 shadow-md shadow-violet-950/5">
+            <Card className="overflow-hidden border-[var(--border)] bg-[var(--surface)]/95 p-6 shadow-md shadow-violet-950/5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
                   Nearby Preview
@@ -153,7 +153,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="border-t border-[var(--border)] bg-white/70">
+      <footer className="border-t border-[var(--border)] bg-[var(--surface)]/70">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs text-[var(--muted-foreground)] sm:px-6">
           <p className="inline-flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-[var(--primary)]" />

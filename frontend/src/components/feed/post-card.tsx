@@ -317,7 +317,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
               {commentsQuery.data?.items.map((comment) => (
                 <div
                   key={comment.id}
-                  className="flex items-start justify-between gap-2 rounded-xl bg-white p-2.5 shadow-2xs"
+                  className="flex items-start justify-between gap-2 rounded-xl bg-[var(--surface)] p-2.5 shadow-2xs"
                 >
                   <div className="flex min-w-0 items-start gap-2.5">
                     <Avatar

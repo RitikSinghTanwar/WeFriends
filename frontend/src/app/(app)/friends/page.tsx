@@ -223,7 +223,7 @@ export default function FriendsPage() {
           Friends
         </h1>
 
-        <div className="grid w-full grid-cols-3 rounded-full border border-[var(--border)] bg-white p-1 shadow-xs sm:inline-flex sm:w-auto">
+        <div className="grid w-full grid-cols-3 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xs sm:inline-flex sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveTab("friends")}
@@ -231,7 +231,7 @@ export default function FriendsPage() {
               "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
               activeTab === "friends"
                 ? "bg-[var(--primary)] text-white"
-                : "text-slate-600 hover:text-[var(--foreground)]"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             )}
           >
             <Users className="h-3.5 w-3.5 shrink-0" />
@@ -244,7 +244,7 @@ export default function FriendsPage() {
               "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
               activeTab === "received"
                 ? "bg-[var(--primary)] text-white"
-                : "text-slate-600 hover:text-[var(--foreground)]"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             )}
           >
             <Inbox className="h-3.5 w-3.5 shrink-0" />
@@ -257,7 +257,7 @@ export default function FriendsPage() {
               "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
               activeTab === "sent"
                 ? "bg-[var(--primary)] text-white"
-                : "text-slate-600 hover:text-[var(--foreground)]"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             )}
           >
             <Send className="h-3.5 w-3.5 shrink-0" />

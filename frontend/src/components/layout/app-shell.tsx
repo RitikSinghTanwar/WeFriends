@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { BrandWordmark } from "@/components/ui/brand-wordmark";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/use-auth";
 import { useNotificationStream } from "@/hooks/use-notification-stream";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const discoveryView = useUiStore((state) => state.discoveryView);
   const drawerOpen = useUiStore((state) => state.isNavDrawerOpen);
   const setDrawerOpen = useUiStore((state) => state.setNavDrawerOpen);
+  const isChatThreadOpen = useUiStore((state) => state.isChatThreadOpen);
   const { data: currentUser } = useCurrentUser();
   const logoutMutation = useLogoutMutation();
   const isAuthenticated = Boolean(currentUser);
@@ -55,6 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isDiscoverMap = pathname === "/discover" && discoveryView === "map";
   const isChatsRoute = pathname === "/chats" || pathname.startsWith("/chats/");
   const isLockedViewport = isDiscoverMap || isChatsRoute;
+  const hideBottomNav = isChatsRoute && isChatThreadOpen;
 
   const { data: myProfile } = useQuery({
     queryKey: ["my-profile"],
@@ -93,21 +96,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col bg-[var(--background)]",
+        "relative flex flex-col bg-[var(--background)] text-[var(--foreground)]",
         isLockedViewport
-          ? cn("h-[100dvh] overflow-hidden", isChatsRoute && "pb-20 sm:pb-24")
+          ? cn(
+              "h-[100dvh] overflow-hidden",
+              isChatsRoute && !hideBottomNav && "pb-20 sm:pb-24"
+            )
           : "min-h-screen overflow-x-clip pb-24"
       )}
     >
       {!isDiscoverMap && (
-        <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)]/70 bg-white/90 backdrop-blur-md">
+        <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)]/70 bg-[var(--surface)]/90 backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
             <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--foreground)] shadow-xs transition active:scale-95 hover:bg-violet-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-xs transition active:scale-95 hover:bg-[var(--surface-muted)]"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -125,8 +131,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition",
                   locationActive
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-slate-200 bg-slate-50 text-slate-600"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--muted-foreground)]"
                 )}
               >
                 <span
@@ -139,10 +145,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {locationActive ? "On" : "Off"}
               </Link>
 
+              <ThemeToggle className="hidden sm:inline-flex" />
+
               <Link
                 href="/notifications"
                 aria-label="Notifications"
-                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-white text-[var(--foreground)] shadow-xs transition hover:bg-violet-50"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-xs transition hover:bg-[var(--surface-muted)]"
               >
                 <Bell className="h-4 w-4" />
                 {unreadNotifications > 0 && (
@@ -179,74 +187,110 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Bottom Floating Dock matching reference UI */}
-      <nav
-        aria-label="Primary app navigation"
-        className={cn(
-          "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-white/80 bg-white/95 px-2 py-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md sm:bottom-5 sm:px-3",
-          isDiscoverMap
-            ? "w-[calc(100%-1.5rem)] max-w-sm sm:max-w-md"
-            : "w-[calc(100%-1.5rem)] max-w-md"
-        )}
-      >
-        <ul className="grid grid-cols-5 items-center">
-          {PRIMARY_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active =
-              pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-            return (
-              <li key={tab.href}>
-                <Link
-                  href={tab.href}
-                  className={cn(
-                    "relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition active:scale-95",
-                    active
-                      ? "text-[var(--primary)]"
-                      : "text-slate-500 hover:text-[var(--foreground)]"
-                  )}
-                >
-                  {active && (
-                    <span className="absolute -top-1.5 h-1 w-8 rounded-full bg-[var(--primary)]" />
-                  )}
-                  <Icon className="h-4 w-4" />
-                  {tab.href === "/chats" && unreadMessages > 0 && (
-                    <span className="absolute right-3 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-white">
-                      {unreadMessages > 99 ? "99+" : unreadMessages}
-                    </span>
-                  )}
-                  <span>{tab.label}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      {!hideBottomNav && (
+        <nav
+          aria-label="Primary app navigation"
+          className={cn(
+            "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1.5 shadow-xl shadow-violet-950/15 dark:shadow-black/40 backdrop-blur-md sm:bottom-5 sm:px-3",
+            isDiscoverMap
+              ? "w-[calc(100%-1.5rem)] max-w-sm sm:max-w-md"
+              : "w-[calc(100%-1.5rem)] max-w-md"
+          )}
+        >
+          <ul className="grid grid-cols-5 items-center">
+            {PRIMARY_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active =
+                pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+              return (
+                <li key={tab.href}>
+                  <Link
+                    href={tab.href}
+                    className={cn(
+                      "relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition active:scale-95",
+                      active
+                        ? "text-[var(--primary)]"
+                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    )}
+                  >
+                    {active && (
+                      <span className="absolute -top-1.5 h-1 w-8 rounded-full bg-[var(--primary)]" />
+                    )}
+                    <Icon className="h-4 w-4" />
+                    {tab.href === "/chats" && unreadMessages > 0 && (
+                      <span className="absolute right-3 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-white">
+                        {unreadMessages > 99 ? "99+" : unreadMessages}
+                      </span>
+                    )}
+                    <span>{tab.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
 
       {/* Side Drawer */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex bg-[#1b1636]/35 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex bg-[#1b1636]/45 backdrop-blur-xs"
           onClick={() => setDrawerOpen(false)}
         >
           <aside
-            className="flex h-full w-72 flex-col justify-between bg-white p-5 shadow-2xl"
+            className="flex h-full w-72 flex-col justify-between border-r border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
+            <div className="min-h-0 overflow-y-auto">
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
                 <p className="text-[var(--foreground)]">
                   <BrandWordmark className="text-xl" />
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  aria-label="Close navigation menu"
-                  className="rounded-full p-1.5 text-slate-400 hover:bg-violet-50 hover:text-slate-700"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <ThemeToggle />
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="rounded-full p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="mt-4 space-y-1">
+                {PRIMARY_TABS.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setDrawerOpen(false)}
+                      className={cn(
+                        "flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
+                        active
+                          ? "bg-[var(--surface-muted)] text-[var(--primary)]"
+                          : "text-[var(--foreground)]/85 hover:bg-[var(--surface-muted)]/60"
+                      )}
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className="h-4 w-4" />
+                        {item.label}
+                      </span>
+                      {item.href === "/chats" && unreadMessages > 0 && (
+                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-white">
+                          {unreadMessages > 99 ? "99+" : unreadMessages}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+
+                <div className="my-2 border-t border-[var(--border)]/70" />
+
                 {DRAWER_LINKS.map((item) => {
                   const Icon = item.icon;
                   const active = pathname === item.href;
@@ -259,7 +303,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         "flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
                         active
                           ? "bg-[var(--surface-muted)] text-[var(--primary)]"
-                          : "text-slate-700 hover:bg-violet-50"
+                          : "text-[var(--foreground)]/85 hover:bg-[var(--surface-muted)]/60"
                       )}
                     >
                       <span className="flex items-center gap-3">
@@ -284,7 +328,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       "flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
                       pathname === "/admin"
                         ? "bg-[var(--surface-muted)] text-[var(--primary)]"
-                        : "text-slate-700 hover:bg-violet-50"
+                        : "text-[var(--foreground)]/85 hover:bg-[var(--surface-muted)]/60"
                     )}
                   >
                     <Shield className="h-4 w-4" />
@@ -298,7 +342,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/"
                 onClick={() => setDrawerOpen(false)}
-                className="block rounded-xl px-3 py-2 text-slate-600 hover:bg-violet-50"
+                className="block rounded-xl px-3 py-2 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
               >
                 Home
               </Link>
@@ -309,7 +353,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setDrawerOpen(false);
                     logoutMutation.mutate();
                   }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 font-medium text-rose-600 hover:bg-rose-50"
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Sign out
@@ -318,7 +362,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   href="/login"
                   onClick={() => setDrawerOpen(false)}
-                  className="block rounded-xl px-3 py-2 font-medium text-[var(--primary)] hover:bg-violet-50"
+                  className="block rounded-xl px-3 py-2 font-medium text-[var(--primary)] hover:bg-[var(--surface-muted)]"
                 >
                   Sign in / Register
                 </Link>

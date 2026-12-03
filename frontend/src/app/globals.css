@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f6f5ff;
   --foreground: #251f47;
@@ -17,6 +19,21 @@
   --radius-pill: 9999px;
   --font-sans-stack: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-mono-stack: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.dark {
+  --background: #0e0c1a;
+  --foreground: #f3f0ff;
+  --surface: #171429;
+  --surface-muted: #241f42;
+  --primary: #8b6eff;
+  --primary-hover: #7c5dfa;
+  --primary-foreground: #ffffff;
+  --border: #2e2852;
+  --muted-foreground: #aba4c9;
+  --success: #22c55e;
+  --success-surface: #123124;
+  --danger: #fb7185;
 }
 
 @theme inline {
@@ -65,24 +82,39 @@ a,
   filter: saturate(0.7) brightness(1.06) contrast(0.9) hue-rotate(15deg);
 }
 
-.wefriends-map-canvas .maplibregl-ctrl-bottom-right,
-.wefriends-map-canvas .maplibregl-ctrl-bottom-left {
-  opacity: 0.55;
-  font-size: 10px;
+.dark .wefriends-osm-pastel .maplibregl-canvas {
+  filter: invert(0.92) hue-rotate(195deg) saturate(0.8) brightness(0.88) contrast(0.95);
 }
 
-@keyframes wefriends-ping {
+@keyframes wefriendsPulse {
   0% {
-    transform: scale(0.9);
-    opacity: 0.65;
+    transform: scale(0.85);
+    opacity: 0.7;
   }
-  75%,
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
   100% {
-    transform: scale(2.2);
+    transform: scale(1.65);
     opacity: 0;
   }
 }
 
 .wefriends-center-pulse {
-  animation: wefriends-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: wefriendsPulse 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  backdrop-filter: blur(6px);
+  border-radius: 9999px !important;
+  padding: 1px 8px !important;
+  margin: 0 8px 8px 0 !important;
+}
+
+.dark .maplibregl-ctrl-attrib {
+  background: rgba(23, 20, 41, 0.8) !important;
+  color: #aba4c9 !important;
 }

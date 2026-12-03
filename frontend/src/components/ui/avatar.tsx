@@ -9,7 +9,7 @@ export function Avatar({
   src,
   initials,
   className,
-  colorClass = "bg-violet-100 text-violet-800",
+  colorClass = "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200",
 }: {
   name: string;
   src?: string | null;
@@ -29,7 +29,7 @@ export function Avatar({
         alt={name}
         onError={() => setFailedSrc(resolvedSrc)}
         className={cn(
-          "inline-block shrink-0 rounded-full object-cover ring-2 ring-white",
+          "inline-block shrink-0 rounded-full object-cover ring-2 ring-[var(--surface)]",
           className
         )}
       />
@@ -51,7 +51,7 @@ export function Avatar({
       role="img"
       aria-label={name}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-white select-none",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-[var(--surface)] select-none",
         colorClass,
         className
       )}

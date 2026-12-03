@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+export type AppTheme = "light" | "dark";
+
 export interface ToastMessage {
   id: string;
   title: string;
@@ -7,14 +9,35 @@ export interface ToastMessage {
   variant?: "default" | "info" | "warning";
 }
 
+const THEME_STORAGE_KEY = "doodle_theme";
+
+function applyThemeToDom(theme: AppTheme) {
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+}
+
 interface UiState {
   nearbySharingPreview: boolean;
   discoveryView: "map" | "cards";
   isNavDrawerOpen: boolean;
+  isChatThreadOpen: boolean;
+  theme: AppTheme;
   toasts: ToastMessage[];
   setNearbySharingPreview: (enabled: boolean) => void;
   setDiscoveryView: (view: "map" | "cards") => void;
   setNavDrawerOpen: (open: boolean) => void;
+  setChatThreadOpen: (open: boolean) => void;
+  setTheme: (theme: AppTheme) => void;
+  toggleTheme: () => void;
   pushToast: (toast: Omit<ToastMessage, "id">) => void;
   dismissToast: (id: string) => void;
 }
@@ -23,10 +46,23 @@ export const useUiStore = create<UiState>((set) => ({
   nearbySharingPreview: true,
   discoveryView: "map",
   isNavDrawerOpen: false,
+  isChatThreadOpen: false,
+  theme: "light",
   toasts: [],
   setNearbySharingPreview: (enabled) => set({ nearbySharingPreview: enabled }),
   setDiscoveryView: (view) => set({ discoveryView: view }),
   setNavDrawerOpen: (open) => set({ isNavDrawerOpen: open }),
+  setChatThreadOpen: (open) => set({ isChatThreadOpen: open }),
+  setTheme: (theme) => {
+    applyThemeToDom(theme);
+    set({ theme });
+  },
+  toggleTheme: () =>
+    set((state) => {
+      const next: AppTheme = state.theme === "dark" ? "light" : "dark";
+      applyThemeToDom(next);
+      return { theme: next };
+    }),
   pushToast: (toast) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
@@ -41,4 +77,3 @@ export const useUiStore = create<UiState>((set) => ({
       toasts: state.toasts.filter((item) => item.id !== id),
     })),
 }));
-

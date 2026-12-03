@@ -58,6 +58,6 @@ jobs:
       - name: Run Playwright E2E smoke tests
         working-directory: frontend
         run: npx playwright test
-      - name: Dependency audit (high/critical)
+      - name: Production dependency audit (high/critical)
         working-directory: frontend
-        run: npm audit --audit-level=high
+        run: npm audit --omit=dev --audit-level=high

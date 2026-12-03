@@ -358,6 +358,19 @@ export function NearbyMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    const configuredBasePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(
+      /\/$/,
+      ""
+    );
+    const runtimeBasePath =
+      configuredBasePath ||
+      (typeof window !== "undefined" &&
+      (window.location.pathname === "/WeFriends" ||
+        window.location.pathname.startsWith("/WeFriends/"))
+        ? "/WeFriends"
+        : "");
+    maplibregl.setWorkerUrl(`${runtimeBasePath}/maplibre-gl-worker.mjs`);
+
     const containerEl = containerRef.current;
     const initialProtomapsUrl = getProtomapsStyleUrl(themeRef.current);
     const map = new maplibregl.Map({

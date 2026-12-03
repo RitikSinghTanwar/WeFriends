@@ -7,7 +7,7 @@ import { AlertCircle, Bell, Moon, ShieldAlert, ShieldCheck, Sun, Trash2, UserX }
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Modal } from "@/components/ui/modal";
 import { CURRENT_USER_QUERY_KEY, useCurrentUser } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
@@ -485,7 +485,7 @@ export default function SettingsPage() {
       >
         <div className="space-y-4">
           {apiError && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs text-rose-700 dark:text-rose-300">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{apiError}</span>
             </div>
@@ -495,11 +495,11 @@ export default function SettingsPage() {
             <label className="mb-1.5 block text-xs font-medium">
               Confirm your password
             </label>
-            <Input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter current password"
+              autoComplete="current-password"
             />
           </div>
 

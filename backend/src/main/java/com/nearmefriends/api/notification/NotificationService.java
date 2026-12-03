@@ -2,6 +2,7 @@ package com.nearmefriends.api.notification;
 
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.TransactionAfterCommit;
 import com.nearmefriends.api.notification.NotificationDtos.NotificationPageResponse;
 import com.nearmefriends.api.notification.NotificationDtos.NotificationPreferencesDto;
 import com.nearmefriends.api.notification.NotificationDtos.NotificationUnreadCountResponse;
@@ -102,10 +103,12 @@ public class NotificationService {
         UserProfile actorProfile = profileRepository.findById(actorId).orElse(null);
         NotificationView view = toView(saved, actor, actorProfile);
 
-        messagingTemplate.convertAndSendToUser(
-            recipientId.toString(),
-            "/queue/notifications",
-            view
+        TransactionAfterCommit.run(() ->
+            messagingTemplate.convertAndSendToUser(
+                recipientId.toString(),
+                "/queue/notifications",
+                view
+            )
         );
     }
 

@@ -10,6 +10,7 @@ import { PublicHeader } from "@/components/layout/public-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { registerSchema, type RegisterInput } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api-client";
 import { registerAccount } from "@/services/auth";
@@ -77,7 +78,7 @@ export default function RegisterPage() {
           </CardHeader>
           <CardContent>
             {apiError && (
-              <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs text-rose-700 dark:text-rose-300">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{apiError}</span>
               </div>
@@ -113,7 +114,11 @@ export default function RegisterPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium">Password</label>
-                  <Input type="password" placeholder="10+ chars, upper/lower/digit" {...register("password")} />
+                  <PasswordInput
+                    placeholder="10+ chars, upper/lower/digit"
+                    autoComplete="new-password"
+                    {...register("password")}
+                  />
                   {errors.password && (
                     <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
                   )}
@@ -122,7 +127,11 @@ export default function RegisterPage() {
                   <label className="mb-1.5 block text-xs font-medium">
                     Confirm password
                   </label>
-                  <Input type="password" placeholder="Repeat password" {...register("confirmPassword")} />
+                  <PasswordInput
+                    placeholder="Repeat password"
+                    autoComplete="new-password"
+                    {...register("confirmPassword")}
+                  />
                   {errors.confirmPassword && (
                     <p className="mt-1 text-xs text-rose-600">
                       {errors.confirmPassword.message}

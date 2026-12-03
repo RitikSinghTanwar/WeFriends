@@ -47,6 +47,7 @@ export default function FeedPage() {
     queryKey: ["social-feed", scope, page],
     queryFn: () => fetchFeed({ scope, page, size: 15 }),
     enabled: isAuthenticated,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 8000),
     retry: false,
   });
 
@@ -178,7 +179,7 @@ export default function FeedPage() {
           placeholder="What's happening nearby?"
           rows={3}
           maxLength={2000}
-          className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/30 p-3 text-sm text-[var(--foreground)] placeholder:text-slate-400 focus:border-[var(--primary)] focus:bg-white focus:outline-none"
+          className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3 text-sm text-[var(--foreground)] placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[var(--primary)] focus:bg-[var(--surface)] focus:outline-none"
         />
 
         {uploadedMedia.length > 0 && (
@@ -248,7 +249,7 @@ export default function FeedPage() {
               onClick={() =>
                 setVisibility((v) => (v === "FRIENDS" ? "PUBLIC" : "FRIENDS"))
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-violet-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
             >
               {visibility === "FRIENDS" ? (
                 <>

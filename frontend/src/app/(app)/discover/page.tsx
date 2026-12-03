@@ -472,17 +472,17 @@ export default function DiscoverPage() {
                     type="button"
                     onClick={() => setQuery("")}
                     aria-label="Clear search"
-                    className="mr-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    className="mr-1 rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}
-                <span className="mx-1.5 h-5 w-px bg-slate-200" />
+                <span className="mx-1.5 h-5 w-px bg-[var(--border)]" />
                 <button
                   type="button"
                   onClick={() => setFilterOpen(true)}
                   aria-label="Open filters"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-violet-50 hover:text-[var(--primary)]"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)]"
                 >
                   <SlidersHorizontal className="h-4 w-4" />
                 </button>
@@ -538,7 +538,7 @@ export default function DiscoverPage() {
 
         {/* Geo Error Notice (only when an error exists) */}
         {geoError && (
-          <div className="pointer-events-auto absolute left-3 top-28 z-20 rounded-full border border-rose-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-rose-600 shadow-md sm:left-5">
+          <div className="pointer-events-auto absolute left-3 top-28 z-20 rounded-full border border-rose-200 dark:border-rose-900 bg-[var(--surface)]/95 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 shadow-md sm:left-5">
             {geoError}
           </div>
         )}
@@ -666,14 +666,14 @@ export default function DiscoverPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search area or interests..."
-              className="rounded-full bg-white pl-10 pr-12 shadow-xs"
+              className="rounded-full bg-[var(--surface)] pl-10 pr-12 shadow-xs"
               aria-label="Search area or interests"
             />
             <button
               type="button"
               onClick={() => setFilterOpen(true)}
               aria-label="Open discovery filters"
-              className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition hover:bg-violet-50 hover:text-[var(--primary)]"
+              className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)]"
             >
               <SlidersHorizontal className="h-4 w-4" />
             </button>
@@ -793,7 +793,7 @@ function DiscoveryFilterModal({
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium">View</span>
-          <div className="inline-flex rounded-full border border-[var(--border)] bg-white p-1">
+          <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
             <button
               type="button"
               onClick={() => setDiscoveryView("map")}
@@ -801,7 +801,7 @@ function DiscoveryFilterModal({
                 "rounded-full px-3 py-1 text-xs font-medium transition",
                 discoveryView === "map"
                   ? "bg-[var(--primary)] text-white"
-                  : "text-slate-600"
+                  : "text-[var(--muted-foreground)]"
               )}
             >
               Map
@@ -813,7 +813,7 @@ function DiscoveryFilterModal({
                 "rounded-full px-3 py-1 text-xs font-medium transition",
                 discoveryView === "cards"
                   ? "bg-[var(--primary)] text-white"
-                  : "text-slate-600"
+                  : "text-[var(--muted-foreground)]"
               )}
             >
               Cards
@@ -848,7 +848,7 @@ function DiscoveryFilterModal({
                   "rounded-full px-3 py-1 text-xs font-medium transition",
                   selectedInterest === interest
                     ? "bg-[var(--primary)] text-white"
-                    : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70"
+                    : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]"
                 )}
               >
                 {interest}

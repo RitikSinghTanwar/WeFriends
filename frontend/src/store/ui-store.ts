@@ -30,12 +30,16 @@ interface UiState {
   discoveryView: "map" | "cards";
   isNavDrawerOpen: boolean;
   isChatThreadOpen: boolean;
+  activeChatConversationId: string | null;
+  stompConnected: boolean;
   theme: AppTheme;
   toasts: ToastMessage[];
   setNearbySharingPreview: (enabled: boolean) => void;
   setDiscoveryView: (view: "map" | "cards") => void;
   setNavDrawerOpen: (open: boolean) => void;
   setChatThreadOpen: (open: boolean) => void;
+  setActiveChatConversationId: (conversationId: string | null) => void;
+  setStompConnected: (connected: boolean) => void;
   setTheme: (theme: AppTheme) => void;
   toggleTheme: () => void;
   pushToast: (toast: Omit<ToastMessage, "id">) => void;
@@ -47,12 +51,17 @@ export const useUiStore = create<UiState>((set) => ({
   discoveryView: "map",
   isNavDrawerOpen: false,
   isChatThreadOpen: false,
+  activeChatConversationId: null,
+  stompConnected: false,
   theme: "light",
   toasts: [],
   setNearbySharingPreview: (enabled) => set({ nearbySharingPreview: enabled }),
   setDiscoveryView: (view) => set({ discoveryView: view }),
   setNavDrawerOpen: (open) => set({ isNavDrawerOpen: open }),
   setChatThreadOpen: (open) => set({ isChatThreadOpen: open }),
+  setActiveChatConversationId: (conversationId) =>
+    set({ activeChatConversationId: conversationId }),
+  setStompConnected: (connected) => set({ stompConnected: connected }),
   setTheme: (theme) => {
     applyThemeToDom(theme);
     set({ theme });

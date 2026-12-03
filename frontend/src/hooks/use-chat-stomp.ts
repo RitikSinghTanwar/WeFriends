@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Client, type StompSubscription } from "@stomp/stompjs";
-import { getAccessTokenFallback } from "@/lib/api-client";
+import { ensureFreshAccessToken } from "@/lib/api-client";
 import {
   chatStreamEventSchema,
   getChatWebSocketUrl,
@@ -41,11 +41,11 @@ export function useChatStomp({
 
     const client = new Client({
       brokerURL: getChatWebSocketUrl(),
-      reconnectDelay: 3000,
+      reconnectDelay: 2000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
-      beforeConnect: () => {
-        const bearer = getAccessTokenFallback();
+      beforeConnect: async () => {
+        const bearer = await ensureFreshAccessToken();
         client.connectHeaders = bearer
           ? { Authorization: `Bearer ${bearer}` }
           : {};
@@ -72,7 +72,7 @@ export function useChatStomp({
     return () => {
       convSubRef.current?.unsubscribe();
       convSubRef.current = null;
-      client.deactivate();
+      void client.deactivate();
       clientRef.current = null;
       setConnected(false);
     };
@@ -129,22 +129,34 @@ export function useChatStomp({
   const sendTyping = useCallback(
     (conversationId: string, typing: boolean) => {
       const client = clientRef.current;
-      if (!client || !client.connected) return;
+      if (!client || !client.connected) return false;
       client.publish({
         destination: `/app/conversations/${conversationId}/typing`,
         body: JSON.stringify({ typing }),
       });
+      return true;
     },
     []
   );
 
-  const sendRead = useCallback((conversationId: string) => {
+  const sendRead = useCallback((conversationId: string): boolean => {
     const client = clientRef.current;
-    if (!client || !client.connected) return;
+    if (!client || !client.connected) return false;
     client.publish({
       destination: `/app/conversations/${conversationId}/read`,
       body: "{}",
     });
+    return true;
+  }, []);
+
+  const sendDelivered = useCallback((conversationId: string): boolean => {
+    const client = clientRef.current;
+    if (!client || !client.connected) return false;
+    client.publish({
+      destination: `/app/conversations/${conversationId}/delivered`,
+      body: "{}",
+    });
+    return true;
   }, []);
 
   const isConnected = enabled && connected;
@@ -154,5 +166,6 @@ export function useChatStomp({
     sendMessage,
     sendTyping,
     sendRead,
+    sendDelivered,
   };
 }

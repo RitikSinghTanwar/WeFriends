@@ -72,7 +72,7 @@ export function ReportModal({
           <select
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="h-10 w-full rounded-xl border border-[var(--border)] bg-white px-3 text-xs"
+            className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground)]"
           >
             {REASONS.map((r) => (
               <option key={r.value} value={r.value}>
@@ -92,7 +92,7 @@ export function ReportModal({
             rows={3}
             maxLength={1000}
             placeholder="Share context to help reviewers..."
-            className="w-full rounded-xl border border-[var(--border)] bg-white p-3 text-xs focus:border-[var(--primary)] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
           />
         </div>
 

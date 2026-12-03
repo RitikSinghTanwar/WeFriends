@@ -52,7 +52,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: currentUser } = useCurrentUser();
   const logoutMutation = useLogoutMutation();
   const isAuthenticated = Boolean(currentUser);
-  useNotificationStream(isAuthenticated);
+  useNotificationStream(isAuthenticated, currentUser?.id);
 
   const isDiscoverMap = pathname === "/discover" && discoveryView === "map";
   const isChatsRoute = pathname === "/chats" || pathname.startsWith("/chats/");
@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     queryKey: ["chat-unread-count"],
     queryFn: fetchTotalUnreadCount,
     enabled: isAuthenticated,
-    refetchInterval: 30000,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 4000),
     retry: false,
   });
 
@@ -85,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     queryKey: ["notifications-unread-count"],
     queryFn: fetchNotificationUnreadCount,
     enabled: isAuthenticated,
-    refetchInterval: 30000,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 4000),
     retry: false,
   });
 
@@ -191,7 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav
           aria-label="Primary app navigation"
           className={cn(
-            "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1.5 shadow-xl shadow-violet-950/15 dark:shadow-black/40 backdrop-blur-md sm:bottom-5 sm:px-3",
+            "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1.5 shadow-xl shadow-violet-950/15 dark:shadow-black/70 backdrop-blur-md sm:bottom-5 sm:px-3",
             isDiscoverMap
               ? "w-[calc(100%-1.5rem)] max-w-sm sm:max-w-md"
               : "w-[calc(100%-1.5rem)] max-w-md"
@@ -234,7 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Side Drawer */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex bg-[#1b1636]/45 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex bg-[#1b1636]/45 dark:bg-black/75 backdrop-blur-xs"
           onClick={() => setDrawerOpen(false)}
         >
           <aside

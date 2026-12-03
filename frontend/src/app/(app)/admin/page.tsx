@@ -233,7 +233,7 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-full border border-[var(--border)] bg-white p-1 shadow-xs">
+        <div className="inline-flex flex-wrap rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xs">
           {(
             [
               { id: "reports", label: "Reports", icon: Shield },
@@ -252,7 +252,7 @@ export default function AdminDashboardPage() {
                   "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition",
                   activeTab === tab.id
                     ? "bg-[var(--primary)] text-white"
-                    : "text-slate-600 hover:text-[var(--foreground)]"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -292,7 +292,7 @@ export default function AdminDashboardPage() {
             <select
               value={reportFilter}
               onChange={(e) => setReportFilter(e.target.value as ReportStatus | "")}
-              className="h-9 rounded-full border border-[var(--border)] bg-white px-3 text-xs"
+              className="h-9 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground)]"
             >
               <option value="">All Statuses</option>
               <option value="OPEN">Open</option>
@@ -363,13 +363,13 @@ export default function AdminDashboardPage() {
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder="Search name, email, or city..."
-                className="h-10 rounded-full bg-white pl-10 text-xs"
+                className="h-10 rounded-full bg-[var(--surface)] pl-10 text-xs"
               />
             </div>
             <select
               value={userStatusFilter}
               onChange={(e) => setUserStatusFilter(e.target.value)}
-              className="h-10 rounded-full border border-[var(--border)] bg-white px-3 text-xs"
+              className="h-10 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--foreground)]"
             >
               <option value="">All Statuses</option>
               <option value="ACTIVE">Active</option>
@@ -608,7 +608,7 @@ export default function AdminDashboardPage() {
             <select
               value={reviewStatus}
               onChange={(e) => setReviewStatus(e.target.value as ReportStatus)}
-              className="h-10 w-full rounded-xl border border-[var(--border)] bg-white px-3"
+              className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[var(--foreground)]"
             >
               <option value="UNDER_REVIEW">Under Review</option>
               <option value="RESOLVED">Resolved</option>
@@ -625,7 +625,7 @@ export default function AdminDashboardPage() {
               onChange={(e) =>
                 setReviewAction(e.target.value as ModerationActionType | "")
               }
-              className="h-10 w-full rounded-xl border border-[var(--border)] bg-white px-3"
+              className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[var(--foreground)]"
             >
               <option value="">None (status change only)</option>
               <option value="REMOVE_CONTENT">Remove Reported Content</option>

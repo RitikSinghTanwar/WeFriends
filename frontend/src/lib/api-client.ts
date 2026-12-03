@@ -34,6 +34,48 @@ export function getAccessTokenFallback(): string | null {
   return readStorageItem(ACCESS_STORAGE_KEY);
 }
 
+const PUBLIC_AUTH_PREFIXES = [
+  "/api/v1/auth/login",
+  "/api/v1/auth/register",
+  "/api/v1/auth/verify-email",
+  "/api/v1/auth/forgot-password",
+  "/api/v1/auth/reset-password",
+];
+
+function isPublicAuthPath(path: string): boolean {
+  return PUBLIC_AUTH_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function isTokenExpiringSoon(token: string, bufferSeconds = 30): boolean {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return true;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now() + bufferSeconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
+export async function ensureFreshAccessToken(): Promise<string | null> {
+  const current = readStorageItem(ACCESS_STORAGE_KEY);
+  if (current && !isTokenExpiringSoon(current)) {
+    return current;
+  }
+  const hasRefresh = Boolean(readStorageItem(REFRESH_STORAGE_KEY));
+  if (!current && !hasRefresh) {
+    return null;
+  }
+  const refreshed = await refreshSessionSingleFlight();
+  if (refreshed) {
+    return readStorageItem(ACCESS_STORAGE_KEY);
+  }
+  return readStorageItem(ACCESS_STORAGE_KEY);
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors?: Record<string, string>;
@@ -192,7 +234,9 @@ export async function apiFetch<T>(
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
 
-  if (!headers["Authorization"]) {
+  const isPublicAuth = isPublicAuthPath(path);
+
+  if (!isPublicAuth && !headers["Authorization"]) {
     const bearer = readStorageItem(ACCESS_STORAGE_KEY);
     if (bearer) {
       headers["Authorization"] = `Bearer ${bearer}`;
@@ -206,7 +250,7 @@ export async function apiFetch<T>(
     }
   }
 
-  if (isMutating && !headers["Authorization"]) {
+  if (isMutating && !isPublicAuth && !path.startsWith("/api/v1/auth/refresh") && !path.startsWith("/api/v1/auth/logout") && !headers["Authorization"]) {
     const csrfToken = await ensureCsrfToken();
     if (csrfToken) {
       headers["X-XSRF-TOKEN"] = csrfToken;

@@ -34,7 +34,7 @@ export function ProfileCard({
   connectLabel?: string;
 }) {
   return (
-    <Card className="flex flex-col justify-between gap-4 p-4 transition hover:border-violet-300 hover:shadow-md">
+    <Card className="flex flex-col justify-between gap-4 p-4 transition hover:border-violet-300 dark:hover:border-[var(--primary)]/60 hover:shadow-md">
       <div className="flex items-start gap-3.5">
         <Avatar
           src={person.avatarUrl}
@@ -48,7 +48,7 @@ export function ProfileCard({
               {person.displayName}
               {person.age != null ? `, ${person.age}` : ""}
             </h3>
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
               <MapPin className="h-3 w-3 text-[var(--primary)]" />
               {person.distanceLabel}
             </span>
@@ -79,7 +79,7 @@ export function ProfileCard({
           {canLinkProfile && (
             <Link
               href={userProfileHref(person.userId)}
-              className="rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-violet-50"
+              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
             >
               View
             </Link>

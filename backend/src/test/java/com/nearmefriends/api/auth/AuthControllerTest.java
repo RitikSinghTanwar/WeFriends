@@ -60,11 +60,34 @@ class AuthControllerTest {
     }
 
     @Test
-    void registerRequiresCsrfToken() throws Exception {
+    void registerWorksWithoutCookieCsrfTokenAndReturnsValidationErrors() throws Exception {
         mockMvc.perform(
                 post("/api/v1/auth/register")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{}")
+                    .content("""
+                        {
+                          "fullName": "A",
+                          "email": "not-an-email",
+                          "password": "short",
+                          "acceptTerms": false,
+                          "acceptPrivacy": false
+                        }
+                        """)
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Validation Error"));
+    }
+
+    @Test
+    void cookieAuthenticatedMutationStillRequiresCsrfToken() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String jwt = jwtService.generateAccessToken(userId, "aarav@example.com", List.of("ROLE_USER"));
+
+        mockMvc.perform(
+                post("/api/v1/auth/deactivate")
+                    .cookie(new Cookie(CookieService.ACCESS_COOKIE, jwt))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"password\":\"StrongPassword123\"}")
             )
             .andExpect(status().isForbidden());
     }

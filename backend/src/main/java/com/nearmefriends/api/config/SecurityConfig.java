@@ -66,6 +66,15 @@ public class SecurityConfig {
             .csrf(csrf -> csrf
                 .csrfTokenRepository(csrfRepository)
                 .csrfTokenRequestHandler(csrfHandler)
+                .ignoringRequestMatchers(
+                    "/api/v1/auth/register",
+                    "/api/v1/auth/login",
+                    "/api/v1/auth/verify-email",
+                    "/api/v1/auth/forgot-password",
+                    "/api/v1/auth/reset-password",
+                    "/api/v1/auth/refresh",
+                    "/api/v1/auth/logout"
+                )
                 .ignoringRequestMatchers(request -> {
                     String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
                     return authHeader != null && authHeader.startsWith("Bearer ");
@@ -111,7 +120,7 @@ public class SecurityConfig {
             : List.of("http://localhost:3000");
         config.setAllowedOrigins(normalizedOrigins.isEmpty() ? List.of("http://localhost:3000") : normalizedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-XSRF-TOKEN", "X-Refresh-Token"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-XSRF-TOKEN", "X-CSRF-TOKEN", "X-Refresh-Token"));
         config.setExposedHeaders(List.of("X-Access-Token", "X-Refresh-Token"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);

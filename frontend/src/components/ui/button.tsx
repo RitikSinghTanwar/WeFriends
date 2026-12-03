@@ -10,7 +10,7 @@ export const buttonVariants = cva(
         primary:
           "bg-[var(--primary)] text-white shadow-sm shadow-violet-600/20 hover:bg-[var(--primary-hover)]",
         secondary:
-          "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-violet-900/50",
+          "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]",
         outline:
           "border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-violet-50 dark:hover:bg-[var(--surface-muted)]",
         ghost:

@@ -34,7 +34,7 @@ export function Toaster() {
             type="button"
             onClick={() => dismissToast(toast.id)}
             aria-label="Dismiss notification"
-            className="rounded-full p-1 text-slate-400 hover:bg-violet-50 hover:text-slate-700"
+            className="rounded-full p-1 text-slate-400 hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
           >
             <X className="h-3.5 w-3.5" />
           </button>

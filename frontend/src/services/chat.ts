@@ -139,3 +139,13 @@ export async function markConversationRead(
     method: "POST",
   });
 }
+
+export async function sendTypingSignal(
+  conversationId: string,
+  typing: boolean
+): Promise<void> {
+  await apiFetch<void>(`/api/v1/conversations/${conversationId}/typing`, {
+    method: "POST",
+    body: JSON.stringify({ typing }),
+  });
+}

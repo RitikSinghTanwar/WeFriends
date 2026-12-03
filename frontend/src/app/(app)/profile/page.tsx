@@ -251,7 +251,7 @@ export default function ProfilePage() {
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploadPhotoMutation.isPending}
                     aria-label="Upload profile photo"
-                    className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-white text-[var(--primary)] shadow-sm hover:bg-violet-50"
+                    className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--primary)] shadow-sm hover:bg-[var(--surface-muted)]"
                   >
                     {uploadPhotoMutation.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -385,7 +385,7 @@ export default function ProfilePage() {
               onChange={(e) => setBio(e.target.value)}
               rows={3}
               maxLength={500}
-              className="w-full rounded-xl border border-[var(--border)] bg-white px-3.5 py-2 text-sm focus:border-[var(--primary)] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -458,7 +458,7 @@ export default function ProfilePage() {
                     "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition",
                     selected
                       ? "bg-[var(--primary)] text-white"
-                      : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70"
+                      : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]"
                   )}
                 >
                   {selected && <Check className="h-3 w-3" />}

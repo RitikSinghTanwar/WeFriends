@@ -57,6 +57,7 @@ export default function FriendsPage() {
     queryKey: ["friends"],
     queryFn: fetchFriends,
     enabled: isAuthenticated,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 5000),
     retry: false,
   });
 
@@ -64,6 +65,7 @@ export default function FriendsPage() {
     queryKey: ["friend-requests-received"],
     queryFn: fetchReceivedFriendRequests,
     enabled: isAuthenticated,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 5000),
     retry: false,
   });
 
@@ -71,6 +73,7 @@ export default function FriendsPage() {
     queryKey: ["friend-requests-sent"],
     queryFn: fetchSentFriendRequests,
     enabled: isAuthenticated,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 5000),
     retry: false,
   });
 
@@ -274,7 +277,7 @@ export default function FriendsPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search friends by name or city..."
-              className="rounded-full bg-white pl-10"
+              className="rounded-full bg-[var(--surface)] pl-10"
               aria-label="Search friends"
             />
           </div>

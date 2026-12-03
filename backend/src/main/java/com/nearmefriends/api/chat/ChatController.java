@@ -5,6 +5,7 @@ import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.StartConversationRequest;
+import com.nearmefriends.api.chat.ChatDtos.TypingSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -92,6 +93,16 @@ public class ChatController {
         @PathVariable UUID conversationId
     ) {
         chatService.markRead(principal.userId(), conversationId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{conversationId}/typing")
+    public ResponseEntity<Void> sendTyping(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @RequestBody(required = false) TypingSignalRequest request
+    ) {
+        chatService.sendTyping(principal.userId(), conversationId, request != null && request.typing());
         return ResponseEntity.noContent().build();
     }
 }

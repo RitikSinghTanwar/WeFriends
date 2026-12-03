@@ -349,7 +349,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
                       aria-label="Delete comment"
                       disabled={deleteCommentMutation.isPending}
                       onClick={() => deleteCommentMutation.mutate(comment.id)}
-                      className="rounded-full p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      className="rounded-full p-1 text-slate-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -372,7 +372,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Write a comment..."
               maxLength={1000}
-              className="h-9 rounded-full bg-white text-xs"
+              className="h-9 rounded-full bg-[var(--surface)] text-xs"
             />
             <Button
               type="submit"
@@ -396,7 +396,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
             onChange={(e) => setEditContent(e.target.value)}
             rows={4}
             maxLength={2000}
-            className="w-full rounded-2xl border border-[var(--border)] bg-white p-3 text-sm focus:border-[var(--primary)] focus:outline-none"
+            className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none"
           />
 
           <div className="flex items-center justify-between gap-2">
@@ -405,7 +405,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
               onChange={(e) =>
                 setEditVisibility(e.target.value as PostVisibility)
               }
-              className="rounded-full border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-medium"
+              className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)]"
             >
               <option value="FRIENDS">Friends Only</option>
               <option value="PUBLIC">Public</option>

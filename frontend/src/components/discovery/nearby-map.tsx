@@ -488,8 +488,8 @@ export function NearbyMap({
     <div
       className={
         fullScreen
-          ? `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}absolute inset-0 h-full w-full overflow-hidden bg-[#eeecf8]`
-          : `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}relative h-[520px] w-full overflow-hidden rounded-3xl border border-[var(--border)] bg-[#eeecf8] shadow-sm`
+          ? `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}absolute inset-0 h-full w-full overflow-hidden bg-[#eeecf8] dark:bg-black`
+          : `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}relative h-[520px] w-full overflow-hidden rounded-3xl border border-[var(--border)] bg-[#eeecf8] dark:bg-black shadow-sm`
       }
     >
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
@@ -500,7 +500,7 @@ export function NearbyMap({
           type="button"
           onClick={handleLocateClick}
           aria-label="Center map on my location"
-          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/70 bg-white/90 text-[var(--foreground)] shadow-lg shadow-violet-950/10 backdrop-blur-md transition active:scale-95 hover:bg-white"
+          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--foreground)] shadow-lg shadow-violet-950/10 dark:shadow-black/60 backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface-muted)]"
         >
           {isLocating ? (
             <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
@@ -509,12 +509,12 @@ export function NearbyMap({
           )}
         </button>
 
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/70 bg-white/90 shadow-lg shadow-violet-950/10 backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 shadow-lg shadow-violet-950/10 dark:shadow-black/60 backdrop-blur-md">
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
             aria-label="Zoom in map"
-            className="flex h-10 w-10 items-center justify-center text-[var(--foreground)] transition active:scale-95 hover:bg-violet-50/80"
+            className="flex h-10 w-10 items-center justify-center text-[var(--foreground)] transition active:scale-95 hover:bg-[var(--surface-muted)]"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -523,7 +523,7 @@ export function NearbyMap({
             type="button"
             onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
             aria-label="Zoom out map"
-            className="flex h-10 w-10 items-center justify-center text-[var(--foreground)] transition active:scale-95 hover:bg-violet-50/80"
+            className="flex h-10 w-10 items-center justify-center text-[var(--foreground)] transition active:scale-95 hover:bg-[var(--surface-muted)]"
           >
             <Minus className="h-4 w-4" />
           </button>

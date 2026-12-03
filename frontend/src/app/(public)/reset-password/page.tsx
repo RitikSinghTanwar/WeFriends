@@ -10,6 +10,7 @@ import { PublicHeader } from "@/components/layout/public-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api-client";
 import { resetPasswordAccount } from "@/services/auth";
@@ -62,7 +63,7 @@ export default function ResetPasswordPage() {
           </CardHeader>
           <CardContent>
             {apiError && (
-              <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs text-rose-700 dark:text-rose-300">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{apiError}</span>
               </div>
@@ -83,9 +84,9 @@ export default function ResetPasswordPage() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium">New password</label>
-                <Input
-                  type="password"
+                <PasswordInput
                   placeholder="10+ chars, upper/lower/digit"
+                  autoComplete="new-password"
                   {...register("newPassword")}
                 />
                 {errors.newPassword && (
@@ -97,9 +98,9 @@ export default function ResetPasswordPage() {
                 <label className="mb-1.5 block text-xs font-medium">
                   Confirm new password
                 </label>
-                <Input
-                  type="password"
+                <PasswordInput
                   placeholder="Repeat new password"
+                  autoComplete="new-password"
                   {...register("confirmNewPassword")}
                 />
                 {errors.confirmNewPassword && (

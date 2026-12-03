@@ -439,7 +439,7 @@ export function UserProfileClient() {
                   <Link
                     key={mutual.userId}
                     href={userProfileHref(mutual.userId)}
-                    className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:border-violet-300 hover:bg-violet-50"
+                    className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:border-violet-300 dark:hover:border-[var(--primary)]/60 hover:bg-[var(--surface-muted)]"
                   >
                     <Avatar
                       src={mutual.avatarUrl}

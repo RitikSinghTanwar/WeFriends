@@ -3,7 +3,13 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowLeft,
@@ -39,8 +45,10 @@ import {
   fetchConversations,
   markConversationRead,
   sendRestMessage,
+  sendTypingSignal,
   startOrGetConversation,
   type ChatStreamEventDto,
+  type MessagePageResponseDto,
   type MessageViewDto,
 } from "@/services/chat";
 import { fetchFriends } from "@/services/friendship";
@@ -53,6 +61,32 @@ function formatShortTime(iso?: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function TypingDots({ size = "sm" }: { size?: "sm" | "md" }) {
+  const dotClass = size === "md" ? "h-2 w-2" : "h-1 w-1";
+  return (
+    <span className="inline-flex items-center gap-1" aria-hidden="true">
+      <span
+        className={cn(
+          "animate-bounce rounded-full bg-[var(--primary)]/85 [animation-delay:-0.3s]",
+          dotClass
+        )}
+      />
+      <span
+        className={cn(
+          "animate-bounce rounded-full bg-[var(--primary)]/85 [animation-delay:-0.15s]",
+          dotClass
+        )}
+      />
+      <span
+        className={cn(
+          "animate-bounce rounded-full bg-[var(--primary)]/85",
+          dotClass
+        )}
+      />
+    </span>
+  );
 }
 
 function ChatMessageBubble({
@@ -146,7 +180,7 @@ function ChatMessageBubble({
         <span
           aria-hidden="true"
           style={{ opacity: Math.min(offsetX / 42, 1) }}
-          className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-violet-100 text-[var(--primary)] shadow-2xs"
+          className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--primary)] shadow-2xs"
         >
           <Reply className="h-3.5 w-3.5" />
         </span>
@@ -198,7 +232,7 @@ function ChatMessageBubble({
             type="button"
             aria-label="Reply to message"
             onClick={() => onReply(msg)}
-            className="shrink-0 rounded-full p-1.5 text-slate-400 opacity-70 transition hover:bg-violet-50 hover:text-[var(--primary)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            className="shrink-0 rounded-full p-1.5 text-[var(--muted-foreground)] opacity-70 transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
           >
             <Reply className="h-3.5 w-3.5" />
           </button>
@@ -226,6 +260,9 @@ function ChatsWorkspace() {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const setChatThreadOpen = useUiStore((state) => state.setChatThreadOpen);
+  const setActiveChatConversationId = useUiStore(
+    (state) => state.setActiveChatConversationId
+  );
 
   const { data: currentUser, isLoading: authLoading } = useCurrentUser();
   const isAuthenticated = Boolean(currentUser);
@@ -246,6 +283,8 @@ function ChatsWorkspace() {
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingExpiryTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const lastRestTypingAtRef = useRef(0);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const composerInputRef = useRef<HTMLInputElement | null>(null);
   const wsConnectedRef = useRef(false);
@@ -260,6 +299,14 @@ function ChatsWorkspace() {
     setChatThreadOpen(Boolean(effectiveSelectedId));
     return () => setChatThreadOpen(false);
   }, [effectiveSelectedId, setChatThreadOpen]);
+
+  useEffect(() => {
+    const expiryTimers = typingExpiryTimersRef.current;
+    return () => {
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      Object.values(expiryTimers).forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
 
   const selectConversation = useCallback((convId: string | null) => {
     setSelectedConvId(convId);
@@ -287,6 +334,11 @@ function ChatsWorkspace() {
   }, [conversationsQuery.data, effectiveSelectedId]);
 
   const activeId = activeConversation?.id ?? effectiveSelectedId ?? null;
+
+  useEffect(() => {
+    setActiveChatConversationId(activeId);
+    return () => setActiveChatConversationId(null);
+  }, [activeId, setActiveChatConversationId]);
 
   const messagesQuery = useInfiniteQuery({
     queryKey: ["conversation-messages", activeId],
@@ -339,12 +391,79 @@ function ChatsWorkspace() {
     []
   );
 
+  const setPeerTypingState = useCallback((conversationId: string, typing: boolean) => {
+    const existingTimer = typingExpiryTimersRef.current[conversationId];
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      delete typingExpiryTimersRef.current[conversationId];
+    }
+    setTypingByConv((prev) =>
+      Boolean(prev[conversationId]) === typing
+        ? prev
+        : { ...prev, [conversationId]: typing }
+    );
+    if (typing) {
+      typingExpiryTimersRef.current[conversationId] = setTimeout(() => {
+        delete typingExpiryTimersRef.current[conversationId];
+        setTypingByConv((prev) =>
+          prev[conversationId] ? { ...prev, [conversationId]: false } : prev
+        );
+      }, 4000);
+    }
+  }, []);
+
+  const applyDeliveryStatus = useCallback(
+    (conversationId: string, eventType: "DELIVERED" | "READ") => {
+      const targetStatus = eventType === "READ" ? "READ" : "DELIVERED";
+      queryClient.setQueryData<InfiniteData<MessagePageResponseDto>>(
+        ["conversation-messages", conversationId],
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            pages: prev.pages.map((page) => ({
+              ...page,
+              items: page.items.map((item) => {
+                if (item.senderId !== currentUser?.id) return item;
+                if (
+                  item.status === "READ" ||
+                  (targetStatus === "DELIVERED" && item.status === "DELIVERED")
+                ) {
+                  return item;
+                }
+                return { ...item, status: targetStatus };
+              }),
+            })),
+          };
+        }
+      );
+      setLiveMessagesByConv((prev) => {
+        const existing = prev[conversationId] ?? [];
+        if (existing.length === 0) return prev;
+        return {
+          ...prev,
+          [conversationId]: existing.map((m) => {
+            if (m.senderId !== currentUser?.id) return m;
+            if (
+              m.status === "READ" ||
+              (targetStatus === "DELIVERED" && m.status === "DELIVERED")
+            ) {
+              return m;
+            }
+            return { ...m, status: targetStatus };
+          }),
+        };
+      });
+    },
+    [currentUser?.id, queryClient]
+  );
+
   const handleConversationEvent = useCallback(
     (event: ChatStreamEventDto) => {
       if (event.eventType === "MESSAGE" && event.message) {
         const incoming = event.message;
         appendLiveMessage(incoming);
-        setTypingByConv((prev) => ({ ...prev, [event.conversationId]: false }));
+        setPeerTypingState(event.conversationId, false);
         if (incoming.senderId !== currentUser?.id) {
           void markConversationRead(event.conversationId).then(() => {
             void queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -357,49 +476,60 @@ function ChatsWorkspace() {
         event.eventType === "TYPING" &&
         event.actorId !== currentUser?.id
       ) {
-        setTypingByConv((prev) => ({
-          ...prev,
-          [event.conversationId]: Boolean(event.typing),
-        }));
+        setPeerTypingState(event.conversationId, Boolean(event.typing));
       } else if (
         event.eventType === "READ" ||
         event.eventType === "DELIVERED"
       ) {
+        applyDeliveryStatus(event.conversationId, event.eventType);
         void queryClient.invalidateQueries({
           queryKey: ["conversation-messages", event.conversationId],
         });
-        setLiveMessagesByConv((prev) => {
-          const existing = prev[event.conversationId] ?? [];
-          if (existing.length === 0) return prev;
-          return {
-            ...prev,
-            [event.conversationId]: existing.map((m) =>
-              m.senderId === currentUser?.id
-                ? {
-                    ...m,
-                    status: event.eventType === "READ" ? "READ" : "DELIVERED",
-                  }
-                : m
-            ),
-          };
-        });
       }
     },
-    [appendLiveMessage, currentUser?.id, queryClient]
+    [
+      appendLiveMessage,
+      applyDeliveryStatus,
+      currentUser?.id,
+      queryClient,
+      setPeerTypingState,
+    ]
   );
 
   const handleInboxEvent = useCallback(
     (event: ChatStreamEventDto) => {
       if (event.eventType === "MESSAGE" && event.message) {
         appendLiveMessage(event.message);
-        if (event.conversationId === activeId && event.message.senderId !== currentUser?.id) {
+        setPeerTypingState(event.conversationId, false);
+        if (
+          event.conversationId === activeId &&
+          event.message.senderId !== currentUser?.id
+        ) {
           void markConversationRead(event.conversationId);
         }
+      } else if (
+        event.eventType === "TYPING" &&
+        event.actorId !== currentUser?.id
+      ) {
+        setPeerTypingState(event.conversationId, Boolean(event.typing));
+        return;
+      } else if (
+        event.eventType === "READ" ||
+        event.eventType === "DELIVERED"
+      ) {
+        applyDeliveryStatus(event.conversationId, event.eventType);
       }
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
     },
-    [activeId, appendLiveMessage, currentUser?.id, queryClient]
+    [
+      activeId,
+      appendLiveMessage,
+      applyDeliveryStatus,
+      currentUser?.id,
+      queryClient,
+      setPeerTypingState,
+    ]
   );
 
   const { connected, sendMessage: sendStompMessage, sendTyping } = useChatStomp({
@@ -557,7 +687,7 @@ function ChatsWorkspace() {
       justSentRef.current = false;
       isNearBottomRef.current = true;
     }
-  }, [combinedMessages, activeId, messagesQuery.isFetchingNextPage]);
+  }, [combinedMessages, peerTyping, activeId, messagesQuery.isFetchingNextPage]);
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -570,14 +700,31 @@ function ChatsWorkspace() {
     );
   }, [conversationsQuery.data, searchQuery]);
 
+  const emitTyping = useCallback(
+    (conversationId: string, typing: boolean) => {
+      if (sendTyping(conversationId, typing)) {
+        return;
+      }
+      const now = Date.now();
+      if (!typing || now - lastRestTypingAtRef.current >= 1400) {
+        lastRestTypingAtRef.current = now;
+        void sendTypingSignal(conversationId, typing).catch(() => {});
+      }
+    },
+    [sendTyping]
+  );
+
   const handleDraftChange = (value: string) => {
     setDraft(value);
-    if (!activeId || !connected) return;
-    sendTyping(activeId, value.trim().length > 0);
+    if (!activeId) return;
+    const isTyping = value.trim().length > 0;
+    emitTyping(activeId, isTyping);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    typingTimerRef.current = setTimeout(() => {
-      sendTyping(activeId, false);
-    }, 1500);
+    if (isTyping) {
+      typingTimerRef.current = setTimeout(() => {
+        emitTyping(activeId, false);
+      }, 1500);
+    }
   };
 
   const handleReplySelect = useCallback((msg: MessageViewDto) => {
@@ -614,7 +761,7 @@ function ChatsWorkspace() {
     justSentRef.current = true;
     setShowScrollToBottom(false);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    sendTyping(activeId, false);
+    emitTyping(activeId, false);
 
     if (currentUser?.id) {
       appendLiveMessage({
@@ -771,9 +918,16 @@ function ChatsWorkspace() {
                         )}
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p className="truncate text-xs text-[var(--muted-foreground)]">
-                          {conv.lastMessagePreview || "Say hello!"}
-                        </p>
+                        {typingByConv[conv.id] ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary)]">
+                            <span>typing</span>
+                            <TypingDots size="sm" />
+                          </span>
+                        ) : (
+                          <p className="truncate text-xs text-[var(--muted-foreground)]">
+                            {conv.lastMessagePreview || "Say hello!"}
+                          </p>
+                        )}
                         {conv.unreadCount > 0 && (
                           <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-bold text-white">
                             {conv.unreadCount}
@@ -830,11 +984,16 @@ function ChatsWorkspace() {
                         {activeConversation.peer.displayName}
                       </p>
                       <p className="text-[11px] text-[var(--muted-foreground)]">
-                        {peerTyping
-                          ? "Typing..."
-                          : activeConversation.peer.online
-                            ? "Online"
-                            : "Offline"}
+                        {peerTyping ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-[var(--primary)]">
+                            <span>typing</span>
+                            <TypingDots size="sm" />
+                          </span>
+                        ) : activeConversation.peer.online ? (
+                          "Online"
+                        ) : (
+                          "Offline"
+                        )}
                       </p>
                     </div>
                   </Link>
@@ -912,6 +1071,17 @@ function ChatsWorkspace() {
                       />
                     ))
                   )}
+
+                  {peerTyping && (
+                    <div
+                      aria-label={`${activeConversation.peer.displayName} is typing`}
+                      className="flex items-start"
+                    >
+                      <div className="inline-flex items-center rounded-2xl rounded-bl-sm border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 shadow-2xs">
+                        <TypingDots size="md" />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {showScrollToBottom && combinedMessages.length > 0 && (
@@ -963,6 +1133,9 @@ function ChatsWorkspace() {
                     ref={composerInputRef}
                     value={draft}
                     onChange={(e) => handleDraftChange(e.target.value)}
+                    onBlur={() => {
+                      if (activeId) emitTyping(activeId, false);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Escape" && replyingTo) {
                         setReplyingTo(null);
@@ -1010,7 +1183,7 @@ function ChatsWorkspace() {
                 type="button"
                 disabled={startConversationMutation.isPending}
                 onClick={() => startConversationMutation.mutate(friend.userId)}
-                className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] p-3 text-left transition hover:bg-violet-50"
+                className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] p-3 text-left transition hover:bg-[var(--surface-muted)]"
               >
                 <div className="flex items-center gap-3">
                   <Avatar

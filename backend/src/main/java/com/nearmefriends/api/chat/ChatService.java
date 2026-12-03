@@ -11,6 +11,7 @@ import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
 import com.nearmefriends.api.common.SocialEvents.DirectMessageSentEvent;
+import com.nearmefriends.api.common.TransactionAfterCommit;
 import com.nearmefriends.api.profile.MessagePolicy;
 import com.nearmefriends.api.profile.PrivacySettings;
 import com.nearmefriends.api.profile.PrivacySettingsRepository;
@@ -245,23 +246,19 @@ public class ChatService {
             null,
             saved.getCreatedAt()
         );
-        messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, streamEvent);
-        messagingTemplate.convertAndSendToUser(
-            access.peerId().toString(),
-            "/queue/conversations",
-            streamEvent
-        );
+        broadcastConversationEvent(conversationId, access.peerId(), streamEvent);
         return view;
     }
 
     @Transactional
     public void markDelivered(UUID actorId, UUID conversationId) {
-        verifyMembershipAndPeerAccess(actorId, conversationId);
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
         Instant now = Instant.now();
         int updated = messageRepository.markDeliveredForRecipient(conversationId, actorId, now);
         if (updated > 0) {
-            messagingTemplate.convertAndSend(
-                "/topic/conversations/" + conversationId,
+            broadcastConversationEvent(
+                conversationId,
+                access.peerId(),
                 new ChatStreamEvent("DELIVERED", conversationId, actorId, null, null, now)
             );
         }
@@ -269,7 +266,7 @@ public class ChatService {
 
     @Transactional
     public void markRead(UUID actorId, UUID conversationId) {
-        verifyMembershipAndPeerAccess(actorId, conversationId);
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
         Instant now = Instant.now();
         int updated = messageRepository.markReadForRecipient(conversationId, actorId, now);
         memberRepository.findById(new ConversationMemberId(conversationId, actorId))
@@ -278,8 +275,9 @@ public class ChatService {
                 memberRepository.save(member);
             });
         if (updated > 0) {
-            messagingTemplate.convertAndSend(
-                "/topic/conversations/" + conversationId,
+            broadcastConversationEvent(
+                conversationId,
+                access.peerId(),
                 new ChatStreamEvent("READ", conversationId, actorId, null, null, now)
             );
         }
@@ -287,11 +285,36 @@ public class ChatService {
 
     @Transactional(readOnly = true)
     public void sendTyping(UUID actorId, UUID conversationId, boolean typing) {
-        verifyMembershipAndPeerAccess(actorId, conversationId);
-        messagingTemplate.convertAndSend(
-            "/topic/conversations/" + conversationId,
-            new ChatStreamEvent("TYPING", conversationId, actorId, null, typing, Instant.now())
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        ChatStreamEvent typingEvent = new ChatStreamEvent(
+            "TYPING",
+            conversationId,
+            actorId,
+            null,
+            typing,
+            Instant.now()
         );
+        messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, typingEvent);
+        messagingTemplate.convertAndSendToUser(
+            access.peerId().toString(),
+            "/queue/conversations",
+            typingEvent
+        );
+    }
+
+    private void broadcastConversationEvent(
+        UUID conversationId,
+        UUID peerId,
+        ChatStreamEvent event
+    ) {
+        TransactionAfterCommit.run(() -> {
+            messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, event);
+            messagingTemplate.convertAndSendToUser(
+                peerId.toString(),
+                "/queue/conversations",
+                event
+            );
+        });
     }
 
     private Conversation createDirectConversation(UUID actorId, UUID targetUserId, String pairKey) {

@@ -74,6 +74,7 @@ export default function NotificationsPage() {
     queryKey: ["notifications", page],
     queryFn: () => fetchNotifications(page, 20),
     enabled: isAuthenticated,
+    refetchInterval: () => (useUiStore.getState().stompConnected ? false : 4000),
     retry: false,
   });
 
@@ -208,8 +209,8 @@ export default function NotificationsPage() {
               <Card
                 key={item.id}
                 className={cn(
-                  "flex flex-col items-stretch justify-between gap-2.5 p-3.5 transition hover:border-violet-300 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
-                  !item.read && "border-violet-300 bg-violet-50/40"
+                  "flex flex-col items-stretch justify-between gap-2.5 p-3.5 transition hover:border-violet-300 dark:hover:border-[var(--primary)]/60 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
+                  !item.read && "border-violet-300 dark:border-[var(--primary)]/50 bg-violet-50/40 dark:bg-[var(--surface-muted)]"
                 )}
               >
                 <button
@@ -228,7 +229,7 @@ export default function NotificationsPage() {
                       name={item.actorDisplayName}
                       className="h-11 w-11"
                     />
-                    <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-xs">
+                    <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] shadow-xs">
                       <Icon className="h-3 w-3 text-[var(--primary)]" />
                     </span>
                   </div>
@@ -236,7 +237,7 @@ export default function NotificationsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-[var(--foreground)]">
                       {item.actorDisplayName} ·{" "}
-                      <span className="font-medium text-slate-700">
+                      <span className="font-medium text-[var(--muted-foreground)]">
                         {item.title}
                       </span>
                     </p>

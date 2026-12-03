@@ -2,59 +2,302 @@
 
 import { useEffect } from "react";
 import { Client } from "@stomp/stompjs";
-import { useQueryClient } from "@tanstack/react-query";
-import { getAccessTokenFallback } from "@/lib/api-client";
-import { getChatWebSocketUrl } from "@/services/chat";
-import { notificationViewSchema } from "@/services/notifications";
+import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
+import { ensureFreshAccessToken } from "@/lib/api-client";
+import {
+  chatStreamEventSchema,
+  getChatWebSocketUrl,
+  markConversationDelivered,
+  type ConversationSummaryDto,
+  type MessagePageResponseDto,
+} from "@/services/chat";
+import {
+  notificationViewSchema,
+  type NotificationPageResponseDto,
+} from "@/services/notifications";
 import { useUiStore } from "@/store/ui-store";
 
-export function useNotificationStream(enabled: boolean) {
+export function useNotificationStream(enabled: boolean, currentUserId?: string) {
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const setStompConnected = useUiStore((state) => state.setStompConnected);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setStompConnected(false);
+      return;
+    }
 
     const client = new Client({
       brokerURL: getChatWebSocketUrl(),
-      reconnectDelay: 5000,
+      reconnectDelay: 2000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
-      beforeConnect: () => {
-        const bearer = getAccessTokenFallback();
+      beforeConnect: async () => {
+        const bearer = await ensureFreshAccessToken();
         client.connectHeaders = bearer
           ? { Authorization: `Bearer ${bearer}` }
           : {};
       },
       onConnect: () => {
+        setStompConnected(true);
+        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["notifications-unread-count"],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+
         client.subscribe("/user/queue/notifications", (frame) => {
           try {
             const notif = notificationViewSchema.parse(JSON.parse(frame.body));
+
+            queryClient.setQueryData<NotificationPageResponseDto>(
+              ["notifications", 0],
+              (prev) => {
+                if (!prev) return prev;
+                if (prev.items.some((item) => item.id === notif.id)) {
+                  return prev;
+                }
+                const nextUnread = notif.read
+                  ? prev.unreadCount
+                  : prev.unreadCount + 1;
+                return {
+                  ...prev,
+                  items: [notif, ...prev.items].slice(0, prev.size),
+                  unreadCount: nextUnread,
+                };
+              }
+            );
+
+            if (!notif.read) {
+              queryClient.setQueryData<number>(
+                ["notifications-unread-count"],
+                (prev = 0) => prev + 1
+              );
+            }
+
             void queryClient.invalidateQueries({ queryKey: ["notifications"] });
             void queryClient.invalidateQueries({
               queryKey: ["notifications-unread-count"],
             });
-            if (notif.type === "DIRECT_MESSAGE") {
-              void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-              void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
-              void queryClient.invalidateQueries({ queryKey: ["conversation-messages"] });
+
+            switch (notif.type) {
+              case "FRIEND_REQUEST":
+                void queryClient.invalidateQueries({
+                  queryKey: ["friend-requests-received"],
+                });
+                void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+                void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+                void queryClient.invalidateQueries({ queryKey: ["public-profile"] });
+                void queryClient.invalidateQueries({
+                  queryKey: ["relationship-status"],
+                });
+                break;
+              case "FRIEND_ACCEPTED":
+                void queryClient.invalidateQueries({ queryKey: ["friends"] });
+                void queryClient.invalidateQueries({
+                  queryKey: ["friend-requests-sent"],
+                });
+                void queryClient.invalidateQueries({
+                  queryKey: ["friend-requests-received"],
+                });
+                void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+                void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+                void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+                void queryClient.invalidateQueries({ queryKey: ["public-profile"] });
+                void queryClient.invalidateQueries({
+                  queryKey: ["relationship-status"],
+                });
+                break;
+              case "POST_COMMENT":
+              case "POST_LIKE":
+                void queryClient.invalidateQueries({ queryKey: ["social-feed"] });
+                void queryClient.invalidateQueries({ queryKey: ["user-posts"] });
+                void queryClient.invalidateQueries({ queryKey: ["post-comments"] });
+                break;
+              case "DIRECT_MESSAGE":
+                void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+                void queryClient.invalidateQueries({
+                  queryKey: ["chat-unread-count"],
+                });
+                if (notif.referenceId) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["conversation-messages", notif.referenceId],
+                  });
+                } else {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["conversation-messages"],
+                  });
+                }
+                break;
             }
-            pushToast({
-              title: `${notif.actorDisplayName}: ${notif.title}`,
-              description: notif.body ?? undefined,
-              variant: "info",
-            });
+
+            const isViewingTargetChat =
+              notif.type === "DIRECT_MESSAGE" &&
+              notif.referenceId != null &&
+              useUiStore.getState().activeChatConversationId === notif.referenceId &&
+              typeof document !== "undefined" &&
+              document.visibilityState === "visible";
+
+            if (!isViewingTargetChat) {
+              pushToast({
+                title: `${notif.actorDisplayName}: ${notif.title}`,
+                description: notif.body ?? undefined,
+                variant: "info",
+              });
+            }
           } catch {
             // Ignore malformed notification frame
           }
         });
+
+        client.subscribe("/user/queue/conversations", (frame) => {
+          try {
+            const event = chatStreamEventSchema.parse(JSON.parse(frame.body));
+            const activeConvId = useUiStore.getState().activeChatConversationId;
+            const isTabVisible =
+              typeof document !== "undefined" &&
+              document.visibilityState === "visible";
+
+            if (event.eventType === "MESSAGE" && event.message) {
+              const incoming = event.message;
+              const isFromPeer =
+                !currentUserId || incoming.senderId !== currentUserId;
+              const isOpenAndVisible =
+                activeConvId === event.conversationId && isTabVisible;
+
+              queryClient.setQueryData<InfiniteData<MessagePageResponseDto>>(
+                ["conversation-messages", event.conversationId],
+                (prev) => {
+                  if (!prev || prev.pages.length === 0) return prev;
+                  const alreadyExists = prev.pages.some((p) =>
+                    p.items.some((item) => item.id === incoming.id)
+                  );
+                  if (alreadyExists) return prev;
+                  const [first, ...rest] = prev.pages;
+                  return {
+                    ...prev,
+                    pages: [
+                      { ...first, items: [incoming, ...first.items] },
+                      ...rest,
+                    ],
+                  };
+                }
+              );
+
+              queryClient.setQueryData<ConversationSummaryDto[]>(
+                ["conversations"],
+                (prev) => {
+                  if (!prev) return prev;
+                  const idx = prev.findIndex((c) => c.id === event.conversationId);
+                  if (idx === -1) return prev;
+                  const target = prev[idx];
+                  const updated: ConversationSummaryDto = {
+                    ...target,
+                    lastMessagePreview: incoming.body.slice(0, 120),
+                    lastMessageAt: incoming.createdAt,
+                    unreadCount:
+                      isFromPeer && !isOpenAndVisible
+                        ? target.unreadCount + 1
+                        : target.unreadCount,
+                  };
+                  const remaining = prev.filter(
+                    (c) => c.id !== event.conversationId
+                  );
+                  return [updated, ...remaining];
+                }
+              );
+
+              if (isFromPeer && !isOpenAndVisible) {
+                queryClient.setQueryData<number>(
+                  ["chat-unread-count"],
+                  (prev = 0) => prev + 1
+                );
+                if (client.connected) {
+                  client.publish({
+                    destination: `/app/conversations/${event.conversationId}/delivered`,
+                    body: "{}",
+                  });
+                } else {
+                  void markConversationDelivered(event.conversationId);
+                }
+              }
+
+              void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+              void queryClient.invalidateQueries({
+                queryKey: ["chat-unread-count"],
+              });
+            } else if (
+              event.eventType === "DELIVERED" ||
+              event.eventType === "READ"
+            ) {
+              const targetStatus =
+                event.eventType === "READ" ? "READ" : "DELIVERED";
+              queryClient.setQueryData<InfiniteData<MessagePageResponseDto>>(
+                ["conversation-messages", event.conversationId],
+                (prev) => {
+                  if (!prev) return prev;
+                  return {
+                    ...prev,
+                    pages: prev.pages.map((page) => ({
+                      ...page,
+                      items: page.items.map((item) => {
+                        if (currentUserId && item.senderId !== currentUserId) {
+                          return item;
+                        }
+                        if (
+                          item.status === "READ" ||
+                          (targetStatus === "DELIVERED" &&
+                            item.status === "DELIVERED")
+                        ) {
+                          return item;
+                        }
+                        return { ...item, status: targetStatus };
+                      }),
+                    })),
+                  };
+                }
+              );
+              if (event.eventType === "READ") {
+                void queryClient.invalidateQueries({
+                  queryKey: ["conversations"],
+                });
+                void queryClient.invalidateQueries({
+                  queryKey: ["chat-unread-count"],
+                });
+              }
+            }
+          } catch {
+            // Ignore malformed conversation event frame
+          }
+        });
       },
+      onDisconnect: () => setStompConnected(false),
+      onWebSocketClose: () => setStompConnected(false),
+      onStompError: () => setStompConnected(false),
     });
 
+    const syncOnVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ["notifications-unread-count"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    };
+
+    window.addEventListener("focus", syncOnVisibility);
+    document.addEventListener("visibilitychange", syncOnVisibility);
     client.activate();
 
     return () => {
-      client.deactivate();
+      window.removeEventListener("focus", syncOnVisibility);
+      document.removeEventListener("visibilitychange", syncOnVisibility);
+      setStompConnected(false);
+      void client.deactivate();
     };
-  }, [enabled, pushToast, queryClient]);
+  }, [currentUserId, enabled, pushToast, queryClient, setStompConnected]);
 }

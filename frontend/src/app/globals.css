@@ -22,17 +22,18 @@
 }
 
 .dark {
-  --background: #0e0c1a;
-  --foreground: #f3f0ff;
-  --surface: #171429;
-  --surface-muted: #241f42;
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #f4f4f6;
+  --surface: #09090b;
+  --surface-muted: #141418;
   --primary: #8b6eff;
   --primary-hover: #7c5dfa;
   --primary-foreground: #ffffff;
-  --border: #2e2852;
-  --muted-foreground: #aba4c9;
+  --border: #202026;
+  --muted-foreground: #a1a1aa;
   --success: #22c55e;
-  --success-surface: #123124;
+  --success-surface: #092217;
   --danger: #fb7185;
 }
 
@@ -82,8 +83,8 @@ a,
   filter: saturate(0.7) brightness(1.06) contrast(0.9) hue-rotate(15deg);
 }
 
-.dark .wefriends-osm-pastel .maplibregl-canvas {
-  filter: invert(0.92) hue-rotate(195deg) saturate(0.8) brightness(0.88) contrast(0.95);
+.dark .wefriends-map-canvas .maplibregl-canvas {
+  filter: invert(0.95) hue-rotate(180deg) saturate(0.85) brightness(0.84) contrast(1.05);
 }
 
 @keyframes wefriendsPulse {
@@ -115,6 +116,6 @@ a,
 }
 
 .dark .maplibregl-ctrl-attrib {
-  background: rgba(23, 20, 41, 0.8) !important;
-  color: #aba4c9 !important;
+  background: rgba(9, 9, 11, 0.85) !important;
+  color: #a1a1aa !important;
 }

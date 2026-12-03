@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#f6f5ff] via-white to-[#eeebff] dark:from-[#0e0c1a] dark:via-[#141126] dark:to-[#1a1533]">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#f6f5ff] via-white to-[#eeebff] dark:from-black dark:via-[#050507] dark:to-[#09090b]">
       <PublicHeader />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-14 px-4 py-10 sm:px-6 sm:py-14">
@@ -54,7 +54,7 @@ export default function HomePage() {
           </div>
 
           <div className="space-y-4 lg:col-span-5">
-            <Card className="overflow-hidden border-[var(--border)] bg-[var(--surface)]/95 p-6 shadow-md shadow-violet-950/5">
+            <Card className="overflow-hidden border-[var(--border)] bg-[var(--surface)]/95 p-6 shadow-md shadow-violet-950/5 dark:shadow-black/60">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
                   Nearby Preview
@@ -89,7 +89,7 @@ export default function HomePage() {
                   </div>
                   <Link
                     href="/discover"
-                    className="rounded-full bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-violet-200/70"
+                    className="rounded-full bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]"
                   >
                     Open
                   </Link>

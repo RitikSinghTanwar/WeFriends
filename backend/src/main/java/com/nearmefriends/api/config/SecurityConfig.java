@@ -97,9 +97,13 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(CorsProperties corsProperties) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(
-            corsProperties.allowedOrigins() != null ? corsProperties.allowedOrigins() : List.of("http://localhost:3000")
-        );
+        List<String> normalizedOrigins = corsProperties.allowedOrigins() != null
+            ? corsProperties.allowedOrigins().stream()
+                .map(o -> o == null ? "" : o.trim().replaceAll("/+$", ""))
+                .filter(o -> !o.isBlank())
+                .toList()
+            : List.of("http://localhost:3000");
+        config.setAllowedOrigins(normalizedOrigins.isEmpty() ? List.of("http://localhost:3000") : normalizedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-XSRF-TOKEN"));
         config.setExposedHeaders(List.of("X-Access-Token"));

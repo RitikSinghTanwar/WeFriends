@@ -20,7 +20,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   fetchNotifications,
@@ -51,7 +51,7 @@ function notificationTargetHref(item: NotificationViewDto): string {
     case "FRIEND_REQUEST":
       return "/friends";
     case "FRIEND_ACCEPTED":
-      return item.actorId ? `/users/${item.actorId}` : "/friends";
+      return item.actorId ? userProfileHref(item.actorId) : "/friends";
     case "DIRECT_MESSAGE":
       return item.referenceId
         ? `/chats?conversationId=${item.referenceId}`
@@ -204,12 +204,11 @@ export default function NotificationsPage() {
         <div className="space-y-2.5">
           {notificationsQuery.data?.items.map((item) => {
             const Icon = notificationIcon(item.type);
-            const avatarSrc = resolveBackendMediaUrl(item.actorAvatarUrl);
             return (
               <Card
                 key={item.id}
                 className={cn(
-                  "flex items-center justify-between gap-3 p-4 transition hover:border-violet-300",
+                  "flex flex-col items-stretch justify-between gap-2.5 p-3.5 transition hover:border-violet-300 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
                   !item.read && "border-violet-300 bg-violet-50/40"
                 )}
               >
@@ -224,19 +223,11 @@ export default function NotificationsPage() {
                   className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
                 >
                   <div className="relative shrink-0">
-                    {avatarSrc ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarSrc}
-                        alt={item.actorDisplayName}
-                        className="h-11 w-11 rounded-full object-cover ring-2 ring-white"
-                      />
-                    ) : (
-                      <Avatar
-                        name={item.actorDisplayName}
-                        className="h-11 w-11"
-                      />
-                    )}
+                    <Avatar
+                      src={item.actorAvatarUrl}
+                      name={item.actorDisplayName}
+                      className="h-11 w-11"
+                    />
                     <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-xs">
                       <Icon className="h-3 w-3 text-[var(--primary)]" />
                     </span>

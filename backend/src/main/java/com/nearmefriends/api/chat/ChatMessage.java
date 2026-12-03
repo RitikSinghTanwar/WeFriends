@@ -39,6 +39,9 @@ public class ChatMessage {
     @Column(name = "read_at")
     private Instant readAt;
 
+    @Column(name = "reply_to_message_id")
+    private UUID replyToMessageId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -101,6 +104,14 @@ public class ChatMessage {
 
     public void setReadAt(Instant readAt) {
         this.readAt = readAt;
+    }
+
+    public UUID getReplyToMessageId() {
+        return replyToMessageId;
+    }
+
+    public void setReplyToMessageId(UUID replyToMessageId) {
+        this.replyToMessageId = replyToMessageId;
     }
 
     public Instant getCreatedAt() {

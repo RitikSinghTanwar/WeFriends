@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   acceptFriendRequest,
@@ -223,44 +223,44 @@ export default function FriendsPage() {
           Friends
         </h1>
 
-        <div className="inline-flex rounded-full border border-[var(--border)] bg-white p-1 shadow-xs">
+        <div className="grid w-full grid-cols-3 rounded-full border border-[var(--border)] bg-white p-1 shadow-xs sm:inline-flex sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveTab("friends")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition",
+              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
               activeTab === "friends"
                 ? "bg-[var(--primary)] text-white"
                 : "text-slate-600 hover:text-[var(--foreground)]"
             )}
           >
-            <Users className="h-3.5 w-3.5" />
+            <Users className="h-3.5 w-3.5 shrink-0" />
             Friends ({friendsCount})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("received")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition",
+              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
               activeTab === "received"
                 ? "bg-[var(--primary)] text-white"
                 : "text-slate-600 hover:text-[var(--foreground)]"
             )}
           >
-            <Inbox className="h-3.5 w-3.5" />
+            <Inbox className="h-3.5 w-3.5 shrink-0" />
             Received ({receivedCount})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("sent")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition",
+              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
               activeTab === "sent"
                 ? "bg-[var(--primary)] text-white"
                 : "text-slate-600 hover:text-[var(--foreground)]"
             )}
           >
-            <Send className="h-3.5 w-3.5" />
+            <Send className="h-3.5 w-3.5 shrink-0" />
             Sent ({sentCount})
           </button>
         </div>
@@ -322,72 +322,66 @@ export default function FriendsPage() {
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {filteredFriends.map((friend) => {
-                const avatarSrc = resolveBackendMediaUrl(friend.avatarUrl);
-                return (
-                  <Card
-                    key={friend.userId}
-                    className="flex items-center justify-between gap-3 p-4"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {avatarSrc ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={avatarSrc}
-                          alt={friend.displayName}
-                          className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white"
-                        />
-                      ) : (
-                        <Avatar name={friend.displayName} className="h-12 w-12" />
-                      )}
-                      <div className="min-w-0">
-                        <Link
-                          href={`/users/${friend.userId}`}
-                          className="block truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
-                        >
-                          {friend.displayName}
-                        </Link>
-                        {(friend.areaLabel || friend.city) && (
-                          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--muted-foreground)]">
-                            <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+              {filteredFriends.map((friend) => (
+                <Card
+                  key={friend.userId}
+                  className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar
+                      src={friend.avatarUrl}
+                      name={friend.displayName}
+                      className="h-12 w-12"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={userProfileHref(friend.userId)}
+                        className="block truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
+                      >
+                        {friend.displayName}
+                      </Link>
+                      {(friend.areaLabel || friend.city) && (
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--muted-foreground)]">
+                          <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                          <span className="truncate">
                             {[friend.areaLabel, friend.city]
                               .filter(Boolean)
                               .join(", ")}
-                          </p>
-                        )}
-                      </div>
+                          </span>
+                        </p>
+                      )}
                     </div>
+                  </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        aria-label={`Message ${friend.displayName}`}
-                        disabled={messageMutation.isPending}
-                        onClick={() => messageMutation.mutate(friend.userId)}
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      </Button>
-                      <Link
-                        href={`/users/${friend.userId}`}
-                        className={buttonVariants({ variant: "outline", size: "sm" })}
-                      >
-                        View
-                      </Link>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Remove ${friend.displayName}`}
-                        onClick={() => setConfirmUnfriend(friend)}
-                      >
-                        <UserMinus className="h-4 w-4 text-rose-600" />
-                      </Button>
-                    </div>
-                  </Card>
-                );
-              })}
+                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border)]/60 pt-2.5 sm:border-t-0 sm:pt-0">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Message ${friend.displayName}`}
+                      disabled={messageMutation.isPending}
+                      onClick={() => messageMutation.mutate(friend.userId)}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    </Button>
+                    <Link
+                      href={userProfileHref(friend.userId)}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      View
+                    </Link>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove ${friend.displayName}`}
+                      onClick={() => setConfirmUnfriend(friend)}
+                    >
+                      <UserMinus className="h-4 w-4 text-rose-600" />
+                    </Button>
+                  </div>
+                </Card>
+              ))}
             </div>
           )}
         </section>
@@ -420,41 +414,35 @@ export default function FriendsPage() {
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
               {receivedQuery.data?.map((req) => {
-                const avatarSrc = resolveBackendMediaUrl(req.avatarUrl);
                 const busy =
                   acceptMutation.isPending || rejectMutation.isPending;
                 return (
                   <Card
                     key={req.requestId}
-                    className="flex flex-wrap items-center justify-between gap-3 p-4"
+                    className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {avatarSrc ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={avatarSrc}
-                          alt={req.displayName}
-                          className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white"
-                        />
-                      ) : (
-                        <Avatar name={req.displayName} className="h-12 w-12" />
-                      )}
-                      <div className="min-w-0">
+                      <Avatar
+                        src={req.avatarUrl}
+                        name={req.displayName}
+                        className="h-12 w-12"
+                      />
+                      <div className="min-w-0 flex-1">
                         <Link
-                          href={`/users/${req.userId}`}
+                          href={userProfileHref(req.userId)}
                           className="block truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
                         >
                           {req.displayName}
                         </Link>
                         {req.city && (
-                          <p className="text-xs text-[var(--muted-foreground)]">
+                          <p className="truncate text-xs text-[var(--muted-foreground)]">
                             {req.city}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border)]/60 pt-2.5 sm:border-t-0 sm:pt-0">
                       <Button
                         type="button"
                         size="sm"
@@ -509,45 +497,39 @@ export default function FriendsPage() {
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {sentQuery.data?.map((req) => {
-                const avatarSrc = resolveBackendMediaUrl(req.avatarUrl);
-                return (
-                  <Card
-                    key={req.requestId}
-                    className="flex flex-wrap items-center justify-between gap-3 p-4"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {avatarSrc ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={avatarSrc}
-                          alt={req.displayName}
-                          className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white"
-                        />
-                      ) : (
-                        <Avatar name={req.displayName} className="h-12 w-12" />
-                      )}
-                      <div className="min-w-0">
-                        <Link
-                          href={`/users/${req.userId}`}
-                          className="block truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
-                        >
-                          {req.displayName}
-                        </Link>
-                        <div className="mt-0.5 flex items-center gap-2">
-                          <Badge variant="neutral" className="px-2 py-0.5 text-[11px]">
-                            <Clock className="h-3 w-3" />
-                            Pending
-                          </Badge>
-                          {req.city && (
-                            <span className="text-xs text-[var(--muted-foreground)]">
-                              {req.city}
-                            </span>
-                          )}
-                        </div>
+              {sentQuery.data?.map((req) => (
+                <Card
+                  key={req.requestId}
+                  className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar
+                      src={req.avatarUrl}
+                      name={req.displayName}
+                      className="h-12 w-12"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={userProfileHref(req.userId)}
+                        className="block truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
+                      >
+                        {req.displayName}
+                      </Link>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <Badge variant="neutral" className="px-2 py-0.5 text-[11px]">
+                          <Clock className="h-3 w-3" />
+                          Pending
+                        </Badge>
+                        {req.city && (
+                          <span className="truncate text-xs text-[var(--muted-foreground)]">
+                            {req.city}
+                          </span>
+                        )}
                       </div>
                     </div>
+                  </div>
 
+                  <div className="flex shrink-0 items-center justify-end border-t border-[var(--border)]/60 pt-2.5 sm:border-t-0 sm:pt-0">
                     <Button
                       type="button"
                       variant="outline"
@@ -557,9 +539,9 @@ export default function FriendsPage() {
                     >
                       Cancel Request
                     </Button>
-                  </Card>
-                );
-              })}
+                  </div>
+                </Card>
+              ))}
             </div>
           )}
         </section>

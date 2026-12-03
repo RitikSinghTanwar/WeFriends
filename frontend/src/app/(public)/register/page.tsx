@@ -48,7 +48,11 @@ export default function RegisterPage() {
         title: "Account created",
         description: res.message,
       });
-      router.push("/verify-email");
+      if (res.requiresVerification === false) {
+        router.push("/login");
+      } else {
+        router.push("/verify-email");
+      }
     },
   });
 

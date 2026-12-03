@@ -182,6 +182,56 @@ class ChatServiceTest {
         verify(messagingTemplate).convertAndSend(eq("/topic/conversations/" + convId), any(Object.class));
     }
 
+    @Test
+    void sendMessageSupportsReplyToMessageWithinSameConversation() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+        UUID originalMsgId = UUID.randomUUID();
+        UUID replyMsgId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        ConversationMember m1 = member(convId, alice);
+        ConversationMember m2 = member(convId, bob);
+
+        ChatMessage original = new ChatMessage();
+        original.setId(originalMsgId);
+        original.setConversationId(convId);
+        original.setSenderId(bob);
+        original.setBody("Are we meeting at 6?");
+
+        ChatMessage otherConvMsg = new ChatMessage();
+        otherConvMsg.setId(UUID.randomUUID());
+        otherConvMsg.setConversationId(UUID.randomUUID());
+        otherConvMsg.setSenderId(bob);
+        otherConvMsg.setBody("Wrong conversation");
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(privacyRepository.findById(bob)).thenReturn(Optional.empty());
+        when(messageRepository.findById(originalMsgId)).thenReturn(Optional.of(original));
+        when(messageRepository.findById(otherConvMsg.getId())).thenReturn(Optional.of(otherConvMsg));
+        when(messageRepository.save(any())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(replyMsgId);
+            m.setCreatedAt(Instant.now());
+            return m;
+        });
+
+        assertThrows(
+            BadRequestException.class,
+            () -> chatService.sendMessage(alice, convId, "Reply", otherConvMsg.getId())
+        );
+
+        var view = chatService.sendMessage(alice, convId, "Yes, see you then!", originalMsgId);
+        assertEquals(originalMsgId, view.replyTo().messageId());
+        assertEquals(bob, view.replyTo().senderId());
+        assertEquals("Are we meeting at 6?", view.replyTo().body());
+    }
+
     private static ConversationMember member(UUID convId, UUID userId) {
         ConversationMember m = new ConversationMember();
         m.setId(new ConversationMemberId(convId, userId));

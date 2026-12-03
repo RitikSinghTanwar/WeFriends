@@ -141,9 +141,10 @@ function createPersonPinElement(
     ? `<span class="absolute -inset-2 rounded-full border-2 border-[#7c5dfa]/65 bg-[#7c5dfa]/15 shadow-lg transition-transform duration-150"></span>`
     : `<span class="absolute -inset-1 rounded-full bg-white/40 opacity-0 transition group-hover:opacity-100"></span>`;
 
+  const fallbackHtml = `<span class="flex h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`;
   const innerHtml = avatarSrc
-    ? `<img src="${escapeHtml(avatarSrc)}" alt="${labelName}" class="h-full w-full rounded-full object-cover" />`
-    : `<span class="flex h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`;
+    ? `<img src="${escapeHtml(avatarSrc)}" alt="${labelName}" class="h-full w-full rounded-full object-cover" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex'" /><span class="hidden h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`
+    : fallbackHtml;
 
   btn.innerHTML = `
     <div class="relative flex h-10 w-10 items-center justify-center transition-transform duration-150 ${

@@ -5,6 +5,7 @@ import com.nearmefriends.api.chat.ChatDtos.ChatStreamEvent;
 import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
+import com.nearmefriends.api.chat.ChatDtos.ReplyPreview;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
@@ -176,12 +177,30 @@ public class ChatService {
             conversationId,
             PageRequest.of(clampedPage, clampedSize)
         );
-        List<MessageView> items = result.getContent().stream().map(this::toMessageView).toList();
+        List<ChatMessage> content = result.getContent();
+        List<UUID> replyIds = content.stream()
+            .map(ChatMessage::getReplyToMessageId)
+            .filter(id -> id != null)
+            .distinct()
+            .toList();
+        Map<UUID, ChatMessage> replyById = replyIds.isEmpty()
+            ? Map.of()
+            : messageRepository.findAllById(replyIds).stream()
+                .filter(m -> conversationId.equals(m.getConversationId()))
+                .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+        List<MessageView> items = content.stream()
+            .map(msg -> toMessageView(msg, replyById.get(msg.getReplyToMessageId())))
+            .toList();
         return new MessagePageResponse(items, clampedPage, clampedSize, result.hasNext());
     }
 
     @Transactional
     public MessageView sendMessage(UUID actorId, UUID conversationId, String rawBody) {
+        return sendMessage(actorId, conversationId, rawBody, null);
+    }
+
+    @Transactional
+    public MessageView sendMessage(UUID actorId, UUID conversationId, String rawBody, UUID replyToMessageId) {
         ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
         enforceCanMessage(actorId, access.peerId());
 
@@ -193,17 +212,27 @@ public class ChatService {
             throw new BadRequestException("Message cannot exceed 2000 characters");
         }
 
+        ChatMessage repliedMessage = null;
+        if (replyToMessageId != null) {
+            repliedMessage = messageRepository.findById(replyToMessageId)
+                .filter(m -> conversationId.equals(m.getConversationId()))
+                .orElseThrow(() -> new BadRequestException("Referenced reply message not found in this conversation"));
+        }
+
         ChatMessage message = new ChatMessage();
         message.setConversationId(conversationId);
         message.setSenderId(actorId);
         message.setBody(trimmed);
         message.setStatus(MessageStatus.SENT);
+        if (repliedMessage != null) {
+            message.setReplyToMessageId(repliedMessage.getId());
+        }
         ChatMessage saved = messageRepository.save(message);
 
         access.conversation().setLastMessageAt(saved.getCreatedAt());
         conversationRepository.save(access.conversation());
 
-        MessageView view = toMessageView(saved);
+        MessageView view = toMessageView(saved, repliedMessage);
         eventPublisher.publishEvent(
             new DirectMessageSentEvent(conversationId, saved.getId(), actorId, access.peerId())
         );
@@ -365,7 +394,14 @@ public class ChatService {
         );
     }
 
-    private MessageView toMessageView(ChatMessage message) {
+    private MessageView toMessageView(ChatMessage message, ChatMessage repliedMessage) {
+        ReplyPreview replyPreview = repliedMessage != null
+            ? new ReplyPreview(
+                repliedMessage.getId(),
+                repliedMessage.getSenderId(),
+                truncate(repliedMessage.getBody(), 140)
+            )
+            : null;
         return new MessageView(
             message.getId(),
             message.getConversationId(),
@@ -374,7 +410,8 @@ public class ChatService {
             message.getStatus(),
             message.getDeliveredAt(),
             message.getReadAt(),
-            message.getCreatedAt()
+            message.getCreatedAt(),
+            replyPreview
         );
     }
 

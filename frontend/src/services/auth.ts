@@ -20,6 +20,7 @@ export const authUserSchema = z.object({
 
 export const messageResponseSchema = z.object({
   message: z.string(),
+  requiresVerification: z.boolean().nullable().optional(),
 });
 
 export type AuthUser = z.infer<typeof authUserSchema>;

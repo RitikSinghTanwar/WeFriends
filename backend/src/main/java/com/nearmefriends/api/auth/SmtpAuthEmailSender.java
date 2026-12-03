@@ -1,17 +1,14 @@
 package com.nearmefriends.api.auth;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.stereotype.Component;
 
 /**
- * SMTP-backed email sender activated automatically when Spring Mail is configured
+ * SMTP-backed email sender activated via AuthEmailConfiguration when Spring Mail is configured
  * (e.g., SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD).
  */
-@Component
-@ConditionalOnBean(JavaMailSender.class)
 public class SmtpAuthEmailSender implements AuthEmailSender {
 
     private final JavaMailSender mailSender;
@@ -20,8 +17,8 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
 
     public SmtpAuthEmailSender(
         JavaMailSender mailSender,
-        @Value("${spring.mail.username:noreply@nearmefriends.local}") String fromAddress,
-        @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl
+        String fromAddress,
+        String frontendUrl
     ) {
         this.mailSender = mailSender;
         this.fromAddress = (fromAddress == null || fromAddress.isBlank())
@@ -31,7 +28,13 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
     }
 
     @Override
+    public boolean deliversExternalEmail() {
+        return true;
+    }
+
+    @Override
     public void sendVerificationEmail(String recipientEmail, String fullName, String rawToken) {
+        String encodedToken = URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setFrom(fromAddress);
         msg.setTo(recipientEmail);
@@ -39,7 +42,7 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
         msg.setText(
             "Hi " + fullName + ",\n\n"
                 + "Your verification code is:\n" + rawToken + "\n\n"
-                + "Verify your account at: " + frontendUrl + "/verify-email\n\n"
+                + "Verify your account at: " + frontendUrl + "/verify-email?token=" + encodedToken + "\n\n"
                 + "This code expires in 24 hours."
         );
         mailSender.send(msg);
@@ -47,6 +50,7 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
 
     @Override
     public void sendPasswordResetEmail(String recipientEmail, String fullName, String rawToken) {
+        String encodedToken = URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setFrom(fromAddress);
         msg.setTo(recipientEmail);
@@ -54,7 +58,7 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
         msg.setText(
             "Hi " + fullName + ",\n\n"
                 + "Your password reset code is:\n" + rawToken + "\n\n"
-                + "Reset your password at: " + frontendUrl + "/reset-password\n\n"
+                + "Reset your password at: " + frontendUrl + "/reset-password?token=" + encodedToken + "\n\n"
                 + "If you didn't request this, you can ignore this email."
         );
         mailSender.send(msg);

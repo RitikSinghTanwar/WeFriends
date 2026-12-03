@@ -14,6 +14,12 @@ export const chatPeerSummarySchema = z.object({
   online: z.boolean(),
 });
 
+export const replyPreviewSchema = z.object({
+  messageId: z.string(),
+  senderId: z.string(),
+  body: z.string(),
+});
+
 export const messageViewSchema = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -23,6 +29,7 @@ export const messageViewSchema = z.object({
   deliveredAt: z.string().nullable().optional(),
   readAt: z.string().nullable().optional(),
   createdAt: z.string(),
+  replyTo: replyPreviewSchema.nullable().optional(),
 });
 
 export const conversationSummarySchema = z.object({
@@ -51,6 +58,7 @@ export const chatStreamEventSchema = z.object({
 
 export type MessageStatus = z.infer<typeof messageStatusSchema>;
 export type ChatPeerSummaryDto = z.infer<typeof chatPeerSummarySchema>;
+export type ReplyPreviewDto = z.infer<typeof replyPreviewSchema>;
 export type MessageViewDto = z.infer<typeof messageViewSchema>;
 export type ConversationSummaryDto = z.infer<typeof conversationSummarySchema>;
 export type MessagePageResponseDto = z.infer<typeof messagePageResponseSchema>;
@@ -101,13 +109,16 @@ export async function fetchConversationMessages(
 
 export async function sendRestMessage(
   conversationId: string,
-  body: string
+  body: string,
+  replyToMessageId?: string | null
 ): Promise<MessageViewDto> {
   const data = await apiFetch<unknown>(
     `/api/v1/conversations/${conversationId}/messages`,
     {
       method: "POST",
-      body: JSON.stringify({ body }),
+      body: JSON.stringify(
+        replyToMessageId ? { body, replyToMessageId } : { body }
+      ),
     }
   );
   return messageViewSchema.parse(data);

@@ -33,7 +33,7 @@ import {
   resolveCityApproxCoords,
   useForegroundLocation,
 } from "@/hooks/use-foreground-location";
-import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   fetchNearbyCards,
@@ -322,8 +322,6 @@ export default function DiscoverPage() {
     });
   };
 
-  const myAvatarUrl = resolveBackendMediaUrl(myProfile?.avatarUrl);
-
   const renderConnectState = (marker: NearbyMapMarkerDto) => {
     if (!isAuthenticated) {
       return { label: "Connect", disabled: false, action: () => handlePreviewConnect(marker) };
@@ -528,20 +526,12 @@ export default function DiscoverPage() {
               aria-label="Profile"
               className="shrink-0"
             >
-              {myAvatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={myAvatarUrl}
-                  alt={currentUser?.fullName ?? "Profile"}
-                  className="h-8 w-8 rounded-full object-cover ring-2 ring-white"
-                />
-              ) : (
-                <Avatar
-                  name={currentUser?.fullName ?? "Me"}
-                  initials={currentUser ? undefined : "ME"}
-                  className="h-8 w-8 text-[11px]"
-                />
-              )}
+              <Avatar
+                src={myProfile?.avatarUrl}
+                name={currentUser?.fullName ?? "Me"}
+                initials={currentUser ? undefined : "ME"}
+                className="h-8 w-8 text-[11px]"
+              />
             </Link>
           </div>
         </div>
@@ -587,27 +577,18 @@ export default function DiscoverPage() {
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
             {(() => {
               const connect = renderConnectState(displayedMarker);
-              const markerAvatar = resolveBackendMediaUrl(displayedMarker.avatarUrl);
               return (
                 <div className="rounded-2xl border border-white/80 bg-white/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md transition-all">
                   <div className="flex items-center justify-between gap-2.5">
                     <Link
-                      href={isAuthenticated ? `/users/${displayedMarker.userId}` : "/login"}
+                      href={isAuthenticated ? userProfileHref(displayedMarker.userId) : "/login"}
                       className="flex min-w-0 items-center gap-3"
                     >
-                      {markerAvatar ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={markerAvatar}
-                          alt={displayedMarker.displayName}
-                          className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-violet-100"
-                        />
-                      ) : (
-                        <Avatar
-                          name={displayedMarker.displayName}
-                          className="h-12 w-12 shrink-0 text-sm ring-2 ring-violet-100"
-                        />
-                      )}
+                      <Avatar
+                        src={displayedMarker.avatarUrl}
+                        name={displayedMarker.displayName}
+                        className="h-12 w-12 shrink-0 text-sm ring-2 ring-violet-100"
+                      />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-[var(--foreground)]">
                           {displayedMarker.displayName}

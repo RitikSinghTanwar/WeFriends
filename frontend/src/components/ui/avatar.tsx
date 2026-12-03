@@ -1,16 +1,41 @@
+"use client";
+
+import { useState } from "react";
+import { resolveBackendMediaUrl } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 export function Avatar({
   name,
+  src,
   initials,
   className,
   colorClass = "bg-violet-100 text-violet-800",
 }: {
   name: string;
+  src?: string | null;
   initials?: string;
   className?: string;
   colorClass?: string;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc = resolveBackendMediaUrl(src);
+  const showImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
+
+  if (showImage && resolvedSrc) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={resolvedSrc}
+        alt={name}
+        onError={() => setFailedSrc(resolvedSrc)}
+        className={cn(
+          "inline-block shrink-0 rounded-full object-cover ring-2 ring-white",
+          className
+        )}
+      />
+    );
+  }
+
   const computedInitials =
     initials ||
     name
@@ -35,4 +60,3 @@ export function Avatar({
     </div>
   );
 }
-

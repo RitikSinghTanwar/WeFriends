@@ -14,6 +14,9 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -28,8 +31,24 @@ public class LocalMediaStorageService implements MediaStorageService {
 
     private final Path rootDir;
     private final long maxProfilePhotoBytes;
+    private final StoredMediaRepository storedMediaRepository;
 
     public LocalMediaStorageService(StorageProperties storageProperties) {
+        this(storageProperties, (StoredMediaRepository) null);
+    }
+
+    @Autowired
+    public LocalMediaStorageService(
+        StorageProperties storageProperties,
+        ObjectProvider<StoredMediaRepository> storedMediaRepositoryProvider
+    ) {
+        this(storageProperties, storedMediaRepositoryProvider != null ? storedMediaRepositoryProvider.getIfAvailable() : null);
+    }
+
+    private LocalMediaStorageService(
+        StorageProperties storageProperties,
+        StoredMediaRepository storedMediaRepository
+    ) {
         String configuredDir = storageProperties.localDir() != null && !storageProperties.localDir().isBlank()
             ? storageProperties.localDir()
             : "../infrastructure/docker/data/media";
@@ -37,6 +56,7 @@ public class LocalMediaStorageService implements MediaStorageService {
         this.maxProfilePhotoBytes = storageProperties.maxProfilePhotoBytes() > 0
             ? storageProperties.maxProfilePhotoBytes()
             : 5 * 1024 * 1024L;
+        this.storedMediaRepository = storedMediaRepository;
     }
 
     @Override
@@ -70,12 +90,23 @@ public class LocalMediaStorageService implements MediaStorageService {
         byte[] sanitizedBytes = reencodeWithoutMetadata(rawBytes, targetFormat);
 
         String objectKey = prefix + UUID.randomUUID() + "." + targetFormat;
+        MediaType mediaType = "png".equals(targetFormat) ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+        if (storedMediaRepository != null) {
+            StoredMediaEntity entity = new StoredMediaEntity();
+            entity.setObjectKey(objectKey);
+            entity.setContentType(mediaType.toString());
+            entity.setData(sanitizedBytes);
+            storedMediaRepository.save(entity);
+        }
         try {
             Files.createDirectories(rootDir);
             Path targetPath = resolveSafePath(objectKey);
             Files.write(targetPath, sanitizedBytes);
             return objectKey;
         } catch (IOException ex) {
+            if (storedMediaRepository != null) {
+                return objectKey;
+            }
             throw new IllegalStateException("Failed to store sanitized image", ex);
         }
     }
@@ -83,11 +114,17 @@ public class LocalMediaStorageService implements MediaStorageService {
     @Override
     public StoredMedia loadMedia(String objectKey) {
         Path path = resolveSafePath(objectKey);
-        if (!Files.exists(path) || !Files.isRegularFile(path)) {
-            throw new NotFoundException("Media file not found");
+        MediaType defaultType = objectKey.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+        if (Files.exists(path) && Files.isRegularFile(path)) {
+            return new StoredMedia(new FileSystemResource(path), defaultType);
         }
-        MediaType mediaType = objectKey.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
-        return new StoredMedia(new FileSystemResource(path), mediaType);
+        if (storedMediaRepository != null) {
+            StoredMediaEntity entity = storedMediaRepository.findById(objectKey)
+                .orElseThrow(() -> new NotFoundException("Media file not found"));
+            MediaType mediaType = MediaType.parseMediaType(entity.getContentType());
+            return new StoredMedia(new ByteArrayResource(entity.getData()), mediaType);
+        }
+        throw new NotFoundException("Media file not found");
     }
 
     @Override

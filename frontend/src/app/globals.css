@@ -33,6 +33,11 @@
   --font-mono: var(--font-mono-stack);
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

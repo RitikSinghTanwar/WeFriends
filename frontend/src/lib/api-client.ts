@@ -3,32 +3,35 @@ const API_BASE_URL =
   "http://localhost:8080";
 
 const ACCESS_STORAGE_KEY = "nmf_access_fallback";
+const REFRESH_STORAGE_KEY = "nmf_refresh_fallback";
 let cachedCsrfToken: string | null = null;
+let refreshPromise: Promise<boolean> | null = null;
 
-function readAccessFallback(): string | null {
+function readStorageItem(key: string): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.sessionStorage.getItem(ACCESS_STORAGE_KEY);
+    return window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function getAccessTokenFallback(): string | null {
-  return readAccessFallback();
-}
-
-function saveAccessFallback(token: string | null): void {
+function saveStorageItem(key: string, value: string | null): void {
   if (typeof window === "undefined") return;
   try {
-    if (token) {
-      window.sessionStorage.setItem(ACCESS_STORAGE_KEY, token);
+    if (value) {
+      window.localStorage.setItem(key, value);
     } else {
-      window.sessionStorage.removeItem(ACCESS_STORAGE_KEY);
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
     }
   } catch {
     // Ignore storage restriction
   }
+}
+
+export function getAccessTokenFallback(): string | null {
+  return readStorageItem(ACCESS_STORAGE_KEY);
 }
 
 export class ApiError extends Error {
@@ -63,25 +66,79 @@ async function ensureCsrfToken(): Promise<string | null> {
   if (cachedCsrfToken) {
     return cachedCsrfToken;
   }
-  const res = await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, {
-    method: "GET",
-    credentials: "include",
-  });
-  const afterCookie = readCookie("XSRF-TOKEN");
-  if (afterCookie) {
-    cachedCsrfToken = afterCookie;
-    return afterCookie;
-  }
   try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, {
+      method: "GET",
+      credentials: "include",
+    });
+    const afterCookie = readCookie("XSRF-TOKEN");
+    if (afterCookie) {
+      cachedCsrfToken = afterCookie;
+      return afterCookie;
+    }
     const data = (await res.json()) as { token?: string };
     if (data.token) {
       cachedCsrfToken = data.token;
       return data.token;
     }
   } catch {
-    // Ignore malformed csrf response
+    // Ignore transient or cross-site CSRF fetch failures when falling back to Bearer
   }
   return null;
+}
+
+async function refreshSessionSingleFlight(): Promise<boolean> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      const bearer = readStorageItem(ACCESS_STORAGE_KEY);
+      if (bearer) {
+        headers["Authorization"] = `Bearer ${bearer}`;
+      }
+      const refreshFallback = readStorageItem(REFRESH_STORAGE_KEY);
+      if (refreshFallback) {
+        headers["X-Refresh-Token"] = refreshFallback;
+      }
+      const csrfToken = await ensureCsrfToken();
+      if (csrfToken) {
+        headers["X-XSRF-TOKEN"] = csrfToken;
+      }
+
+      const refreshRes = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+
+      if (!refreshRes.ok) {
+        saveStorageItem(ACCESS_STORAGE_KEY, null);
+        saveStorageItem(REFRESH_STORAGE_KEY, null);
+        return false;
+      }
+
+      const newAccess = refreshRes.headers.get("X-Access-Token");
+      if (newAccess) {
+        saveStorageItem(ACCESS_STORAGE_KEY, newAccess);
+      }
+      const newRefresh = refreshRes.headers.get("X-Refresh-Token");
+      if (newRefresh) {
+        saveStorageItem(REFRESH_STORAGE_KEY, newRefresh);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
 }
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
@@ -92,7 +149,11 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
       message?: string;
       errors?: Record<string, string>;
     };
+    const fieldMessage = body.errors
+      ? Object.values(body.errors).filter(Boolean).join(" · ")
+      : "";
     const msg =
+      fieldMessage ||
       body.detail ||
       body.message ||
       body.title ||
@@ -104,6 +165,10 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
       `Request failed with status ${response.status}`
     );
   }
+}
+
+export function userProfileHref(userId: string): string {
+  return `/users?id=${encodeURIComponent(userId)}`;
 }
 
 export function resolveBackendMediaUrl(path?: string | null): string | null {
@@ -128,13 +193,20 @@ export async function apiFetch<T>(
   };
 
   if (!headers["Authorization"]) {
-    const bearer = readAccessFallback();
+    const bearer = readStorageItem(ACCESS_STORAGE_KEY);
     if (bearer) {
       headers["Authorization"] = `Bearer ${bearer}`;
     }
   }
 
-  if (isMutating) {
+  if (path === "/api/v1/auth/logout") {
+    const refreshFallback = readStorageItem(REFRESH_STORAGE_KEY);
+    if (refreshFallback) {
+      headers["X-Refresh-Token"] = refreshFallback;
+    }
+  }
+
+  if (isMutating && !headers["Authorization"]) {
     const csrfToken = await ensureCsrfToken();
     if (csrfToken) {
       headers["X-XSRF-TOKEN"] = csrfToken;
@@ -150,10 +222,15 @@ export async function apiFetch<T>(
 
   const accessHeader = response.headers.get("X-Access-Token");
   if (accessHeader) {
-    saveAccessFallback(accessHeader);
+    saveStorageItem(ACCESS_STORAGE_KEY, accessHeader);
+  }
+  const refreshHeader = response.headers.get("X-Refresh-Token");
+  if (refreshHeader) {
+    saveStorageItem(REFRESH_STORAGE_KEY, refreshHeader);
   }
   if (path === "/api/v1/auth/logout" && response.ok) {
-    saveAccessFallback(null);
+    saveStorageItem(ACCESS_STORAGE_KEY, null);
+    saveStorageItem(REFRESH_STORAGE_KEY, null);
   }
 
   if (
@@ -166,16 +243,8 @@ export async function apiFetch<T>(
     !path.startsWith("/api/v1/auth/forgot-password") &&
     !path.startsWith("/api/v1/auth/reset-password")
   ) {
-    const refreshRes = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      headers,
-    });
-    if (refreshRes.ok) {
-      const refreshedToken = refreshRes.headers.get("X-Access-Token");
-      if (refreshedToken) {
-        saveAccessFallback(refreshedToken);
-      }
+    const refreshed = await refreshSessionSingleFlight();
+    if (refreshed) {
       return apiFetch<T>(path, init, { retryOnUnauthorized: false });
     }
   }

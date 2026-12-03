@@ -21,6 +21,17 @@ public final class ChatDtos {
     public record SendMessageRequest(
         @NotBlank(message = "Message body cannot be empty")
         @Size(max = 2000, message = "Message cannot exceed 2000 characters")
+        String body,
+        UUID replyToMessageId
+    ) {
+        public SendMessageRequest(String body) {
+            this(body, null);
+        }
+    }
+
+    public record ReplyPreview(
+        UUID messageId,
+        UUID senderId,
         String body
     ) {
     }
@@ -44,8 +55,21 @@ public final class ChatDtos {
         MessageStatus status,
         Instant deliveredAt,
         Instant readAt,
-        Instant createdAt
+        Instant createdAt,
+        ReplyPreview replyTo
     ) {
+        public MessageView(
+            UUID id,
+            UUID conversationId,
+            UUID senderId,
+            String body,
+            MessageStatus status,
+            Instant deliveredAt,
+            Instant readAt,
+            Instant createdAt
+        ) {
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null);
+        }
     }
 
     public record ConversationSummary(

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.config.StorageProperties;
@@ -11,11 +13,13 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -85,6 +89,29 @@ class LocalMediaStorageServiceTest {
     void rejectsPathTraversalOnLoad() {
         assertThrows(BadRequestException.class, () -> storageService.loadMedia("../secret.png"));
         assertThrows(BadRequestException.class, () -> storageService.loadMedia("sub/avatar.png"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fallsBackToDatabaseMediaWhenDiskFileIsMissing() {
+        StoredMediaRepository repo = mock(StoredMediaRepository.class);
+        ObjectProvider<StoredMediaRepository> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(repo);
+
+        StoredMediaEntity stored = new StoredMediaEntity();
+        stored.setObjectKey("avatar-db-only.png");
+        stored.setContentType(MediaType.IMAGE_PNG_VALUE);
+        stored.setData(new byte[]{1, 2, 3, 4});
+        when(repo.findById("avatar-db-only.png")).thenReturn(Optional.of(stored));
+
+        LocalMediaStorageService dbBacked = new LocalMediaStorageService(
+            new StorageProperties(tempDir.toString(), 1024 * 1024L),
+            provider
+        );
+
+        var loaded = dbBacked.loadMedia("avatar-db-only.png");
+        assertEquals(MediaType.IMAGE_PNG, loaded.mediaType());
+        assertNotNull(loaded.resource());
     }
 }
 

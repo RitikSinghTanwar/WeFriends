@@ -134,7 +134,7 @@ export default function FeedPage() {
           Feed
         </h1>
 
-        <div className="inline-flex rounded-full border border-[var(--border)] bg-white p-1 shadow-xs">
+        <div className="grid w-full grid-cols-2 rounded-full border border-[var(--border)] bg-white p-1 shadow-xs sm:inline-flex sm:w-auto">
           <button
             type="button"
             onClick={() => {
@@ -142,13 +142,13 @@ export default function FeedPage() {
               setPage(0);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition",
+              "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs",
               scope === "ALL"
                 ? "bg-[var(--primary)] text-white"
                 : "text-slate-600 hover:text-[var(--foreground)]"
             )}
           >
-            <Globe className="h-3.5 w-3.5" />
+            <Globe className="h-3.5 w-3.5 shrink-0" />
             All Updates
           </button>
           <button
@@ -158,13 +158,13 @@ export default function FeedPage() {
               setPage(0);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition",
+              "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-medium transition sm:px-3.5 sm:text-xs",
               scope === "FRIENDS"
                 ? "bg-[var(--primary)] text-white"
                 : "text-slate-600 hover:text-[var(--foreground)]"
             )}
           >
-            <Users className="h-3.5 w-3.5" />
+            <Users className="h-3.5 w-3.5 shrink-0" />
             Friends Only
           </button>
         </div>

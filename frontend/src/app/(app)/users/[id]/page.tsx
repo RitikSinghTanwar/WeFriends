@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UserProfileClient } from "./user-profile-client";
 
 export function generateStaticParams() {
@@ -5,5 +7,9 @@ export function generateStaticParams() {
 }
 
 export default function UserProfilePage() {
-  return <UserProfileClient />;
+  return (
+    <Suspense fallback={<Skeleton className="h-64" />}>
+      <UserProfileClient />
+    </Suspense>
+  );
 }

@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -93,11 +94,15 @@ public class AuthController {
     @PostMapping("/refresh")
     public AuthUserResponse refresh(
         @CookieValue(name = CookieService.REFRESH_COOKIE, required = false) String refreshToken,
+        @RequestHeader(name = "X-Refresh-Token", required = false) String refreshTokenHeader,
         HttpServletRequest httpRequest,
         HttpServletResponse httpResponse
     ) {
+        String effectiveRefresh = (refreshToken != null && !refreshToken.isBlank())
+            ? refreshToken
+            : refreshTokenHeader;
         AuthSessionResult session = authService.refresh(
-            refreshToken,
+            effectiveRefresh,
             extractClientIp(httpRequest),
             httpRequest.getHeader(HttpHeaders.USER_AGENT)
         );
@@ -108,9 +113,13 @@ public class AuthController {
     @PostMapping("/logout")
     public MessageResponse logout(
         @CookieValue(name = CookieService.REFRESH_COOKIE, required = false) String refreshToken,
+        @RequestHeader(name = "X-Refresh-Token", required = false) String refreshTokenHeader,
         HttpServletResponse httpResponse
     ) {
-        authService.logout(refreshToken);
+        String effectiveRefresh = (refreshToken != null && !refreshToken.isBlank())
+            ? refreshToken
+            : refreshTokenHeader;
+        authService.logout(effectiveRefresh);
         clearSessionCookies(httpResponse);
         return new MessageResponse("Logged out successfully.");
     }
@@ -164,6 +173,7 @@ public class AuthController {
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.createAccessCookie(session.accessToken()).toString());
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.createRefreshCookie(session.refreshToken()).toString());
         response.setHeader("X-Access-Token", session.accessToken());
+        response.setHeader("X-Refresh-Token", session.refreshToken());
     }
 
     private void clearSessionCookies(HttpServletResponse response) {

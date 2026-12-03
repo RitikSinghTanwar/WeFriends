@@ -11,11 +11,13 @@ import {
   Flag,
   MessageCircle,
   MessageSquarePlus,
+  Reply,
   Search,
   Send,
   ShieldAlert,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { ReportModal } from "@/components/safety/report-modal";
 import { Avatar } from "@/components/ui/avatar";
@@ -28,7 +30,7 @@ import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useChatStomp } from "@/hooks/use-chat-stomp";
-import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   fetchConversationMessages,
@@ -49,6 +51,166 @@ function formatShortTime(iso?: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function ChatMessageBubble({
+  msg,
+  isMine,
+  peerDisplayName,
+  highlighted,
+  onReply,
+  onJumpToMessage,
+}: {
+  msg: MessageViewDto;
+  isMine: boolean;
+  peerDisplayName: string;
+  highlighted: boolean;
+  onReply: (msg: MessageViewDto) => void;
+  onJumpToMessage: (messageId: string) => void;
+}) {
+  const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const canReply = !msg.id.startsWith("temp-");
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!canReply || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    swipeStartRef.current = { x: t.clientX, y: t.clientY, active: false };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start || !canReply || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+
+    if (!start.active) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+        swipeStartRef.current = null;
+        return;
+      }
+      if (dx > 10 && dx > Math.abs(dy) * 1.25) {
+        start.active = true;
+      } else {
+        return;
+      }
+    }
+
+    setDragging(true);
+    setOffsetX(Math.max(0, Math.min(dx * 0.65, 64)));
+  };
+
+  const finishSwipe = () => {
+    if (offsetX >= 42 && canReply) {
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate(10);
+      }
+      onReply(msg);
+    }
+    swipeStartRef.current = null;
+    setDragging(false);
+    setOffsetX(0);
+  };
+
+  const replySenderName =
+    msg.replyTo && msg.replyTo.senderId === msg.senderId
+      ? isMine
+        ? "You"
+        : peerDisplayName
+      : isMine
+        ? peerDisplayName
+        : "You";
+
+  return (
+    <div
+      data-message-id={msg.id}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={finishSwipe}
+      onTouchCancel={finishSwipe}
+      className={cn(
+        "group relative flex flex-col select-none sm:select-text",
+        isMine ? "items-end" : "items-start"
+      )}
+    >
+      {offsetX > 4 && (
+        <span
+          aria-hidden="true"
+          style={{ opacity: Math.min(offsetX / 42, 1) }}
+          className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-violet-100 text-[var(--primary)] shadow-2xs"
+        >
+          <Reply className="h-3.5 w-3.5" />
+        </span>
+      )}
+
+      <div
+        style={{
+          transform: offsetX > 0 ? `translateX(${offsetX}px)` : undefined,
+        }}
+        className={cn(
+          "flex max-w-[85%] items-center gap-1.5 sm:max-w-[78%]",
+          isMine ? "flex-row-reverse" : "flex-row",
+          !dragging && "transition-transform duration-150 ease-out"
+        )}
+      >
+        <div
+          className={cn(
+            "min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
+            isMine
+              ? "rounded-br-sm bg-[var(--primary)] text-white"
+              : "rounded-bl-sm border border-[var(--border)] bg-white text-[var(--foreground)]",
+            highlighted && "ring-2 ring-amber-400 ring-offset-2"
+          )}
+        >
+          {msg.replyTo && (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage(msg.replyTo!.messageId)}
+              className={cn(
+                "mb-1.5 block w-full rounded-xl border-l-2 px-2.5 py-1.5 text-left text-xs transition",
+                isMine
+                  ? "border-white/75 bg-white/15 text-white/95 hover:bg-white/25"
+                  : "border-[var(--primary)] bg-[var(--surface-muted)]/60 text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+              )}
+            >
+              <p className="font-semibold text-[11px] opacity-90">
+                {replySenderName}
+              </p>
+              <p className="line-clamp-2 break-words opacity-85">
+                {msg.replyTo.body}
+              </p>
+            </button>
+          )}
+          <p className="whitespace-pre-wrap break-words">{msg.body}</p>
+        </div>
+
+        {canReply && (
+          <button
+            type="button"
+            aria-label="Reply to message"
+            onClick={() => onReply(msg)}
+            className="shrink-0 rounded-full p-1.5 text-slate-400 opacity-70 transition hover:bg-violet-50 hover:text-[var(--primary)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <Reply className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="mt-1 flex items-center gap-1 text-[10px] text-[var(--muted-foreground)]">
+        <span>{formatShortTime(msg.createdAt)}</span>
+        {isMine &&
+          (msg.status === "READ" ? (
+            <CheckCheck className="h-3 w-3 text-[var(--primary)]" />
+          ) : msg.status === "DELIVERED" ? (
+            <CheckCheck className="h-3 w-3" />
+          ) : (
+            <Check className="h-3 w-3" />
+          ))}
+      </div>
+    </div>
+  );
 }
 
 function ChatsWorkspace() {
@@ -73,8 +235,11 @@ function ChatsWorkspace() {
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [reportUserOpen, setReportUserOpen] = useState(false);
   const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<MessageViewDto | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const composerInputRef = useRef<HTMLInputElement | null>(null);
   const wsConnectedRef = useRef(false);
 
   const effectiveSelectedId = selectedConvId ?? initialConversationId;
@@ -82,6 +247,7 @@ function ChatsWorkspace() {
   const selectConversation = useCallback((convId: string | null) => {
     setSelectedConvId(convId);
     setPage(0);
+    setReplyingTo(null);
   }, []);
 
   const conversationsQuery = useQuery({
@@ -240,8 +406,15 @@ function ChatsWorkspace() {
   });
 
   const restSendMutation = useMutation({
-    mutationFn: ({ convId, body }: { convId: string; body: string }) =>
-      sendRestMessage(convId, body),
+    mutationFn: ({
+      convId,
+      body,
+      replyToMessageId,
+    }: {
+      convId: string;
+      body: string;
+      replyToMessageId?: string | null;
+    }) => sendRestMessage(convId, body, replyToMessageId),
     onSuccess: async (msg) => {
       appendLiveMessage(msg);
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -293,8 +466,10 @@ function ChatsWorkspace() {
   }, [messagesQuery.data?.items, liveMessagesByConv, activeId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [combinedMessages.length]);
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    container.scrollTop = container.scrollHeight;
+  }, [combinedMessages.length, activeId]);
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -317,10 +492,37 @@ function ChatsWorkspace() {
     }, 1500);
   };
 
+  const handleReplySelect = useCallback((msg: MessageViewDto) => {
+    setReplyingTo(msg);
+    setTimeout(() => composerInputRef.current?.focus(), 0);
+  }, []);
+
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(messageId)
+        : messageId.replace(/"/g, '\\"');
+    const target = container.querySelector<HTMLElement>(
+      `[data-message-id="${escapedId}"]`
+    );
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(messageId);
+    setTimeout(() => {
+      setHighlightedMsgId((prev) => (prev === messageId ? null : prev));
+    }, 1600);
+  }, []);
+
   const handleSend = () => {
     const trimmed = draft.trim();
     if (!trimmed || !activeId) return;
+    const replyTarget = replyingTo;
+    const replyToMessageId = replyTarget?.id ?? null;
+
     setDraft("");
+    setReplyingTo(null);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     sendTyping(activeId, false);
 
@@ -334,13 +536,25 @@ function ChatsWorkspace() {
         deliveredAt: null,
         readAt: null,
         createdAt: new Date().toISOString(),
+        replyTo: replyTarget
+          ? {
+              messageId: replyTarget.id,
+              senderId: replyTarget.senderId,
+              body: replyTarget.body,
+            }
+          : null,
       });
     }
 
-    const sentViaWs = sendStompMessage(activeId, trimmed);
+    const sentViaWs = sendStompMessage(activeId, trimmed, replyToMessageId);
     if (!sentViaWs) {
-      restSendMutation.mutate({ convId: activeId, body: trimmed });
+      restSendMutation.mutate({
+        convId: activeId,
+        body: trimmed,
+        replyToMessageId,
+      });
     }
+    composerInputRef.current?.focus();
   };
 
   if (authLoading) {
@@ -372,8 +586,8 @@ function ChatsWorkspace() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <h1 className="text-2xl font-bold text-[var(--foreground)]">Chats</h1>
           <Badge variant={connected ? "success" : "neutral"}>
@@ -397,15 +611,15 @@ function ChatsWorkspace() {
         </Button>
       </div>
 
-      <div className="grid min-h-[540px] gap-4 md:grid-cols-[320px_1fr]">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[320px_1fr]">
         {/* Conversation List */}
         <Card
           className={cn(
-            "flex flex-col gap-3 p-3",
+            "flex min-h-0 flex-col gap-3 overflow-hidden p-3",
             effectiveSelectedId ? "hidden md:flex" : "flex"
           )}
         >
-          <div className="relative">
+          <div className="relative shrink-0">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <Input
               value={searchQuery}
@@ -427,9 +641,8 @@ function ChatsWorkspace() {
               description="Start a chat with one of your friends."
             />
           ) : (
-            <div className="space-y-1.5 overflow-y-auto">
+            <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain">
               {filteredConversations.map((conv) => {
-                const avatarSrc = resolveBackendMediaUrl(conv.peer.avatarUrl);
                 const selected = conv.id === activeId;
                 return (
                   <button
@@ -444,19 +657,11 @@ function ChatsWorkspace() {
                     )}
                   >
                     <div className="relative shrink-0">
-                      {avatarSrc ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={avatarSrc}
-                          alt={conv.peer.displayName}
-                          className="h-11 w-11 rounded-full object-cover"
-                        />
-                      ) : (
-                        <Avatar
-                          name={conv.peer.displayName}
-                          className="h-11 w-11"
-                        />
-                      )}
+                      <Avatar
+                        src={conv.peer.avatarUrl}
+                        name={conv.peer.displayName}
+                        className="h-11 w-11"
+                      />
                       {conv.peer.online && (
                         <span
                           aria-label="Online"
@@ -497,7 +702,7 @@ function ChatsWorkspace() {
         {/* Thread Panel */}
         <Card
           className={cn(
-            "flex flex-col justify-between overflow-hidden p-0",
+            "flex min-h-0 flex-col overflow-hidden p-0",
             !effectiveSelectedId ? "hidden md:flex" : "flex"
           )}
         >
@@ -512,26 +717,27 @@ function ChatsWorkspace() {
           ) : (
             <>
               {/* Thread Header */}
-              <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-                <div className="flex items-center gap-3">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-white px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
                     aria-label="Back to conversations"
                     onClick={() => selectConversation(null)}
-                    className="rounded-full p-1.5 text-slate-500 hover:bg-violet-50 md:hidden"
+                    className="shrink-0 rounded-full p-1.5 text-slate-500 hover:bg-violet-50 md:hidden"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
                   <Link
-                    href={`/users/${activeConversation.peer.userId}`}
-                    className="flex items-center gap-2.5"
+                    href={userProfileHref(activeConversation.peer.userId)}
+                    className="flex min-w-0 items-center gap-2.5"
                   >
                     <Avatar
+                      src={activeConversation.peer.avatarUrl}
                       name={activeConversation.peer.displayName}
-                      className="h-9 w-9 text-xs"
+                      className="h-9 w-9 shrink-0 text-xs"
                     />
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--foreground)]">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--foreground)]">
                         {activeConversation.peer.displayName}
                       </p>
                       <p className="text-[11px] text-[var(--muted-foreground)]">
@@ -545,7 +751,7 @@ function ChatsWorkspace() {
                   </Link>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                   <Button
                     type="button"
                     variant="ghost"
@@ -568,7 +774,10 @@ function ChatsWorkspace() {
               </div>
 
               {/* Messages */}
-              <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto bg-[var(--surface-muted)]/25 p-4">
+              <div
+                ref={messagesContainerRef}
+                className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain bg-[var(--surface-muted)]/25 p-4"
+              >
                 {messagesQuery.data?.hasNext && (
                   <div className="flex justify-center pb-2">
                     <Button
@@ -589,69 +798,78 @@ function ChatsWorkspace() {
                     No messages yet. Send a message below to start chatting.
                   </p>
                 ) : (
-                  combinedMessages.map((msg) => {
-                    const isMine = msg.senderId === currentUser?.id;
-                    return (
-                      <div
-                        key={msg.id}
-                        className={cn(
-                          "flex flex-col",
-                          isMine ? "items-end" : "items-start"
-                        )}
-                      >
-                        <div
-                          className={cn(
-                            "max-w-[78%] rounded-2xl px-3.5 py-2 text-sm shadow-2xs",
-                            isMine
-                              ? "rounded-br-sm bg-[var(--primary)] text-white"
-                              : "rounded-bl-sm border border-[var(--border)] bg-white text-[var(--foreground)]"
-                          )}
-                        >
-                          <p className="whitespace-pre-wrap break-words">
-                            {msg.body}
-                          </p>
-                        </div>
-                        <div className="mt-1 flex items-center gap-1 text-[10px] text-[var(--muted-foreground)]">
-                          <span>{formatShortTime(msg.createdAt)}</span>
-                          {isMine &&
-                            (msg.status === "READ" ? (
-                              <CheckCheck className="h-3 w-3 text-[var(--primary)]" />
-                            ) : msg.status === "DELIVERED" ? (
-                              <CheckCheck className="h-3 w-3" />
-                            ) : (
-                              <Check className="h-3 w-3" />
-                            ))}
-                        </div>
-                      </div>
-                    );
-                  })
+                  combinedMessages.map((msg) => (
+                    <ChatMessageBubble
+                      key={msg.id}
+                      msg={msg}
+                      isMine={msg.senderId === currentUser?.id}
+                      peerDisplayName={activeConversation.peer.displayName}
+                      highlighted={highlightedMsgId === msg.id}
+                      onReply={handleReplySelect}
+                      onJumpToMessage={handleJumpToMessage}
+                    />
+                  ))
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Composer */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSend();
-                }}
-                className="flex items-center gap-2 border-t border-[var(--border)] bg-white p-3"
-              >
-                <Input
-                  value={draft}
-                  onChange={(e) => handleDraftChange(e.target.value)}
-                  placeholder="Write a message..."
-                  maxLength={2000}
-                  className="h-10 rounded-full"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!draft.trim() || restSendMutation.isPending}
+              <div className="shrink-0 border-t border-[var(--border)] bg-white">
+                {replyingTo && (
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-violet-50/80 px-3.5 py-2">
+                    <div className="min-w-0 flex-1 border-l-2 border-[var(--primary)] pl-2.5">
+                      <p className="text-[11px] font-semibold text-[var(--primary)]">
+                        Replying to{" "}
+                        {replyingTo.senderId === currentUser?.id
+                          ? "Yourself"
+                          : activeConversation.peer.displayName}
+                      </p>
+                      <p className="truncate text-xs text-[var(--muted-foreground)]">
+                        {replyingTo.body}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Cancel reply"
+                      onClick={() => setReplyingTo(null)}
+                      className="shrink-0 rounded-full p-1 text-slate-400 transition hover:bg-white hover:text-slate-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSend();
+                  }}
+                  className="flex items-center gap-2 p-3"
                 >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </form>
+                  <Input
+                    ref={composerInputRef}
+                    value={draft}
+                    onChange={(e) => handleDraftChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && replyingTo) {
+                        setReplyingTo(null);
+                      }
+                    }}
+                    placeholder={
+                      replyingTo
+                        ? "Write a reply..."
+                        : "Write a message... (swipe right on any message to reply)"
+                    }
+                    maxLength={2000}
+                    className="h-10 rounded-full"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!draft.trim() || restSendMutation.isPending}
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </form>
+              </div>
             </>
           )}
         </Card>
@@ -680,7 +898,11 @@ function ChatsWorkspace() {
                 className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] p-3 text-left transition hover:bg-violet-50"
               >
                 <div className="flex items-center gap-3">
-                  <Avatar name={friend.displayName} className="h-9 w-9 text-xs" />
+                  <Avatar
+                    src={friend.avatarUrl}
+                    name={friend.displayName}
+                    className="h-9 w-9 text-xs"
+                  />
                   <div>
                     <p className="text-sm font-semibold text-[var(--foreground)]">
                       {friend.displayName}

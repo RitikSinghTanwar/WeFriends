@@ -89,6 +89,7 @@ public class InterestService {
         }
 
         userInterestRepository.deleteByUserId(userId);
+        userInterestRepository.flush();
         List<UserInterest> rows = uniqueIds.stream().map(interestId -> {
             UserInterest ui = new UserInterest();
             ui.setUserId(userId);

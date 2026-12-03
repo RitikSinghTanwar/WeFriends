@@ -71,7 +71,9 @@ public class ChatController {
         @PathVariable UUID conversationId,
         @Valid @RequestBody SendMessageRequest request
     ) {
-        MessageView sent = chatService.sendMessage(principal.userId(), conversationId, request.body());
+        MessageView sent = request.replyToMessageId() != null
+            ? chatService.sendMessage(principal.userId(), conversationId, request.body(), request.replyToMessageId())
+            : chatService.sendMessage(principal.userId(), conversationId, request.body());
         return ResponseEntity.status(HttpStatus.CREATED).body(sent);
     }
 

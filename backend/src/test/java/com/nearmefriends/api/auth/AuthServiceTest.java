@@ -141,7 +141,8 @@ class AuthServiceTest {
             return u;
         });
 
-        authService.register(request, "127.0.0.1");
+        var response = authService.register(request, "127.0.0.1");
+        assertEquals(Boolean.TRUE, response.requiresVerification());
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());

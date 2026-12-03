@@ -20,7 +20,6 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/use-auth";
 import { useNotificationStream } from "@/hooks/use-notification-stream";
-import { resolveBackendMediaUrl } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { fetchTotalUnreadCount } from "@/services/chat";
 import { fetchLocationPreferences } from "@/services/location";
@@ -53,6 +52,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useNotificationStream(isAuthenticated);
 
   const isDiscoverMap = pathname === "/discover" && discoveryView === "map";
+  const isChatsRoute = pathname === "/chats" || pathname.startsWith("/chats/");
+  const isLockedViewport = isDiscoverMap || isChatsRoute;
 
   const { data: myProfile } = useQuery({
     queryKey: ["my-profile"],
@@ -87,36 +88,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const locationActive = isAuthenticated
     ? Boolean(locationPrefs?.sharingEnabled && locationPrefs?.hasActiveLocation)
     : false;
-  const avatarSrc = resolveBackendMediaUrl(myProfile?.avatarUrl);
 
   return (
     <div
       className={cn(
         "relative flex flex-col bg-[var(--background)]",
-        isDiscoverMap ? "h-[100dvh] overflow-hidden" : "min-h-screen pb-24"
+        isLockedViewport
+          ? cn("h-[100dvh] overflow-hidden", isChatsRoute && "pb-20 sm:pb-24")
+          : "min-h-screen overflow-x-clip pb-24"
       )}
     >
       {!isDiscoverMap && (
-        <header className="sticky top-0 z-30 border-b border-[var(--border)]/70 bg-white/90 backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-            <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)]/70 bg-white/90 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--foreground)] shadow-xs transition active:scale-95 hover:bg-violet-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--foreground)] shadow-xs transition active:scale-95 hover:bg-violet-50"
               >
                 <Menu className="h-4 w-4" />
               </button>
               <Link
                 href="/discover"
-                className="text-base font-bold tracking-tight text-[var(--foreground)] sm:text-lg"
+                className="truncate text-sm font-bold tracking-tight text-[var(--foreground)] sm:text-lg"
               >
                 Near Me Friends
               </Link>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <Link
                 href="/discover"
                 className={cn(
@@ -150,20 +152,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
 
               <Link href="/profile" aria-label="My profile">
-                {avatarSrc ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={avatarSrc}
-                    alt={currentUser?.fullName ?? "Profile"}
-                    className="h-9 w-9 rounded-full object-cover ring-1 ring-[var(--border)]"
-                  />
-                ) : (
-                  <Avatar
-                    name={currentUser?.fullName ?? "Me"}
-                    initials={currentUser ? undefined : "ME"}
-                    className="h-9 w-9 text-xs"
-                  />
-                )}
+                <Avatar
+                  src={myProfile?.avatarUrl}
+                  name={currentUser?.fullName ?? "Me"}
+                  initials={currentUser ? undefined : "ME"}
+                  className="h-9 w-9 text-xs ring-1 ring-[var(--border)]"
+                />
               </Link>
             </div>
           </div>
@@ -174,7 +168,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className={
           isDiscoverMap
             ? "relative flex-1 overflow-hidden"
-            : "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5"
+            : cn(
+                "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5",
+                isChatsRoute && "min-h-0 overflow-hidden py-3 sm:py-5"
+              )
         }
       >
         {children}

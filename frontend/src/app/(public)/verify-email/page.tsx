@@ -1,7 +1,8 @@
 "use client";
 
+import { Suspense, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -10,22 +11,33 @@ import { PublicHeader } from "@/components/layout/public-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { verifyEmailSchema, type VerifyEmailInput } from "@/features/auth/schemas";
 import { ApiError } from "@/lib/api-client";
 import { verifyEmailAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
-export default function VerifyEmailPage() {
+function VerifyEmailContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialToken = searchParams.get("token") ?? "";
   const pushToast = useUiStore((state) => state.pushToast);
 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<VerifyEmailInput>({
     resolver: zodResolver(verifyEmailSchema),
+    defaultValues: { token: initialToken },
   });
+
+  useEffect(() => {
+    if (initialToken) {
+      setValue("token", initialToken);
+    }
+  }, [initialToken, setValue]);
 
   const verifyMutation = useMutation({
     mutationFn: (values: VerifyEmailInput) => verifyEmailAccount(values.token),
@@ -46,67 +58,75 @@ export default function VerifyEmailPage() {
         : null;
 
   return (
+    <Card className="w-full p-2">
+      <CardHeader className="items-center text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface-muted)] text-[var(--primary)]">
+          <MailCheck className="h-6 w-6" />
+        </div>
+        <CardTitle className="mt-2 text-2xl">Verify your email</CardTitle>
+        <CardDescription>
+          Paste the verification code sent to your email address to activate
+          your account.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {apiError && (
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{apiError}</span>
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSubmit((v) => verifyMutation.mutate(v))}
+          className="space-y-4"
+          noValidate
+        >
+          <div>
+            <label className="mb-1.5 block text-xs font-medium">
+              Verification code
+            </label>
+            <Input placeholder="Paste verification code" {...register("token")} />
+            {errors.token && (
+              <p className="mt-1 text-xs text-rose-600">{errors.token.message}</p>
+            )}
+          </div>
+
+          <Button
+            type="submit"
+            className="w-full"
+            size="lg"
+            disabled={verifyMutation.isPending}
+          >
+            {verifyMutation.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Verifying...
+              </>
+            ) : (
+              "Verify Email"
+            )}
+          </Button>
+        </form>
+
+        <div className="mt-5 text-center text-xs">
+          <Link href="/login" className="font-semibold text-[var(--primary)] hover:underline">
+            Return to Login
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
     <div className="flex min-h-screen flex-col bg-[var(--background)]">
       <PublicHeader />
       <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
-        <Card className="w-full p-2">
-          <CardHeader className="items-center text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface-muted)] text-[var(--primary)]">
-              <MailCheck className="h-6 w-6" />
-            </div>
-            <CardTitle className="mt-2 text-2xl">Verify your email</CardTitle>
-            <CardDescription>
-              Paste the verification token sent to your email address to activate
-              your account.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {apiError && (
-              <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{apiError}</span>
-              </div>
-            )}
-
-            <form
-              onSubmit={handleSubmit((v) => verifyMutation.mutate(v))}
-              className="space-y-4"
-              noValidate
-            >
-              <div>
-                <label className="mb-1.5 block text-xs font-medium">
-                  Verification token
-                </label>
-                <Input placeholder="Paste token" {...register("token")} />
-                {errors.token && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.token.message}</p>
-                )}
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full"
-                size="lg"
-                disabled={verifyMutation.isPending}
-              >
-                {verifyMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Verifying...
-                  </>
-                ) : (
-                  "Verify Email"
-                )}
-              </Button>
-            </form>
-
-            <div className="mt-5 text-center text-xs">
-              <Link href="/login" className="font-semibold text-[var(--primary)] hover:underline">
-                Return to Login
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+        <Suspense fallback={<Skeleton className="h-80 w-full" />}>
+          <VerifyEmailContent />
+        </Suspense>
       </main>
     </div>
   );

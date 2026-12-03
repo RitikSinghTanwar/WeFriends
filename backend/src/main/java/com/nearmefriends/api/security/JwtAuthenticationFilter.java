@@ -31,35 +31,41 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         FilterChain filterChain
     ) throws ServletException, IOException {
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
-            String token = extractToken(request);
-            if (token != null) {
-                AuthenticatedUser user = jwtService.parseAccessToken(token);
-                if (user != null) {
-                    List<SimpleGrantedAuthority> authorities = user.roles().stream()
-                        .map(SimpleGrantedAuthority::new)
-                        .toList();
-                    UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(user, null, authorities);
-                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                }
+            AuthenticatedUser user = resolveAuthenticatedUser(request);
+            if (user != null) {
+                List<SimpleGrantedAuthority> authorities = user.roles().stream()
+                    .map(SimpleGrantedAuthority::new)
+                    .toList();
+                UsernamePasswordAuthenticationToken auth =
+                    new UsernamePasswordAuthenticationToken(user, null, authorities);
+                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(auth);
             }
         }
         filterChain.doFilter(request, response);
     }
 
-    private String extractToken(HttpServletRequest request) {
+    private AuthenticatedUser resolveAuthenticatedUser(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header != null && header.startsWith("Bearer ")) {
+            String bearerToken = header.substring(7).trim();
+            if (!bearerToken.isBlank()) {
+                AuthenticatedUser fromHeader = jwtService.parseAccessToken(bearerToken);
+                if (fromHeader != null) {
+                    return fromHeader;
+                }
+            }
+        }
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
                 if (CookieService.ACCESS_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
-                    return cookie.getValue();
+                    AuthenticatedUser fromCookie = jwtService.parseAccessToken(cookie.getValue());
+                    if (fromCookie != null) {
+                        return fromCookie;
+                    }
                 }
             }
-        }
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header != null && header.startsWith("Bearer ")) {
-            return header.substring(7).trim();
         }
         return null;
     }

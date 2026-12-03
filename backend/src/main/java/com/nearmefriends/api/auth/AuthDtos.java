@@ -107,7 +107,10 @@ public final class AuthDtos {
     ) {
     }
 
-    public record MessageResponse(String message) {
+    public record MessageResponse(String message, Boolean requiresVerification) {
+        public MessageResponse(String message) {
+            this(message, null);
+        }
     }
 }
 

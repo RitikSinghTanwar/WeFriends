@@ -18,6 +18,18 @@ public class RateLimitService {
         Instant now = Instant.now();
         Instant cutoff = now.minus(window);
 
+        if (buckets.size() > 1000) {
+            buckets.entrySet().removeIf(entry -> {
+                Deque<Instant> q = entry.getValue();
+                synchronized (q) {
+                    while (!q.isEmpty() && q.peekFirst().isBefore(cutoff)) {
+                        q.pollFirst();
+                    }
+                    return q.isEmpty();
+                }
+            });
+        }
+
         Deque<Instant> timestamps = buckets.computeIfAbsent(bucketKey, k -> new ArrayDeque<>());
         synchronized (timestamps) {
             while (!timestamps.isEmpty() && timestamps.peekFirst().isBefore(cutoff)) {

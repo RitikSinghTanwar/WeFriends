@@ -127,9 +127,10 @@ public class AuthService {
             verification.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
             emailVerificationRepository.save(verification);
             emailSender.sendVerificationEmail(saved.getEmail(), saved.getFullName(), rawToken);
+            return new MessageResponse("Registration successful. Please verify your email before logging in.", true);
         }
 
-        return new MessageResponse("Registration successful. Please verify your email before logging in.");
+        return new MessageResponse("Registration successful. Your account is active — you may now sign in.", false);
     }
 
     @Transactional

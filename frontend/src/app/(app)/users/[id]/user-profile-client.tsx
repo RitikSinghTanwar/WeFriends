@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -28,7 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { ApiError, userProfileHref } from "@/lib/api-client";
 import {
   acceptFriendRequest,
   cancelFriendRequest,
@@ -45,9 +45,12 @@ import { blockUser } from "@/services/safety";
 import { useUiStore } from "@/store/ui-store";
 
 export function UserProfileClient() {
-  const params = useParams<{ id: string }>();
+  const params = useParams<{ id?: string }>();
+  const searchParams = useSearchParams();
   const router = useRouter();
-  const userId = params.id;
+  const queryId = searchParams.get("id")?.trim() || "";
+  const paramId = params?.id && params.id !== "demo" ? params.id : "";
+  const userId = queryId || paramId;
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const [confirmUnfriendOpen, setConfirmUnfriendOpen] = useState(false);
@@ -212,6 +215,16 @@ export function UserProfileClient() {
     },
   });
 
+  if (!userId) {
+    return (
+      <EmptyState
+        icon={Users}
+        title="No user selected"
+        description="Choose a friend or nearby member to view their profile."
+      />
+    );
+  }
+
   if (isLoading) {
     return <Skeleton className="h-64" />;
   }
@@ -236,7 +249,6 @@ export function UserProfileClient() {
     );
   }
 
-  const avatarSrc = resolveBackendMediaUrl(profile.avatarUrl);
   const relStatus = relationshipQuery.data?.status ?? (profile.isFriend ? "FRIENDS" : "NONE");
   const pendingReqId = relationshipQuery.data?.pendingRequestId ?? null;
   const actionBusy =
@@ -251,16 +263,11 @@ export function UserProfileClient() {
       <Card>
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            {avatarSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarSrc}
-                alt={profile.displayName}
-                className="h-20 w-20 rounded-full object-cover ring-2 ring-white shadow-sm"
-              />
-            ) : (
-              <Avatar name={profile.displayName} className="h-20 w-20 text-xl" />
-            )}
+            <Avatar
+              src={profile.avatarUrl}
+              name={profile.displayName}
+              className="h-20 w-20 text-xl shadow-sm"
+            />
 
             <div>
               <CardTitle className="text-2xl">
@@ -428,28 +435,20 @@ export function UserProfileClient() {
                 Mutual Friends ({mutualFriendsQuery.data.length})
               </p>
               <div className="flex flex-wrap gap-2">
-                {mutualFriendsQuery.data.map((mutual) => {
-                  const mAvatar = resolveBackendMediaUrl(mutual.avatarUrl);
-                  return (
-                    <Link
-                      key={mutual.userId}
-                      href={`/users/${mutual.userId}`}
-                      className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:border-violet-300 hover:bg-violet-50"
-                    >
-                      {mAvatar ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={mAvatar}
-                          alt={mutual.displayName}
-                          className="h-5 w-5 rounded-full object-cover"
-                        />
-                      ) : (
-                        <Avatar name={mutual.displayName} className="h-5 w-5 text-[10px]" />
-                      )}
-                      {mutual.displayName}
-                    </Link>
-                  );
-                })}
+                {mutualFriendsQuery.data.map((mutual) => (
+                  <Link
+                    key={mutual.userId}
+                    href={userProfileHref(mutual.userId)}
+                    className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:border-violet-300 hover:bg-violet-50"
+                  >
+                    <Avatar
+                      src={mutual.avatarUrl}
+                      name={mutual.displayName}
+                      className="h-5 w-5 text-[10px] ring-0"
+                    />
+                    {mutual.displayName}
+                  </Link>
+                ))}
               </div>
             </div>
           )}

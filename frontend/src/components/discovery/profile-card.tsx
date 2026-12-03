@@ -6,7 +6,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { resolveBackendMediaUrl } from "@/lib/api-client";
+import { userProfileHref } from "@/lib/api-client";
 
 export interface ProfileCardPerson {
   userId: string;
@@ -33,25 +33,15 @@ export function ProfileCard({
   connectDisabled?: boolean;
   connectLabel?: string;
 }) {
-  const avatarSrc = resolveBackendMediaUrl(person.avatarUrl);
-
   return (
     <Card className="flex flex-col justify-between gap-4 p-4 transition hover:border-violet-300 hover:shadow-md">
       <div className="flex items-start gap-3.5">
-        {avatarSrc ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={avatarSrc}
-            alt={person.displayName}
-            className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-white"
-          />
-        ) : (
-          <Avatar
-            name={person.displayName}
-            className="h-14 w-14 text-base"
-            colorClass={person.avatarColor}
-          />
-        )}
+        <Avatar
+          src={person.avatarUrl}
+          name={person.displayName}
+          className="h-14 w-14 text-base"
+          colorClass={person.avatarColor}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="truncate text-base font-semibold text-[var(--foreground)]">
@@ -88,7 +78,7 @@ export function ProfileCard({
         <div className="flex items-center gap-2">
           {canLinkProfile && (
             <Link
-              href={`/users/${person.userId}`}
+              href={userProfileHref(person.userId)}
               className="rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-violet-50"
             >
               View

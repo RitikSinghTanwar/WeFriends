@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, resolveBackendMediaUrl } from "./api-client";
+import { ApiError, resolveBackendMediaUrl, userProfileHref } from "./api-client";
 
 describe("api-client utilities", () => {
   it("resolves relative backend media keys to API base URL", () => {
@@ -12,6 +12,12 @@ describe("api-client utilities", () => {
     );
     expect(resolveBackendMediaUrl("api/v1/media/avatar-1.png")).toBe(
       "http://localhost:8080/api/v1/media/avatar-1.png"
+    );
+  });
+
+  it("builds static-export-safe profile hrefs", () => {
+    expect(userProfileHref("123e4567-e89b-12d3-a456-426614174000")).toBe(
+      "/users?id=123e4567-e89b-12d3-a456-426614174000"
     );
   });
 

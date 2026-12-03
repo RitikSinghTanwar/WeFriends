@@ -126,6 +126,59 @@ class ProfileControllerTest {
     }
 
     @Test
+    void updateProfilePrefersValidBearerHeaderOverStaleCookie() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String jwt = jwtService.generateAccessToken(userId, "aarav@example.com", List.of("ROLE_USER"));
+
+        MyProfileResponse response = new MyProfileResponse(
+            userId,
+            "aarav@example.com",
+            "Aarav Sharma",
+            "Aarav",
+            null,
+            null,
+            null,
+            25,
+            true,
+            "Bengaluru",
+            null,
+            List.of(),
+            null,
+            null,
+            Map.of(),
+            null,
+            List.of(),
+            new PrivacySettingsDto(
+                ProfileVisibility.PUBLIC_NEARBY,
+                true,
+                FriendRequestPolicy.EVERYONE,
+                MessagePolicy.FRIENDS_ONLY,
+                true
+            ),
+            Instant.now()
+        );
+
+        when(profileService.updateMyProfile(eq(userId), any())).thenReturn(response);
+
+        mockMvc.perform(
+                put("/api/v1/users/me/profile")
+                    .header("Authorization", "Bearer " + jwt)
+                    .cookie(new Cookie(CookieService.ACCESS_COOKIE, "stale.invalid.cookie"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {
+                          "displayName": "Aarav",
+                          "languages": [],
+                          "socialLinks": {},
+                          "showAge": true
+                        }
+                        """)
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.displayName").value("Aarav"));
+    }
+
+    @Test
     void uploadProfilePhotoReturnsAvatarUrl() throws Exception {
         UUID userId = UUID.randomUUID();
         String jwt = jwtService.generateAccessToken(userId, "aarav@example.com", List.of("ROLE_USER"));

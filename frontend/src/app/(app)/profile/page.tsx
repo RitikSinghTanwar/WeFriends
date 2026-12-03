@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CURRENT_USER_QUERY_KEY, useLogoutMutation } from "@/hooks/use-auth";
-import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   fetchInterestsCatalog,
@@ -88,24 +88,36 @@ export default function ProfilePage() {
   };
 
   const updateProfileMutation = useMutation({
-    mutationFn: () =>
-      updateMyProfile({
-        displayName,
-        bio: bio || null,
-        city: city || null,
-        areaLabel: areaLabel || null,
-        profession: profession || null,
-        education: education || null,
-        languages: languagesText
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
+    mutationFn: () => {
+      const cleanedDisplayName = displayName.trim();
+      if (cleanedDisplayName.length < 2) {
+        throw new ApiError(400, "Display name must be at least 2 characters.");
+      }
+      const parsedLanguages = languagesText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parsedLanguages.length > 10) {
+        throw new ApiError(400, "Please list at most 10 languages.");
+      }
+      return updateMyProfile({
+        displayName: cleanedDisplayName,
+        bio: bio.trim() || null,
+        city: city.trim() || null,
+        areaLabel: areaLabel.trim() || null,
+        profession: profession.trim() || null,
+        education: education.trim() || null,
+        languages: parsedLanguages,
         socialLinks: profile?.socialLinks ?? {},
         showAge,
         availabilityStatus: profile?.availabilityStatus ?? null,
-      }),
+      });
+    },
     onSuccess: (updated) => {
       queryClient.setQueryData(["my-profile"], updated);
+      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["friends"] });
       setEditOpen(false);
       pushToast({ title: "Profile updated" });
     },
@@ -123,6 +135,8 @@ export default function ProfilePage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["friends"] });
       pushToast({ title: "Profile photo uploaded" });
     },
     onError: (err) => {
@@ -174,8 +188,6 @@ export default function ProfilePage() {
           : prev
     );
   };
-
-  const avatarSrc = resolveBackendMediaUrl(profile?.avatarUrl);
 
   return (
     <div className="space-y-5">
@@ -229,19 +241,11 @@ export default function ProfilePage() {
             <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
                 <div className="relative">
-                  {avatarSrc ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={avatarSrc}
-                      alt={profile.displayName}
-                      className="h-20 w-20 rounded-full object-cover ring-2 ring-white shadow-sm"
-                    />
-                  ) : (
-                    <Avatar
-                      name={profile.displayName}
-                      className="h-20 w-20 text-xl"
-                    />
-                  )}
+                  <Avatar
+                    src={profile.avatarUrl}
+                    name={profile.displayName}
+                    className="h-20 w-20 text-xl shadow-sm"
+                  />
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -369,6 +373,8 @@ export default function ProfilePage() {
             <Input
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
+              minLength={2}
+              maxLength={100}
               required
             />
           </div>
@@ -385,21 +391,21 @@ export default function ProfilePage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">City</label>
-              <Input value={city} onChange={(e) => setCity(e.target.value)} />
+              <Input value={city} onChange={(e) => setCity(e.target.value)} maxLength={100} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium">General Area</label>
-              <Input value={areaLabel} onChange={(e) => setAreaLabel(e.target.value)} />
+              <Input value={areaLabel} onChange={(e) => setAreaLabel(e.target.value)} maxLength={120} />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium">Profession</label>
-              <Input value={profession} onChange={(e) => setProfession(e.target.value)} />
+              <Input value={profession} onChange={(e) => setProfession(e.target.value)} maxLength={120} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium">Education</label>
-              <Input value={education} onChange={(e) => setEducation(e.target.value)} />
+              <Input value={education} onChange={(e) => setEducation(e.target.value)} maxLength={120} />
             </div>
           </div>
           <div>

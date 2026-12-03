@@ -106,14 +106,20 @@ export function useChatStomp({
   }, [connected, activeConversationId]);
 
   const sendMessage = useCallback(
-    (conversationId: string, body: string): boolean => {
+    (
+      conversationId: string,
+      body: string,
+      replyToMessageId?: string | null
+    ): boolean => {
       const client = clientRef.current;
       if (!client || !client.connected) {
         return false;
       }
       client.publish({
         destination: `/app/conversations/${conversationId}/send`,
-        body: JSON.stringify({ body }),
+        body: JSON.stringify(
+          replyToMessageId ? { body, replyToMessageId } : { body }
+        ),
       });
       return true;
     },

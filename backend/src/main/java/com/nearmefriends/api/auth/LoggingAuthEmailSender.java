@@ -2,16 +2,11 @@ package com.nearmefriends.api.auth;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.stereotype.Component;
 
 /**
- * Fallback email sender until an SMTP/email provider is configured.
+ * Fallback email sender until an SMTP/HTTPS email provider is configured.
  * Intentionally never logs raw verification or reset tokens.
  */
-@Component
-@ConditionalOnMissingBean(JavaMailSender.class)
 public class LoggingAuthEmailSender implements AuthEmailSender {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingAuthEmailSender.class);

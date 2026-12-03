@@ -30,7 +30,11 @@ public class ChatWebSocketController {
         Principal principal
     ) {
         UUID userId = requireUserId(principal);
-        chatService.sendMessage(userId, conversationId, payload != null ? payload.body() : null);
+        if (payload != null && payload.replyToMessageId() != null) {
+            chatService.sendMessage(userId, conversationId, payload.body(), payload.replyToMessageId());
+        } else {
+            chatService.sendMessage(userId, conversationId, payload != null ? payload.body() : null);
+        }
     }
 
     @MessageMapping("/conversations/{conversationId}/typing")

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,7 +17,18 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { NearbyMap } from "@/components/discovery/nearby-map";
+
+const NearbyMap = dynamic(
+  () => import("@/components/discovery/nearby-map").then((mod) => mod.NearbyMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="absolute inset-0 flex items-center justify-center bg-[#fbf8f3] dark:bg-[#09090b]">
+        <Loader2 className="h-6 w-6 animate-spin text-[var(--primary)]" />
+      </div>
+    ),
+  }
+);
 import {
   ProfileCard,
   type ProfileCardPerson,

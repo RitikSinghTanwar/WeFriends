@@ -92,7 +92,7 @@ a,
   filter: saturate(0.7) brightness(1.06) contrast(0.9) hue-rotate(15deg);
 }
 
-.dark .wefriends-map-canvas .maplibregl-canvas {
+.dark .wefriends-osm-pastel .maplibregl-canvas {
   filter: invert(0.95) hue-rotate(180deg) saturate(0.85) brightness(0.84) contrast(1.05);
 }
 
@@ -117,11 +117,20 @@ a,
 
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
-  background: rgba(255, 255, 255, 0.7) !important;
+  background: rgba(255, 255, 255, 0.72) !important;
   backdrop-filter: blur(6px);
   border-radius: 9999px !important;
   padding: 1px 8px !important;
   margin: 0 8px 8px 0 !important;
+}
+
+.dark .maplibregl-ctrl-attrib {
+  background: rgba(15, 15, 20, 0.76) !important;
+  color: rgba(226, 232, 240, 0.85) !important;
+}
+
+.dark .maplibregl-ctrl-attrib a {
+  color: rgba(196, 181, 253, 0.92) !important;
 }
 
 .dark .maplibregl-ctrl-attrib {

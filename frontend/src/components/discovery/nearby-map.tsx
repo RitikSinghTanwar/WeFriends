@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Loader2, LocateFixed, Minus, Plus } from "lucide-react";
-import { createPastelVectorStyle } from "@/components/discovery/pastel-map-style";
+import { createCartoBasemapStyle } from "@/components/discovery/carto-map-style";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
 import type { NearbyMapMarkerDto } from "@/services/discovery";
+import { type AppTheme, useUiStore } from "@/store/ui-store";
 
 const OSM_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -283,6 +284,14 @@ export function NearbyMap({
   const selectedIdRef = useRef<string | null | undefined>(selectedMarkerId);
   const onSelectRef = useRef(onSelectMarker);
   const centerRef = useRef({ lat: centerLatitude, lng: centerLongitude, radiusKm });
+  const storeTheme = useUiStore((state) => state.theme);
+  const resolvedTheme: AppTheme =
+    storeTheme === "dark" ||
+    (typeof document !== "undefined" &&
+      document.documentElement.classList.contains("dark"))
+      ? "dark"
+      : "light";
+  const themeRef = useRef<AppTheme>(resolvedTheme);
 
   const [usingRasterFallback, setUsingRasterFallback] = useState(false);
 
@@ -346,19 +355,24 @@ export function NearbyMap({
     const containerEl = containerRef.current;
     const map = new maplibregl.Map({
       container: containerEl,
-      style: createPastelVectorStyle(),
+      style: createCartoBasemapStyle(themeRef.current),
       center: [centerLongitude, centerLatitude],
       zoom: zoomForRadius(radiusKm),
       fadeDuration: 0,
+      renderWorldCopies: false,
+      dragRotate: false,
+      pitchWithRotate: false,
       attributionControl: { compact: true },
     });
 
     let fallbackApplied = false;
-    let vectorTilesLoaded = false;
+    let cartoLoaded = false;
+    let cartoErrors = 0;
 
     const addRadiusLayers = () => {
       const { lat, lng, radiusKm: r } = centerRef.current;
       const circleData = createGeoCircle(lat, lng, r);
+      const isDark = themeRef.current === "dark";
 
       if (!map.getSource("radius-ring")) {
         map.addSource("radius-ring", {
@@ -370,8 +384,8 @@ export function NearbyMap({
           type: "fill",
           source: "radius-ring",
           paint: {
-            "fill-color": "#7c5dfa",
-            "fill-opacity": 0.06,
+            "fill-color": isDark ? "#9b82ff" : "#7c5dfa",
+            "fill-opacity": isDark ? 0.1 : 0.06,
           },
         });
         map.addLayer({
@@ -379,28 +393,32 @@ export function NearbyMap({
           type: "line",
           source: "radius-ring",
           paint: {
-            "line-color": "#8b6eff",
+            "line-color": isDark ? "#a78bfa" : "#8b6eff",
             "line-width": 1.8,
             "line-dasharray": [3, 3],
-            "line-opacity": 0.72,
+            "line-opacity": isDark ? 0.8 : 0.72,
           },
         });
       }
     };
 
     map.on("sourcedata", (e) => {
-      if (e.sourceId === "openmaptiles" && e.isSourceLoaded) {
-        vectorTilesLoaded = true;
+      if (e.sourceId === "carto-basemap" && e.isSourceLoaded) {
+        cartoLoaded = true;
       }
     });
 
-    const fallbackTimer = setTimeout(() => {
-      if (!vectorTilesLoaded && !fallbackApplied) {
-        fallbackApplied = true;
-        setUsingRasterFallback(true);
-        map.setStyle(OSM_FALLBACK_STYLE);
+    map.on("error", (e) => {
+      const sourceId = (e as { sourceId?: string }).sourceId;
+      if (sourceId === "carto-basemap" && !cartoLoaded && !fallbackApplied) {
+        cartoErrors += 1;
+        if (cartoErrors >= 4) {
+          fallbackApplied = true;
+          setUsingRasterFallback(true);
+          map.setStyle(OSM_FALLBACK_STYLE);
+        }
       }
-    }, 6500);
+    });
 
     map.on("style.load", () => {
       addRadiusLayers();
@@ -432,7 +450,6 @@ export function NearbyMap({
     centerMarkerRef.current = centerMarker;
 
     return () => {
-      clearTimeout(fallbackTimer);
       resizeObserver.disconnect();
       for (const m of domMarkersRef.current) {
         m.remove();
@@ -446,6 +463,14 @@ export function NearbyMap({
     // Intentionally mounted once for smooth zero-flicker pan/zoom updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderDomPins]);
+
+  useEffect(() => {
+    if (themeRef.current === resolvedTheme) return;
+    themeRef.current = resolvedTheme;
+    const map = mapRef.current;
+    if (!map || usingRasterFallback) return;
+    map.setStyle(createCartoBasemapStyle(resolvedTheme));
+  }, [resolvedTheme, usingRasterFallback]);
 
   useEffect(() => {
     const prev = centerRef.current;
@@ -488,8 +513,8 @@ export function NearbyMap({
     <div
       className={
         fullScreen
-          ? `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}absolute inset-0 h-full w-full overflow-hidden bg-[#eeecf8] dark:bg-black`
-          : `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}relative h-[520px] w-full overflow-hidden rounded-3xl border border-[var(--border)] bg-[#eeecf8] dark:bg-black shadow-sm`
+          ? `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}absolute inset-0 h-full w-full overflow-hidden bg-[#fbf8f3] dark:bg-[#09090b]`
+          : `wefriends-map-canvas ${usingRasterFallback ? "wefriends-osm-pastel " : ""}relative h-[520px] w-full overflow-hidden rounded-3xl border border-[var(--border)] bg-[#fbf8f3] dark:bg-[#09090b] shadow-sm`
       }
     >
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />

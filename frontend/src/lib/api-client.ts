@@ -2,6 +2,31 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ||
   "http://localhost:8080";
 
+const ACCESS_STORAGE_KEY = "nmf_access_fallback";
+let cachedCsrfToken: string | null = null;
+
+function readAccessFallback(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(ACCESS_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveAccessFallback(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) {
+      window.sessionStorage.setItem(ACCESS_STORAGE_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(ACCESS_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors?: Record<string, string>;
@@ -26,15 +51,33 @@ function readCookie(name: string): string | null {
 }
 
 async function ensureCsrfToken(): Promise<string | null> {
-  let token = readCookie("XSRF-TOKEN");
-  if (!token) {
-    await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, {
-      method: "GET",
-      credentials: "include",
-    });
-    token = readCookie("XSRF-TOKEN");
+  const fromCookie = readCookie("XSRF-TOKEN");
+  if (fromCookie) {
+    cachedCsrfToken = fromCookie;
+    return fromCookie;
   }
-  return token;
+  if (cachedCsrfToken) {
+    return cachedCsrfToken;
+  }
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, {
+    method: "GET",
+    credentials: "include",
+  });
+  const afterCookie = readCookie("XSRF-TOKEN");
+  if (afterCookie) {
+    cachedCsrfToken = afterCookie;
+    return afterCookie;
+  }
+  try {
+    const data = (await res.json()) as { token?: string };
+    if (data.token) {
+      cachedCsrfToken = data.token;
+      return data.token;
+    }
+  } catch {
+    // Ignore malformed csrf response
+  }
+  return null;
 }
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
@@ -80,6 +123,13 @@ export async function apiFetch<T>(
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
 
+  if (!headers["Authorization"]) {
+    const bearer = readAccessFallback();
+    if (bearer) {
+      headers["Authorization"] = `Bearer ${bearer}`;
+    }
+  }
+
   if (isMutating) {
     const csrfToken = await ensureCsrfToken();
     if (csrfToken) {
@@ -93,6 +143,14 @@ export async function apiFetch<T>(
     credentials: "include",
     headers,
   });
+
+  const accessHeader = response.headers.get("X-Access-Token");
+  if (accessHeader) {
+    saveAccessFallback(accessHeader);
+  }
+  if (path === "/api/v1/auth/logout" && response.ok) {
+    saveAccessFallback(null);
+  }
 
   if (
     response.status === 401 &&
@@ -110,6 +168,10 @@ export async function apiFetch<T>(
       headers,
     });
     if (refreshRes.ok) {
+      const refreshedToken = refreshRes.headers.get("X-Access-Token");
+      if (refreshedToken) {
+        saveAccessFallback(refreshedToken);
+      }
       return apiFetch<T>(path, init, { retryOnUnauthorized: false });
     }
   }

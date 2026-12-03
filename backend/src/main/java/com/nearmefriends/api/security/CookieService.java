@@ -2,6 +2,8 @@ package com.nearmefriends.api.security;
 
 import com.nearmefriends.api.config.AuthProperties;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 
@@ -12,9 +14,19 @@ public class CookieService {
     public static final String REFRESH_COOKIE = "nmf_refresh";
 
     private final AuthProperties authProperties;
+    private final String cookieSameSite;
 
     public CookieService(AuthProperties authProperties) {
+        this(authProperties, "Lax");
+    }
+
+    @Autowired
+    public CookieService(
+        AuthProperties authProperties,
+        @Value("${app.auth.cookie-same-site:Lax}") String cookieSameSite
+    ) {
         this.authProperties = authProperties;
+        this.cookieSameSite = (cookieSameSite == null || cookieSameSite.isBlank()) ? "Lax" : cookieSameSite.trim();
     }
 
     public ResponseCookie createAccessCookie(String token) {
@@ -47,7 +59,7 @@ public class CookieService {
         return ResponseCookie.from(name, value)
             .httpOnly(true)
             .secure(authProperties.cookieSecure())
-            .sameSite("Lax")
+            .sameSite(cookieSameSite)
             .path(path)
             .maxAge(maxAge)
             .build();

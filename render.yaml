@@ -1,0 +1,49 @@
+databases:
+  - name: wefriends-db
+    plan: free
+    databaseName: nearmefriends
+    user: nearmefriends
+
+services:
+  - type: web
+    name: wefriends-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: wefriends-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: wefriends-db
+          property: port
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: wefriends-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: wefriends-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: wefriends-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://ritiksinghtanwar.github.io,http://localhost:3000
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAME_SITE
+        value: None
+      - key: AUTH_AUTO_VERIFY_IN_DEV
+        value: "true"
+      - key: APP_FRONTEND_URL
+        value: https://ritiksinghtanwar.github.io/WeFriends
+      - key: MEDIA_STORAGE_DIR
+        value: /tmp/wefriends-media

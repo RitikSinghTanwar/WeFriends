@@ -22,7 +22,7 @@ spring:
     locations: classpath:db/migration
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${PORT:${SERVER_PORT:8080}}
   error:
     include-message: never
     include-stacktrace: never
@@ -37,14 +37,15 @@ management:
       show-details: when_authorized
 
 app:
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:3000}
   cors:
-    allowed-origins:
-      - ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:${CORS_ALLOWED_ORIGIN:http://localhost:3000}}
   auth:
     jwt-secret: ${JWT_SECRET:dev-only-change-in-prod-near-me-friends-64-byte-hmac-key-2026!}
     access-token-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
     refresh-token-ttl-days: ${JWT_REFRESH_TTL_DAYS:7}
     cookie-secure: ${AUTH_COOKIE_SECURE:false}
+    cookie-same-site: ${AUTH_COOKIE_SAME_SITE:Lax}
     auto-verify-in-dev: ${AUTH_AUTO_VERIFY_IN_DEV:false}
   storage:
     local-dir: ${MEDIA_STORAGE_DIR:../infrastructure/docker/data/media}

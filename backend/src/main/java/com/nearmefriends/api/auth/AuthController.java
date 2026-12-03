@@ -22,6 +22,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,8 +51,11 @@ public class AuthController {
     }
 
     @GetMapping("/csrf")
-    public Map<String, String> csrf() {
-        return Map.of("status", "ok");
+    public Map<String, String> csrf(CsrfToken csrfToken) {
+        return Map.of(
+            "status", "ok",
+            "token", csrfToken != null ? csrfToken.getToken() : ""
+        );
     }
 
     @PostMapping("/register")
@@ -159,6 +163,7 @@ public class AuthController {
     private void attachSessionCookies(HttpServletResponse response, AuthSessionResult session) {
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.createAccessCookie(session.accessToken()).toString());
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.createRefreshCookie(session.refreshToken()).toString());
+        response.setHeader("X-Access-Token", session.accessToken());
     }
 
     private void clearSessionCookies(HttpServletResponse response) {

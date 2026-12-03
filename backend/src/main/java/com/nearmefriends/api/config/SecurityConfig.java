@@ -2,6 +2,7 @@ package com.nearmefriends.api.config;
 
 import com.nearmefriends.api.security.JwtAuthenticationFilter;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,10 +42,18 @@ public class SecurityConfig {
         HttpSecurity http,
         CorsConfigurationSource corsConfigurationSource,
         JwtAuthenticationFilter jwtAuthenticationFilter,
-        Environment environment
+        Environment environment,
+        AuthProperties authProperties,
+        @Value("${app.auth.cookie-same-site:Lax}") String cookieSameSite
     ) throws Exception {
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
         csrfHandler.setCsrfRequestAttributeName(null);
+        CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        String normalizedSameSite = (cookieSameSite == null || cookieSameSite.isBlank()) ? "Lax" : cookieSameSite.trim();
+        csrfRepository.setCookieCustomizer(cookie -> cookie
+            .secure(authProperties.cookieSecure())
+            .sameSite(normalizedSameSite)
+        );
 
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource))
@@ -54,7 +63,7 @@ public class SecurityConfig {
                 .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
             )
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(csrfRepository)
                 .csrfTokenRequestHandler(csrfHandler)
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -93,6 +102,7 @@ public class SecurityConfig {
         );
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-XSRF-TOKEN"));
+        config.setExposedHeaders(List.of("X-Access-Token"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

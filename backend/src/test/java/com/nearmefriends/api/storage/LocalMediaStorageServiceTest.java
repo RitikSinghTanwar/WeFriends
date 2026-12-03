@@ -1,0 +1,90 @@
+package com.nearmefriends.api.storage;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
+import com.nearmefriends.api.config.StorageProperties;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+
+class LocalMediaStorageServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    private LocalMediaStorageService storageService;
+
+    @BeforeEach
+    void setUp() {
+        storageService = new LocalMediaStorageService(
+            new StorageProperties(tempDir.toString(), 1024 * 1024L)
+        );
+    }
+
+    @Test
+    void storesAndLoadsValidSanitizedPng() throws Exception {
+        BufferedImage img = new BufferedImage(12, 12, BufferedImage.TYPE_INT_ARGB);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", baos);
+
+        MockMultipartFile file = new MockMultipartFile(
+            "file",
+            "avatar.png",
+            "image/png",
+            baos.toByteArray()
+        );
+
+        String key = storageService.storeProfilePhoto(UUID.randomUUID(), file);
+        assertTrue(key.startsWith("avatar-") && key.endsWith(".png"));
+
+        var loaded = storageService.loadMedia(key);
+        assertEquals(MediaType.IMAGE_PNG, loaded.mediaType());
+        assertNotNull(loaded.resource());
+        assertTrue(loaded.resource().exists());
+    }
+
+    @Test
+    void rejectsSpoofedNonImageBytes() {
+        MockMultipartFile spoofed = new MockMultipartFile(
+            "file",
+            "evil.png",
+            "image/png",
+            "not-an-image".getBytes(StandardCharsets.UTF_8)
+        );
+
+        assertThrows(
+            BadRequestException.class,
+            () -> storageService.storeProfilePhoto(UUID.randomUUID(), spoofed)
+        );
+    }
+
+    @Test
+    void rejectsOversizedFile() {
+        byte[] big = new byte[1024 * 1024 + 10];
+        MockMultipartFile file = new MockMultipartFile("file", "big.png", "image/png", big);
+
+        assertThrows(
+            BadRequestException.class,
+            () -> storageService.storeProfilePhoto(UUID.randomUUID(), file)
+        );
+    }
+
+    @Test
+    void rejectsPathTraversalOnLoad() {
+        assertThrows(BadRequestException.class, () -> storageService.loadMedia("../secret.png"));
+        assertThrows(BadRequestException.class, () -> storageService.loadMedia("sub/avatar.png"));
+    }
+}
+

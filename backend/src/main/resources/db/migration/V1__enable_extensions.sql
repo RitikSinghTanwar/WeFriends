@@ -1,0 +1,3 @@
+-- Phase 0: Enable required PostgreSQL extensions
+CREATE EXTENSION IF NOT EXISTS postgis;
+

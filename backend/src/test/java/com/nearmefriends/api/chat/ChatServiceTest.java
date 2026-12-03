@@ -1,0 +1,201 @@
+package com.nearmefriends.api.chat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
+import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
+import com.nearmefriends.api.common.SocialEvents.DirectMessageSentEvent;
+import com.nearmefriends.api.profile.MessagePolicy;
+import com.nearmefriends.api.profile.PrivacySettings;
+import com.nearmefriends.api.profile.PrivacySettingsRepository;
+import com.nearmefriends.api.profile.RelationshipAccessLookup;
+import com.nearmefriends.api.profile.UserProfile;
+import com.nearmefriends.api.profile.UserProfileRepository;
+import com.nearmefriends.api.security.WebSocketPresenceService;
+import com.nearmefriends.api.storage.MediaStorageService;
+import com.nearmefriends.api.user.User;
+import com.nearmefriends.api.user.UserRepository;
+import com.nearmefriends.api.user.UserStatus;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+@ExtendWith(MockitoExtension.class)
+class ChatServiceTest {
+
+    @Mock
+    private ConversationRepository conversationRepository;
+    @Mock
+    private ConversationMemberRepository memberRepository;
+    @Mock
+    private ChatMessageRepository messageRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private UserProfileRepository profileRepository;
+    @Mock
+    private PrivacySettingsRepository privacyRepository;
+    @Mock
+    private RelationshipAccessLookup relationshipAccessLookup;
+    @Mock
+    private MediaStorageService mediaStorageService;
+    @Mock
+    private WebSocketPresenceService presenceService;
+    @Mock
+    private SimpMessagingTemplate messagingTemplate;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private ChatService chatService;
+
+    @BeforeEach
+    void setUp() {
+        chatService = new ChatService(
+            conversationRepository,
+            memberRepository,
+            messageRepository,
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            presenceService,
+            messagingTemplate,
+            eventPublisher
+        );
+    }
+
+    @Test
+    void startConversationEnforcesMessagePolicyAndBlocks() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+
+        assertThrows(BadRequestException.class, () -> chatService.startOrGetDirectConversation(alice, alice));
+
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(true);
+        assertThrows(ForbiddenException.class, () -> chatService.startOrGetDirectConversation(alice, bob));
+
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        PrivacySettings friendsOnly = new PrivacySettings();
+        friendsOnly.setUserId(bob);
+        friendsOnly.setMessagePolicy(MessagePolicy.FRIENDS_ONLY);
+        when(privacyRepository.findById(bob)).thenReturn(Optional.of(friendsOnly));
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(false);
+        assertThrows(ForbiddenException.class, () -> chatService.startOrGetDirectConversation(alice, bob));
+
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
+        UUID convId = UUID.randomUUID();
+        String pairKey = Conversation.directPairKey(alice, bob);
+        Conversation existing = new Conversation();
+        existing.setId(convId);
+        existing.setDirectPairKey(pairKey);
+        when(conversationRepository.findByDirectPairKey(pairKey)).thenReturn(Optional.of(existing));
+        when(profileRepository.findById(bob)).thenReturn(Optional.empty());
+        when(messageRepository.findLatestByConversationIds(List.of(convId))).thenReturn(List.of());
+        when(messageRepository.countUnreadByConversationIds(List.of(convId), alice)).thenReturn(List.of());
+        when(presenceService.isOnline(bob)).thenReturn(true);
+
+        friendsOnly.setShowOnlineStatus(false);
+        var summary = chatService.startOrGetDirectConversation(alice, bob);
+        assertEquals(convId, summary.id());
+        assertFalse(summary.peer().online());
+
+        friendsOnly.setShowOnlineStatus(true);
+        assertTrue(chatService.startOrGetDirectConversation(alice, bob).peer().online());
+    }
+
+    @Test
+    void sendMessageChecksMembershipBroadcastsAndPublishesEvent() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID outsider = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+        UUID msgId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        ConversationMember m1 = member(convId, alice);
+        ConversationMember m2 = member(convId, bob);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
+
+        assertThrows(ForbiddenException.class, () -> chatService.sendMessage(outsider, convId, "Hi"));
+
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(privacyRepository.findById(bob)).thenReturn(Optional.empty());
+
+        when(messageRepository.save(any())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(msgId);
+            m.setCreatedAt(Instant.now());
+            return m;
+        });
+
+        var view = chatService.sendMessage(alice, convId, "  Hey Bob!  ");
+        assertEquals("Hey Bob!", view.body());
+        assertEquals(MessageStatus.SENT, view.status());
+
+        verify(eventPublisher).publishEvent(new DirectMessageSentEvent(convId, msgId, alice, bob));
+        verify(messagingTemplate).convertAndSend(eq("/topic/conversations/" + convId), any(Object.class));
+        verify(messagingTemplate).convertAndSendToUser(eq(bob.toString()), eq("/queue/conversations"), any(Object.class));
+    }
+
+    @Test
+    void markReadUpdatesMessagesAndBroadcastsReceipt() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        ConversationMember mAlice = member(convId, alice);
+        ConversationMember mBob = member(convId, bob);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(mAlice, mBob));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(messageRepository.markReadForRecipient(eq(convId), eq(alice), any(Instant.class))).thenReturn(2);
+        when(memberRepository.findById(new ConversationMemberId(convId, alice))).thenReturn(Optional.of(mAlice));
+
+        chatService.markRead(alice, convId);
+        verify(memberRepository).save(mAlice);
+        verify(messagingTemplate).convertAndSend(eq("/topic/conversations/" + convId), any(Object.class));
+    }
+
+    private static ConversationMember member(UUID convId, UUID userId) {
+        ConversationMember m = new ConversationMember();
+        m.setId(new ConversationMemberId(convId, userId));
+        return m;
+    }
+
+    private static User activeUser(UUID id, String fullName) {
+        User u = new User();
+        u.setId(id);
+        u.setEmail(fullName.toLowerCase() + "@example.com");
+        u.setFullName(fullName);
+        u.setPasswordHash("hashed");
+        u.setDateOfBirth(LocalDate.now().minusYears(24));
+        u.setStatus(UserStatus.ACTIVE);
+        return u;
+    }
+}

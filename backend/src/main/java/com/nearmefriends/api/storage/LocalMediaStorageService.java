@@ -1,0 +1,169 @@
+package com.nearmefriends.api.storage;
+
+import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
+import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.config.StorageProperties;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+@Service
+public class LocalMediaStorageService implements MediaStorageService {
+
+    private static final Pattern SAFE_KEY_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]+$");
+    private static final int MAX_DIMENSION = 6000;
+    private static final long DEFAULT_MAX_POST_MEDIA_BYTES = 10 * 1024 * 1024L;
+
+    private final Path rootDir;
+    private final long maxProfilePhotoBytes;
+
+    public LocalMediaStorageService(StorageProperties storageProperties) {
+        String configuredDir = storageProperties.localDir() != null && !storageProperties.localDir().isBlank()
+            ? storageProperties.localDir()
+            : "../infrastructure/docker/data/media";
+        this.rootDir = Path.of(configuredDir).toAbsolutePath().normalize();
+        this.maxProfilePhotoBytes = storageProperties.maxProfilePhotoBytes() > 0
+            ? storageProperties.maxProfilePhotoBytes()
+            : 5 * 1024 * 1024L;
+    }
+
+    @Override
+    public String storeProfilePhoto(UUID userId, MultipartFile file) {
+        return storeSanitizedImage("avatar-", file, maxProfilePhotoBytes, "Profile photo");
+    }
+
+    @Override
+    public String storePostMedia(UUID userId, MultipartFile file) {
+        long limit = Math.max(maxProfilePhotoBytes, DEFAULT_MAX_POST_MEDIA_BYTES);
+        return storeSanitizedImage("post-" + userId + "-", file, limit, "Post image");
+    }
+
+    private String storeSanitizedImage(String prefix, MultipartFile file, long maxBytes, String label) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException(label + " file is required");
+        }
+        if (file.getSize() > maxBytes) {
+            long mb = Math.max(1, maxBytes / (1024 * 1024));
+            throw new BadRequestException(label + " exceeds maximum allowed size of " + mb + " MB");
+        }
+
+        byte[] rawBytes;
+        try {
+            rawBytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new BadRequestException("Could not read uploaded image");
+        }
+
+        String targetFormat = detectSupportedImageFormat(rawBytes);
+        byte[] sanitizedBytes = reencodeWithoutMetadata(rawBytes, targetFormat);
+
+        String objectKey = prefix + UUID.randomUUID() + "." + targetFormat;
+        try {
+            Files.createDirectories(rootDir);
+            Path targetPath = resolveSafePath(objectKey);
+            Files.write(targetPath, sanitizedBytes);
+            return objectKey;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to store sanitized image", ex);
+        }
+    }
+
+    @Override
+    public StoredMedia loadMedia(String objectKey) {
+        Path path = resolveSafePath(objectKey);
+        if (!Files.exists(path) || !Files.isRegularFile(path)) {
+            throw new NotFoundException("Media file not found");
+        }
+        MediaType mediaType = objectKey.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+        return new StoredMedia(new FileSystemResource(path), mediaType);
+    }
+
+    @Override
+    public String resolveMediaUrl(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return null;
+        }
+        return "/api/v1/media/" + objectKey;
+    }
+
+    private String detectSupportedImageFormat(byte[] bytes) {
+        if (bytes.length >= 8
+            && (bytes[0] & 0xFF) == 0x89
+            && bytes[1] == 0x50
+            && bytes[2] == 0x4E
+            && bytes[3] == 0x47
+            && bytes[4] == 0x0D
+            && bytes[5] == 0x0A
+            && bytes[6] == 0x1A
+            && bytes[7] == 0x0A) {
+            return "png";
+        }
+        if (bytes.length >= 3
+            && (bytes[0] & 0xFF) == 0xFF
+            && (bytes[1] & 0xFF) == 0xD8
+            && (bytes[2] & 0xFF) == 0xFF) {
+            return "jpg";
+        }
+        throw new BadRequestException("Unsupported image format. Please upload a valid PNG or JPEG image.");
+    }
+
+    private byte[] reencodeWithoutMetadata(byte[] rawBytes, String format) {
+        try {
+            BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(rawBytes));
+            if (decoded == null
+                || decoded.getWidth() <= 0
+                || decoded.getHeight() <= 0
+                || decoded.getWidth() > MAX_DIMENSION
+                || decoded.getHeight() > MAX_DIMENSION) {
+                throw new BadRequestException("Invalid or oversized image dimensions");
+            }
+
+            // Drawing into a fresh BufferedImage strips all EXIF, GPS, and embedded metadata.
+            int imageType = "png".equals(format) ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+            BufferedImage cleanImage = new BufferedImage(decoded.getWidth(), decoded.getHeight(), imageType);
+            Graphics2D graphics = cleanImage.createGraphics();
+            try {
+                if ("jpg".equals(format)) {
+                    graphics.setColor(Color.WHITE);
+                    graphics.fillRect(0, 0, decoded.getWidth(), decoded.getHeight());
+                }
+                graphics.drawImage(decoded, 0, 0, null);
+            } finally {
+                graphics.dispose();
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            String writerFormat = "png".equals(format) ? "png" : "jpeg";
+            if (!ImageIO.write(cleanImage, writerFormat, out)) {
+                throw new BadRequestException("Could not encode sanitized image");
+            }
+            return out.toByteArray();
+        } catch (IOException ex) {
+            throw new BadRequestException("Corrupt or unreadable image file");
+        }
+    }
+
+    private Path resolveSafePath(String objectKey) {
+        if (objectKey == null || !SAFE_KEY_PATTERN.matcher(objectKey).matches()) {
+            throw new BadRequestException("Invalid media key");
+        }
+        Path resolved = rootDir.resolve(objectKey).normalize();
+        if (!resolved.startsWith(rootDir)) {
+            throw new BadRequestException("Invalid media path");
+        }
+        return resolved;
+    }
+}
+

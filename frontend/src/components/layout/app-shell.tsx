@@ -1,0 +1,334 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  Compass,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Newspaper,
+  Settings,
+  Shield,
+  Sparkles,
+  User,
+  Users,
+  X,
+} from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { useCurrentUser, useLogoutMutation } from "@/hooks/use-auth";
+import { useNotificationStream } from "@/hooks/use-notification-stream";
+import { resolveBackendMediaUrl } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+import { fetchTotalUnreadCount } from "@/services/chat";
+import { fetchLocationPreferences } from "@/services/location";
+import { fetchNotificationUnreadCount } from "@/services/notifications";
+import { fetchMyProfile } from "@/services/profile";
+import { useUiStore } from "@/store/ui-store";
+
+const PRIMARY_TABS = [
+  { href: "/discover", label: "Discover", icon: Compass },
+  { href: "/feed", label: "Feed", icon: Newspaper },
+  { href: "/chats", label: "Chats", icon: MessageCircle },
+  { href: "/friends", label: "Friends", icon: Users },
+  { href: "/profile", label: "Profile", icon: User },
+];
+
+const DRAWER_LINKS = [
+  { href: "/explore", label: "Interests", icon: Sparkles },
+  { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const discoveryView = useUiStore((state) => state.discoveryView);
+  const drawerOpen = useUiStore((state) => state.isNavDrawerOpen);
+  const setDrawerOpen = useUiStore((state) => state.setNavDrawerOpen);
+  const { data: currentUser } = useCurrentUser();
+  const logoutMutation = useLogoutMutation();
+  const isAuthenticated = Boolean(currentUser);
+  useNotificationStream(isAuthenticated);
+
+  const isDiscoverMap = pathname === "/discover" && discoveryView === "map";
+
+  const { data: myProfile } = useQuery({
+    queryKey: ["my-profile"],
+    queryFn: fetchMyProfile,
+    enabled: isAuthenticated && !isDiscoverMap,
+    retry: false,
+  });
+
+  const { data: locationPrefs } = useQuery({
+    queryKey: ["location-preferences"],
+    queryFn: fetchLocationPreferences,
+    enabled: isAuthenticated && !isDiscoverMap,
+    retry: false,
+  });
+
+  const { data: unreadMessages = 0 } = useQuery({
+    queryKey: ["chat-unread-count"],
+    queryFn: fetchTotalUnreadCount,
+    enabled: isAuthenticated,
+    refetchInterval: 30000,
+    retry: false,
+  });
+
+  const { data: unreadNotifications = 0 } = useQuery({
+    queryKey: ["notifications-unread-count"],
+    queryFn: fetchNotificationUnreadCount,
+    enabled: isAuthenticated,
+    refetchInterval: 30000,
+    retry: false,
+  });
+
+  const locationActive = isAuthenticated
+    ? Boolean(locationPrefs?.sharingEnabled && locationPrefs?.hasActiveLocation)
+    : false;
+  const avatarSrc = resolveBackendMediaUrl(myProfile?.avatarUrl);
+
+  return (
+    <div
+      className={cn(
+        "relative flex flex-col bg-[var(--background)]",
+        isDiscoverMap ? "h-[100dvh] overflow-hidden" : "min-h-screen pb-24"
+      )}
+    >
+      {!isDiscoverMap && (
+        <header className="sticky top-0 z-30 border-b border-[var(--border)]/70 bg-white/90 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Open navigation menu"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--foreground)] shadow-xs transition active:scale-95 hover:bg-violet-50"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <Link
+                href="/discover"
+                className="text-base font-bold tracking-tight text-[var(--foreground)] sm:text-lg"
+              >
+                Near Me Friends
+              </Link>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href="/discover"
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                  locationActive
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    locationActive ? "bg-emerald-500" : "bg-slate-400"
+                  )}
+                />
+                <span className="hidden sm:inline">Location:</span>
+                {locationActive ? "On" : "Off"}
+              </Link>
+
+              <Link
+                href="/notifications"
+                aria-label="Notifications"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-white text-[var(--foreground)] shadow-xs transition hover:bg-violet-50"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifications > 0 && (
+                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-white">
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
+              </Link>
+
+              <Link href="/profile" aria-label="My profile">
+                {avatarSrc ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarSrc}
+                    alt={currentUser?.fullName ?? "Profile"}
+                    className="h-9 w-9 rounded-full object-cover ring-1 ring-[var(--border)]"
+                  />
+                ) : (
+                  <Avatar
+                    name={currentUser?.fullName ?? "Me"}
+                    initials={currentUser ? undefined : "ME"}
+                    className="h-9 w-9 text-xs"
+                  />
+                )}
+              </Link>
+            </div>
+          </div>
+        </header>
+      )}
+
+      <main
+        className={
+          isDiscoverMap
+            ? "relative flex-1 overflow-hidden"
+            : "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5"
+        }
+      >
+        {children}
+      </main>
+
+      {/* Bottom Floating Dock matching reference UI */}
+      <nav
+        aria-label="Primary app navigation"
+        className={cn(
+          "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-white/80 bg-white/95 px-2 py-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md sm:bottom-5 sm:px-3",
+          isDiscoverMap
+            ? "w-[calc(100%-1.5rem)] max-w-sm sm:max-w-md"
+            : "w-[calc(100%-1.5rem)] max-w-md"
+        )}
+      >
+        <ul className="grid grid-cols-5 items-center">
+          {PRIMARY_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active =
+              pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            return (
+              <li key={tab.href}>
+                <Link
+                  href={tab.href}
+                  className={cn(
+                    "relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition active:scale-95",
+                    active
+                      ? "text-[var(--primary)]"
+                      : "text-slate-500 hover:text-[var(--foreground)]"
+                  )}
+                >
+                  {active && (
+                    <span className="absolute -top-1.5 h-1 w-8 rounded-full bg-[var(--primary)]" />
+                  )}
+                  <Icon className="h-4 w-4" />
+                  {tab.href === "/chats" && unreadMessages > 0 && (
+                    <span className="absolute right-3 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-white">
+                      {unreadMessages > 99 ? "99+" : unreadMessages}
+                    </span>
+                  )}
+                  <span>{tab.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      {/* Side Drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex bg-[#1b1636]/35 backdrop-blur-xs"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <aside
+            className="flex h-full w-72 flex-col justify-between bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
+                <p className="text-base font-bold text-[var(--foreground)]">
+                  Near Me Friends
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="rounded-full p-1.5 text-slate-400 hover:bg-violet-50 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-1">
+                {DRAWER_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setDrawerOpen(false)}
+                      className={cn(
+                        "flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
+                        active
+                          ? "bg-[var(--surface-muted)] text-[var(--primary)]"
+                          : "text-slate-700 hover:bg-violet-50"
+                      )}
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className="h-4 w-4" />
+                        {item.label}
+                      </span>
+                      {item.href === "/notifications" && unreadNotifications > 0 && (
+                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-white">
+                          {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+                {currentUser?.roles?.some(
+                  (r) => r === "ROLE_ADMIN" || r === "ROLE_MODERATOR"
+                ) && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setDrawerOpen(false)}
+                    className={cn(
+                      "flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
+                      pathname === "/admin"
+                        ? "bg-[var(--surface-muted)] text-[var(--primary)]"
+                        : "text-slate-700 hover:bg-violet-50"
+                    )}
+                  >
+                    <Shield className="h-4 w-4" />
+                    Admin
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 border-t border-[var(--border)] pt-4 text-xs">
+              <Link
+                href="/"
+                onClick={() => setDrawerOpen(false)}
+                className="block rounded-xl px-3 py-2 text-slate-600 hover:bg-violet-50"
+              >
+                Home
+              </Link>
+              {currentUser ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    logoutMutation.mutate();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 font-medium text-rose-600 hover:bg-rose-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign out
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setDrawerOpen(false)}
+                  className="block rounded-xl px-3 py-2 font-medium text-[var(--primary)] hover:bg-violet-50"
+                >
+                  Sign in / Register
+                </Link>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

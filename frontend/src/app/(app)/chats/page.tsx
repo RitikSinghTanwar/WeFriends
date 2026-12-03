@@ -1,0 +1,715 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Check,
+  CheckCheck,
+  Flag,
+  MessageCircle,
+  MessageSquarePlus,
+  Search,
+  Send,
+  ShieldAlert,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import { ReportModal } from "@/components/safety/report-modal";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/hooks/use-auth";
+import { useChatStomp } from "@/hooks/use-chat-stomp";
+import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+import {
+  fetchConversationMessages,
+  fetchConversations,
+  markConversationRead,
+  sendRestMessage,
+  startOrGetConversation,
+  type ChatStreamEventDto,
+  type MessageViewDto,
+} from "@/services/chat";
+import { fetchFriends } from "@/services/friendship";
+import { blockUser } from "@/services/safety";
+import { useUiStore } from "@/store/ui-store";
+
+function formatShortTime(iso?: string | null): string {
+  if (!iso) return "";
+  return new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function ChatsWorkspace() {
+  const searchParams = useSearchParams();
+  const initialConversationId = searchParams.get("conversationId");
+  const queryClient = useQueryClient();
+  const pushToast = useUiStore((state) => state.pushToast);
+
+  const { data: currentUser, isLoading: authLoading } = useCurrentUser();
+  const isAuthenticated = Boolean(currentUser);
+
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(
+    initialConversationId
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [draft, setDraft] = useState("");
+  const [page, setPage] = useState(0);
+  const [liveMessagesByConv, setLiveMessagesByConv] = useState<
+    Record<string, MessageViewDto[]>
+  >({});
+  const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [reportUserOpen, setReportUserOpen] = useState(false);
+  const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  const effectiveSelectedId = selectedConvId ?? initialConversationId;
+
+  const selectConversation = useCallback((convId: string | null) => {
+    setSelectedConvId(convId);
+    setPage(0);
+  }, []);
+
+  const conversationsQuery = useQuery({
+    queryKey: ["conversations"],
+    queryFn: fetchConversations,
+    enabled: isAuthenticated,
+    retry: false,
+  });
+
+  const activeConversation = useMemo(() => {
+    const list = conversationsQuery.data ?? [];
+    if (!list.length) return null;
+    if (effectiveSelectedId) {
+      return list.find((c) => c.id === effectiveSelectedId) ?? list[0];
+    }
+    return null;
+  }, [conversationsQuery.data, effectiveSelectedId]);
+
+  const activeId = activeConversation?.id ?? null;
+
+  const messagesQuery = useQuery({
+    queryKey: ["conversation-messages", activeId, page],
+    queryFn: () => fetchConversationMessages(activeId!, page, 30),
+    enabled: Boolean(activeId),
+    retry: false,
+  });
+
+  const friendsQuery = useQuery({
+    queryKey: ["friends"],
+    queryFn: fetchFriends,
+    enabled: isAuthenticated && newChatOpen,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (activeId && (activeConversation?.unreadCount ?? 0) > 0) {
+      void markConversationRead(activeId).then(() => {
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+      });
+    }
+  }, [activeId, activeConversation?.unreadCount, queryClient]);
+
+  const handleConversationEvent = useCallback(
+    (event: ChatStreamEventDto) => {
+      if (event.eventType === "MESSAGE" && event.message) {
+        const incoming = event.message;
+        setLiveMessagesByConv((prev) => {
+          const existing = prev[event.conversationId] ?? [];
+          if (existing.some((m) => m.id === incoming.id)) return prev;
+          return {
+            ...prev,
+            [event.conversationId]: [...existing, incoming],
+          };
+        });
+        setTypingByConv((prev) => ({ ...prev, [event.conversationId]: false }));
+        if (incoming.senderId !== currentUser?.id) {
+          void markConversationRead(event.conversationId).then(() => {
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+            void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+          });
+        } else {
+          void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        }
+      } else if (
+        event.eventType === "TYPING" &&
+        event.actorId !== currentUser?.id
+      ) {
+        setTypingByConv((prev) => ({
+          ...prev,
+          [event.conversationId]: Boolean(event.typing),
+        }));
+      } else if (
+        event.eventType === "READ" ||
+        event.eventType === "DELIVERED"
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: ["conversation-messages", event.conversationId],
+        });
+        setLiveMessagesByConv((prev) => {
+          const existing = prev[event.conversationId] ?? [];
+          if (existing.length === 0) return prev;
+          return {
+            ...prev,
+            [event.conversationId]: existing.map((m) =>
+              m.senderId === currentUser?.id
+                ? {
+                    ...m,
+                    status: event.eventType === "READ" ? "READ" : "DELIVERED",
+                  }
+                : m
+            ),
+          };
+        });
+      }
+    },
+    [currentUser?.id, queryClient]
+  );
+
+  const handleInboxEvent = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+  }, [queryClient]);
+
+  const { connected, sendMessage: sendStompMessage, sendTyping } = useChatStomp({
+    enabled: isAuthenticated,
+    activeConversationId: activeId,
+    onConversationEvent: handleConversationEvent,
+    onInboxEvent: handleInboxEvent,
+  });
+
+  const startConversationMutation = useMutation({
+    mutationFn: startOrGetConversation,
+    onSuccess: async (summary) => {
+      setNewChatOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      selectConversation(summary.id);
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Cannot start chat",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const restSendMutation = useMutation({
+    mutationFn: ({ convId, body }: { convId: string; body: string }) =>
+      sendRestMessage(convId, body),
+    onSuccess: async (msg) => {
+      setLiveMessagesByConv((prev) => {
+        const existing = prev[msg.conversationId] ?? [];
+        if (existing.some((m) => m.id === msg.id)) return prev;
+        return {
+          ...prev,
+          [msg.conversationId]: [...existing, msg],
+        };
+      });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Message failed",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const blockPeerMutation = useMutation({
+    mutationFn: (peerId: string) => blockUser(peerId),
+    onSuccess: async () => {
+      setConfirmBlockOpen(false);
+      selectConversation(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+        queryClient.invalidateQueries({ queryKey: ["friends"] }),
+        queryClient.invalidateQueries({ queryKey: ["nearby-cards"] }),
+        queryClient.invalidateQueries({ queryKey: ["social-feed"] }),
+        queryClient.invalidateQueries({ queryKey: ["blocked-users"] }),
+      ]);
+      pushToast({ title: "User blocked", variant: "info" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not block user",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const peerTyping = activeId ? Boolean(typingByConv[activeId]) : false;
+
+  const combinedMessages = useMemo(() => {
+    const paged = [...(messagesQuery.data?.items ?? [])].reverse();
+    const liveMessages = activeId ? (liveMessagesByConv[activeId] ?? []) : [];
+    const map = new Map<string, MessageViewDto>();
+    for (const m of paged) map.set(m.id, m);
+    for (const m of liveMessages) map.set(m.id, m);
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+  }, [messagesQuery.data?.items, liveMessagesByConv, activeId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [combinedMessages.length]);
+
+  const filteredConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const items = conversationsQuery.data ?? [];
+    if (!q) return items;
+    return items.filter(
+      (c) =>
+        c.peer.displayName.toLowerCase().includes(q) ||
+        (c.lastMessagePreview?.toLowerCase().includes(q) ?? false)
+    );
+  }, [conversationsQuery.data, searchQuery]);
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    if (!activeId || !connected) return;
+    sendTyping(activeId, value.trim().length > 0);
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => {
+      sendTyping(activeId, false);
+    }, 1500);
+  };
+
+  const handleSend = () => {
+    const trimmed = draft.trim();
+    if (!trimmed || !activeId) return;
+    setDraft("");
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    sendTyping(activeId, false);
+
+    const sentViaWs = sendStompMessage(activeId, trimmed);
+    if (!sentViaWs) {
+      restSendMutation.mutate({ convId: activeId, body: trimmed });
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-44" />
+        <Skeleton className="h-96" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">Chats</h1>
+        <EmptyState
+          icon={MessageCircle}
+          badge="Sign In Required"
+          title="Real-time 1-to-1 messaging"
+          description="Sign in to start private conversations with friends and people you connect with."
+          action={
+            <Link href="/login" className={buttonVariants({ variant: "primary" })}>
+              Sign in
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-bold text-[var(--foreground)]">Chats</h1>
+          <Badge variant={connected ? "success" : "neutral"}>
+            {connected ? (
+              <>
+                <Wifi className="h-3 w-3" />
+                Live
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3 w-3" />
+                REST Fallback
+              </>
+            )}
+          </Badge>
+        </div>
+
+        <Button type="button" size="sm" onClick={() => setNewChatOpen(true)}>
+          <MessageSquarePlus className="h-4 w-4" />
+          New Chat
+        </Button>
+      </div>
+
+      <div className="grid min-h-[540px] gap-4 md:grid-cols-[320px_1fr]">
+        {/* Conversation List */}
+        <Card
+          className={cn(
+            "flex flex-col gap-3 p-3",
+            effectiveSelectedId ? "hidden md:flex" : "flex"
+          )}
+        >
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search chats..."
+              className="h-9 rounded-full pl-9 text-xs"
+            />
+          </div>
+
+          {conversationsQuery.isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-16" />
+              <Skeleton className="h-16" />
+            </div>
+          ) : filteredConversations.length === 0 ? (
+            <EmptyState
+              icon={MessageCircle}
+              title="No conversations yet"
+              description="Start a chat with one of your friends."
+            />
+          ) : (
+            <div className="space-y-1.5 overflow-y-auto">
+              {filteredConversations.map((conv) => {
+                const avatarSrc = resolveBackendMediaUrl(conv.peer.avatarUrl);
+                const selected = conv.id === activeId;
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => selectConversation(conv.id)}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition",
+                      selected
+                        ? "bg-[var(--surface-muted)] text-[var(--foreground)]"
+                        : "hover:bg-violet-50/70"
+                    )}
+                  >
+                    <div className="relative shrink-0">
+                      {avatarSrc ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatarSrc}
+                          alt={conv.peer.displayName}
+                          className="h-11 w-11 rounded-full object-cover"
+                        />
+                      ) : (
+                        <Avatar
+                          name={conv.peer.displayName}
+                          className="h-11 w-11"
+                        />
+                      )}
+                      {conv.peer.online && (
+                        <span
+                          aria-label="Online"
+                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white"
+                        />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-sm font-semibold">
+                          {conv.peer.displayName}
+                        </p>
+                        {conv.lastMessageAt && (
+                          <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">
+                            {formatShortTime(conv.lastMessageAt)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <p className="truncate text-xs text-[var(--muted-foreground)]">
+                          {conv.lastMessagePreview || "Say hello!"}
+                        </p>
+                        {conv.unreadCount > 0 && (
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-bold text-white">
+                            {conv.unreadCount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        {/* Thread Panel */}
+        <Card
+          className={cn(
+            "flex flex-col justify-between overflow-hidden p-0",
+            !effectiveSelectedId ? "hidden md:flex" : "flex"
+          )}
+        >
+          {!activeConversation ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <EmptyState
+                icon={MessageCircle}
+                title="Select a conversation"
+                description="Choose an existing conversation on the left or click New Chat to message a friend."
+              />
+            </div>
+          ) : (
+            <>
+              {/* Thread Header */}
+              <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    aria-label="Back to conversations"
+                    onClick={() => selectConversation(null)}
+                    className="rounded-full p-1.5 text-slate-500 hover:bg-violet-50 md:hidden"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                  <Link
+                    href={`/users/${activeConversation.peer.userId}`}
+                    className="flex items-center gap-2.5"
+                  >
+                    <Avatar
+                      name={activeConversation.peer.displayName}
+                      className="h-9 w-9 text-xs"
+                    />
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--foreground)]">
+                        {activeConversation.peer.displayName}
+                      </p>
+                      <p className="text-[11px] text-[var(--muted-foreground)]">
+                        {peerTyping
+                          ? "Typing..."
+                          : activeConversation.peer.online
+                            ? "Online"
+                            : "Offline"}
+                      </p>
+                    </div>
+                  </Link>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Block user"
+                    onClick={() => setConfirmBlockOpen(true)}
+                  >
+                    <ShieldAlert className="h-4 w-4 text-rose-600" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Report user"
+                    onClick={() => setReportUserOpen(true)}
+                  >
+                    <Flag className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Messages */}
+              <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto bg-[var(--surface-muted)]/25 p-4">
+                {messagesQuery.data?.hasNext && (
+                  <div className="flex justify-center pb-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      Load older messages
+                    </Button>
+                  </div>
+                )}
+
+                {messagesQuery.isLoading && combinedMessages.length === 0 ? (
+                  <Skeleton className="h-24" />
+                ) : combinedMessages.length === 0 ? (
+                  <p className="my-auto text-center text-xs text-[var(--muted-foreground)]">
+                    No messages yet. Send a message below to start chatting.
+                  </p>
+                ) : (
+                  combinedMessages.map((msg) => {
+                    const isMine = msg.senderId === currentUser?.id;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={cn(
+                          "flex flex-col",
+                          isMine ? "items-end" : "items-start"
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "max-w-[78%] rounded-2xl px-3.5 py-2 text-sm shadow-2xs",
+                            isMine
+                              ? "rounded-br-sm bg-[var(--primary)] text-white"
+                              : "rounded-bl-sm border border-[var(--border)] bg-white text-[var(--foreground)]"
+                          )}
+                        >
+                          <p className="whitespace-pre-wrap break-words">
+                            {msg.body}
+                          </p>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1 text-[10px] text-[var(--muted-foreground)]">
+                          <span>{formatShortTime(msg.createdAt)}</span>
+                          {isMine &&
+                            (msg.status === "READ" ? (
+                              <CheckCheck className="h-3 w-3 text-[var(--primary)]" />
+                            ) : msg.status === "DELIVERED" ? (
+                              <CheckCheck className="h-3 w-3" />
+                            ) : (
+                              <Check className="h-3 w-3" />
+                            ))}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Composer */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSend();
+                }}
+                className="flex items-center gap-2 border-t border-[var(--border)] bg-white p-3"
+              >
+                <Input
+                  value={draft}
+                  onChange={(e) => handleDraftChange(e.target.value)}
+                  placeholder="Write a message..."
+                  maxLength={2000}
+                  className="h-10 rounded-full"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!draft.trim() || restSendMutation.isPending}
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </form>
+            </>
+          )}
+        </Card>
+      </div>
+
+      <Modal
+        open={newChatOpen}
+        onClose={() => setNewChatOpen(false)}
+        title="Start a Conversation"
+        description="Choose a friend to message directly."
+      >
+        <div className="max-h-72 space-y-2 overflow-y-auto">
+          {friendsQuery.isLoading ? (
+            <Skeleton className="h-20" />
+          ) : (friendsQuery.data?.length ?? 0) === 0 ? (
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Connect with people in Discover or Friends first to message them.
+            </p>
+          ) : (
+            friendsQuery.data?.map((friend) => (
+              <button
+                key={friend.userId}
+                type="button"
+                disabled={startConversationMutation.isPending}
+                onClick={() => startConversationMutation.mutate(friend.userId)}
+                className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] p-3 text-left transition hover:bg-violet-50"
+              >
+                <div className="flex items-center gap-3">
+                  <Avatar name={friend.displayName} className="h-9 w-9 text-xs" />
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--foreground)]">
+                      {friend.displayName}
+                    </p>
+                    {friend.city && (
+                      <p className="text-xs text-[var(--muted-foreground)]">
+                        {friend.city}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <MessageCircle className="h-4 w-4 text-[var(--primary)]" />
+              </button>
+            ))
+          )}
+        </div>
+      </Modal>
+
+      {activeConversation && (
+        <>
+          <ReportModal
+            open={reportUserOpen}
+            onClose={() => setReportUserOpen(false)}
+            targetType="USER"
+            targetId={activeConversation.peer.userId}
+            title={`Report ${activeConversation.peer.displayName}`}
+          />
+
+          <Modal
+            open={confirmBlockOpen}
+            onClose={() => setConfirmBlockOpen(false)}
+            title={`Block ${activeConversation.peer.displayName}?`}
+            description="Blocking removes any friendship and hides you from each other across discovery, feed, requests, and chat."
+          >
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmBlockOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={blockPeerMutation.isPending}
+                onClick={() =>
+                  blockPeerMutation.mutate(activeConversation.peer.userId)
+                }
+              >
+                Block User
+              </Button>
+            </div>
+          </Modal>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function ChatsPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <ChatsWorkspace />
+    </Suspense>
+  );
+}

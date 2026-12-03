@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f6f5ff;
+  --foreground: #251f47;
+  --surface: #ffffff;
+  --surface-muted: #eeebff;
+  --primary: #7c5dfa;
+  --primary-hover: #6a48f5;
+  --primary-foreground: #ffffff;
+  --border: #e4dffb;
+  --muted-foreground: #5f5a7a;
+  --success: #16a34a;
+  --success-surface: #dcfce7;
+  --danger: #e11d48;
+  --radius-card: 1.25rem;
+  --radius-pill: 9999px;
+  --font-sans-stack: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono-stack: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --font-sans: var(--font-sans-stack);
+  --font-mono: var(--font-mono-stack);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans-stack);
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.wefriends-osm-pastel .maplibregl-canvas {
+  filter: saturate(0.7) brightness(1.06) contrast(0.9) hue-rotate(15deg);
+}
+
+.wefriends-map-canvas .maplibregl-ctrl-bottom-right,
+.wefriends-map-canvas .maplibregl-ctrl-bottom-left {
+  opacity: 0.55;
+  font-size: 10px;
+}
+
+@keyframes wefriends-ping {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.wefriends-center-pulse {
+  animation: wefriends-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}

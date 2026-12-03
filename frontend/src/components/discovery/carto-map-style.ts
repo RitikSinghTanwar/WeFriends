@@ -3,6 +3,13 @@ import type { AppTheme } from "@/store/ui-store";
 
 const CARTO_SHARDS = ["a", "b", "c", "d"] as const;
 
+export function getProtomapsStyleUrl(theme: AppTheme = "light"): string | null {
+  const key = process.env.NEXT_PUBLIC_PROTOMAPS_API_KEY?.trim();
+  if (!key) return null;
+  const flavor = theme === "dark" ? "dark" : "light";
+  return `https://api.protomaps.com/styles/v5/${flavor}/en.json?key=${encodeURIComponent(key)}`;
+}
+
 function cartoTileUrls(variant: "rastertiles/voyager" | "dark_all"): string[] {
   const apiKey = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim();
   const suffix = apiKey ? `?api_key=${encodeURIComponent(apiKey)}` : "";

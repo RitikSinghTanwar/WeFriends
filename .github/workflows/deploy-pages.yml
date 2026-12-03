@@ -42,6 +42,7 @@ jobs:
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || secrets.NEXT_PUBLIC_API_BASE_URL || 'https://wefriends-api.onrender.com' }}
+          NEXT_PUBLIC_PROTOMAPS_API_KEY: ${{ vars.NEXT_PUBLIC_PROTOMAPS_API_KEY || secrets.NEXT_PUBLIC_PROTOMAPS_API_KEY || 'a767e8fd46eeda4b' }}
         run: npm run build
 
       - name: Upload Pages artifact

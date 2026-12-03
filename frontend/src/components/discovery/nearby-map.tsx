@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Loader2, LocateFixed, Minus, Plus } from "lucide-react";
-import { createCartoBasemapStyle } from "@/components/discovery/carto-map-style";
+import {
+  createCartoBasemapStyle,
+  getProtomapsStyleUrl,
+} from "@/components/discovery/carto-map-style";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
 import type { NearbyMapMarkerDto } from "@/services/discovery";
 import { type AppTheme, useUiStore } from "@/store/ui-store";
@@ -292,6 +295,9 @@ export function NearbyMap({
       ? "dark"
       : "light";
   const themeRef = useRef<AppTheme>(resolvedTheme);
+  const fallbackTierRef = useRef<"protomaps" | "carto" | "osm">(
+    getProtomapsStyleUrl(resolvedTheme) ? "protomaps" : "carto"
+  );
 
   const [usingRasterFallback, setUsingRasterFallback] = useState(false);
 
@@ -353,9 +359,10 @@ export function NearbyMap({
     if (!containerRef.current || mapRef.current) return;
 
     const containerEl = containerRef.current;
+    const initialProtomapsUrl = getProtomapsStyleUrl(themeRef.current);
     const map = new maplibregl.Map({
       container: containerEl,
-      style: createCartoBasemapStyle(themeRef.current),
+      style: initialProtomapsUrl ?? createCartoBasemapStyle(themeRef.current),
       center: [centerLongitude, centerLatitude],
       zoom: zoomForRadius(radiusKm),
       fadeDuration: 0,
@@ -365,7 +372,8 @@ export function NearbyMap({
       attributionControl: { compact: true },
     });
 
-    let fallbackApplied = false;
+    let protomapsLoaded = false;
+    let protomapsErrors = 0;
     let cartoLoaded = false;
     let cartoErrors = 0;
 
@@ -403,17 +411,42 @@ export function NearbyMap({
     };
 
     map.on("sourcedata", (e) => {
-      if (e.sourceId === "carto-basemap" && e.isSourceLoaded) {
+      if (e.sourceId === "protomaps" && e.isSourceLoaded) {
+        protomapsLoaded = true;
+      } else if (e.sourceId === "carto-basemap" && e.isSourceLoaded) {
         cartoLoaded = true;
       }
     });
 
     map.on("error", (e) => {
-      const sourceId = (e as { sourceId?: string }).sourceId;
-      if (sourceId === "carto-basemap" && !cartoLoaded && !fallbackApplied) {
+      const errEvent = e as {
+        sourceId?: string;
+        error?: { status?: number };
+      };
+      const sourceId = errEvent.sourceId;
+      const status = errEvent.error?.status;
+
+      if (
+        fallbackTierRef.current === "protomaps" &&
+        !protomapsLoaded &&
+        (!sourceId || sourceId === "protomaps")
+      ) {
+        protomapsErrors += 1;
+        if (status === 401 || status === 403 || protomapsErrors >= 3) {
+          fallbackTierRef.current = "carto";
+          map.setStyle(createCartoBasemapStyle(themeRef.current));
+        }
+        return;
+      }
+
+      if (
+        fallbackTierRef.current === "carto" &&
+        sourceId === "carto-basemap" &&
+        !cartoLoaded
+      ) {
         cartoErrors += 1;
         if (cartoErrors >= 4) {
-          fallbackApplied = true;
+          fallbackTierRef.current = "osm";
           setUsingRasterFallback(true);
           map.setStyle(OSM_FALLBACK_STYLE);
         }
@@ -468,8 +501,12 @@ export function NearbyMap({
     if (themeRef.current === resolvedTheme) return;
     themeRef.current = resolvedTheme;
     const map = mapRef.current;
-    if (!map || usingRasterFallback) return;
-    map.setStyle(createCartoBasemapStyle(resolvedTheme));
+    if (!map || usingRasterFallback || fallbackTierRef.current === "osm") return;
+    const protomapsUrl =
+      fallbackTierRef.current === "protomaps"
+        ? getProtomapsStyleUrl(resolvedTheme)
+        : null;
+    map.setStyle(protomapsUrl ?? createCartoBasemapStyle(resolvedTheme));
   }, [resolvedTheme, usingRasterFallback]);
 
   useEffect(() => {

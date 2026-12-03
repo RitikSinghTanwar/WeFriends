@@ -29,16 +29,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <link
           rel="preconnect"
-          href="https://a.basemaps.cartocdn.com"
+          href="https://api.protomaps.com"
           crossOrigin="anonymous"
         />
         <link
           rel="preconnect"
-          href="https://b.basemaps.cartocdn.com"
+          href="https://protomaps.github.io"
           crossOrigin="anonymous"
         />
-        <link rel="dns-prefetch" href="https://c.basemaps.cartocdn.com" />
-        <link rel="dns-prefetch" href="https://d.basemaps.cartocdn.com" />
+        <link rel="dns-prefetch" href="https://a.basemaps.cartocdn.com" />
+        <link rel="dns-prefetch" href="https://b.basemaps.cartocdn.com" />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)] font-sans transition-colors">
         <AppProviders>

@@ -6,10 +6,13 @@ import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
 import com.nearmefriends.api.common.SocialEvents.FriendRequestAcceptedEvent;
 import com.nearmefriends.api.common.SocialEvents.FriendRequestSentEvent;
+import com.nearmefriends.api.common.TransactionAfterCommit;
 import com.nearmefriends.api.friendship.FriendshipDtos.FriendRequestView;
 import com.nearmefriends.api.friendship.FriendshipDtos.FriendSummary;
+import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipEventType;
 import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipState;
 import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipStatusResponse;
+import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipSyncEvent;
 import com.nearmefriends.api.profile.FriendRequestPolicy;
 import com.nearmefriends.api.profile.PrivacySettings;
 import com.nearmefriends.api.profile.PrivacySettingsRepository;
@@ -21,6 +24,7 @@ import com.nearmefriends.api.storage.MediaStorageService;
 import com.nearmefriends.api.user.User;
 import com.nearmefriends.api.user.UserRepository;
 import com.nearmefriends.api.user.UserStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +35,7 @@ import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +51,7 @@ public class FriendshipService {
     private final RelationshipAccessLookup relationshipAccessLookup;
     private final MediaStorageService mediaStorageService;
     private final ApplicationEventPublisher eventPublisher;
+    private final SimpMessagingTemplate messagingTemplate;
 
     public FriendshipService(
         FriendRequestRepository friendRequestRepository,
@@ -55,7 +61,8 @@ public class FriendshipService {
         PrivacySettingsRepository privacyRepository,
         RelationshipAccessLookup relationshipAccessLookup,
         MediaStorageService mediaStorageService,
-        ApplicationEventPublisher eventPublisher
+        ApplicationEventPublisher eventPublisher,
+        SimpMessagingTemplate messagingTemplate
     ) {
         this.friendRequestRepository = friendRequestRepository;
         this.friendshipRepository = friendshipRepository;
@@ -65,6 +72,7 @@ public class FriendshipService {
         this.relationshipAccessLookup = relationshipAccessLookup;
         this.mediaStorageService = mediaStorageService;
         this.eventPublisher = eventPublisher;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
@@ -109,6 +117,7 @@ public class FriendshipService {
         }
 
         eventPublisher.publishEvent(new FriendRequestSentEvent(saved.getId(), senderId, targetUserId));
+        publishRelationshipSync(RelationshipEventType.REQUEST_SENT, saved.getId(), senderId, targetUserId);
         return toRequestView(saved, targetUserId, target, profileRepository.findById(targetUserId).orElse(null));
     }
 
@@ -138,14 +147,11 @@ public class FriendshipService {
             Friendship friendship = new Friendship();
             friendship.setUserLowId(low);
             friendship.setUserHighId(high);
-            try {
-                friendshipRepository.save(friendship);
-            } catch (DataIntegrityViolationException ignored) {
-                // Concurrent accept already inserted the canonical friendship row
-            }
+            friendshipRepository.save(friendship);
         }
 
         eventPublisher.publishEvent(new FriendRequestAcceptedEvent(saved.getId(), actorId, request.getSenderId()));
+        publishRelationshipSync(RelationshipEventType.REQUEST_ACCEPTED, saved.getId(), actorId, request.getSenderId());
         UserProfile senderProfile = profileRepository.findById(request.getSenderId()).orElse(null);
         return toRequestView(saved, request.getSenderId(), sender, senderProfile);
     }
@@ -162,6 +168,7 @@ public class FriendshipService {
         }
         request.setStatus(FriendRequestStatus.REJECTED);
         FriendRequest saved = friendRequestRepository.save(request);
+        publishRelationshipSync(RelationshipEventType.REQUEST_REJECTED, saved.getId(), actorId, request.getSenderId());
         User sender = userRepository.findById(request.getSenderId()).orElse(null);
         return toRequestView(saved, request.getSenderId(), sender, profileRepository.findById(request.getSenderId()).orElse(null));
     }
@@ -178,6 +185,7 @@ public class FriendshipService {
         }
         request.setStatus(FriendRequestStatus.CANCELLED);
         friendRequestRepository.save(request);
+        publishRelationshipSync(RelationshipEventType.REQUEST_CANCELLED, request.getId(), actorId, request.getReceiverId());
     }
 
     @Transactional
@@ -187,6 +195,7 @@ public class FriendshipService {
             Friendship.high(actorId, friendUserId)
         ).orElseThrow(() -> new NotFoundException("Friendship not found"));
         friendshipRepository.delete(friendship);
+        publishRelationshipSync(RelationshipEventType.FRIEND_REMOVED, null, actorId, friendUserId);
     }
 
     @Transactional(readOnly = true)
@@ -317,6 +326,25 @@ public class FriendshipService {
                 );
             })
             .toList();
+    }
+
+    private void publishRelationshipSync(
+        RelationshipEventType eventType,
+        UUID requestId,
+        UUID actorId,
+        UUID peerId
+    ) {
+        RelationshipSyncEvent event = new RelationshipSyncEvent(
+            eventType,
+            requestId,
+            actorId,
+            peerId,
+            Instant.now()
+        );
+        TransactionAfterCommit.run(() -> {
+            messagingTemplate.convertAndSendToUser(peerId.toString(), "/queue/relationships", event);
+            messagingTemplate.convertAndSendToUser(actorId.toString(), "/queue/relationships", event);
+        });
     }
 
     private FriendRequestView toRequestView(

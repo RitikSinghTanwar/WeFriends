@@ -33,11 +33,20 @@ public class Friendship {
     }
 
     public static UUID low(UUID a, UUID b) {
-        return a.compareTo(b) < 0 ? a : b;
+        return compareUnsigned(a, b) <= 0 ? a : b;
     }
 
     public static UUID high(UUID a, UUID b) {
-        return a.compareTo(b) < 0 ? b : a;
+        return compareUnsigned(a, b) <= 0 ? b : a;
+    }
+
+    /**
+     * Compares two UUIDs as unsigned 128-bit big-endian values so Java ordering
+     * matches PostgreSQL {@code uuid < uuid} enforced by {@code chk_friendships_canonical_order}.
+     */
+    public static int compareUnsigned(UUID a, UUID b) {
+        int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
     }
 
     public UUID getId() {

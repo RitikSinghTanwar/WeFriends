@@ -50,5 +50,22 @@ public final class FriendshipDtos {
         Instant friendsSince
     ) {
     }
+
+    public enum RelationshipEventType {
+        REQUEST_SENT,
+        REQUEST_ACCEPTED,
+        REQUEST_REJECTED,
+        REQUEST_CANCELLED,
+        FRIEND_REMOVED
+    }
+
+    public record RelationshipSyncEvent(
+        RelationshipEventType eventType,
+        UUID requestId,
+        UUID actorId,
+        UUID targetUserId,
+        Instant occurredAt
+    ) {
+    }
 }
 

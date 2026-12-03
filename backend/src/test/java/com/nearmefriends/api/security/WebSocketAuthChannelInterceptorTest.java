@@ -92,6 +92,10 @@ class WebSocketAuthChannelInterceptorTest {
             stompFrame(StompCommand.SUBSCRIBE, "/user/queue/conversations", outsider),
             channel
         ));
+        assertDoesNotThrow(() -> interceptor.preSend(
+            stompFrame(StompCommand.SUBSCRIBE, "/user/queue/relationships", outsider),
+            channel
+        ));
 
         assertThrows(
             AccessDeniedException.class,

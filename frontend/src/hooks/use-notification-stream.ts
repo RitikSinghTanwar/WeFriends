@@ -12,6 +12,11 @@ import {
   type MessagePageResponseDto,
 } from "@/services/chat";
 import {
+  relationshipSyncEventSchema,
+  type FriendRequestViewDto,
+  type FriendSummaryDto,
+} from "@/services/friendship";
+import {
   notificationViewSchema,
   type NotificationPageResponseDto,
 } from "@/services/notifications";
@@ -27,6 +32,25 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
       setStompConnected(false);
       return;
     }
+
+    const invalidateRelationshipQueries = (includeSocialAndChats: boolean) => {
+      void queryClient.invalidateQueries({ queryKey: ["friends"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["friend-requests-received"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] });
+      void queryClient.invalidateQueries({ queryKey: ["people-directory"] });
+      void queryClient.invalidateQueries({ queryKey: ["relationship-status"] });
+      void queryClient.invalidateQueries({ queryKey: ["public-profile"] });
+      void queryClient.invalidateQueries({ queryKey: ["mutual-friends"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+      if (includeSocialAndChats) {
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        void queryClient.invalidateQueries({ queryKey: ["social-feed"] });
+        void queryClient.invalidateQueries({ queryKey: ["user-posts"] });
+      }
+    };
 
     const client = new Client({
       brokerURL: getChatWebSocketUrl(),
@@ -47,6 +71,11 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
         });
         void queryClient.invalidateQueries({ queryKey: ["conversations"] });
         void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+        void queryClient.invalidateQueries({ queryKey: ["friends"] });
+        void queryClient.invalidateQueries({
+          queryKey: ["friend-requests-received"],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] });
 
         client.subscribe("/user/queue/notifications", (frame) => {
           try {
@@ -84,31 +113,10 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
 
             switch (notif.type) {
               case "FRIEND_REQUEST":
-                void queryClient.invalidateQueries({
-                  queryKey: ["friend-requests-received"],
-                });
-                void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
-                void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
-                void queryClient.invalidateQueries({ queryKey: ["public-profile"] });
-                void queryClient.invalidateQueries({
-                  queryKey: ["relationship-status"],
-                });
+                invalidateRelationshipQueries(false);
                 break;
               case "FRIEND_ACCEPTED":
-                void queryClient.invalidateQueries({ queryKey: ["friends"] });
-                void queryClient.invalidateQueries({
-                  queryKey: ["friend-requests-sent"],
-                });
-                void queryClient.invalidateQueries({
-                  queryKey: ["friend-requests-received"],
-                });
-                void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-                void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
-                void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
-                void queryClient.invalidateQueries({ queryKey: ["public-profile"] });
-                void queryClient.invalidateQueries({
-                  queryKey: ["relationship-status"],
-                });
+                invalidateRelationshipQueries(true);
                 break;
               case "POST_COMMENT":
               case "POST_LIKE":
@@ -149,6 +157,47 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
             }
           } catch {
             // Ignore malformed notification frame
+          }
+        });
+
+        client.subscribe("/user/queue/relationships", (frame) => {
+          try {
+            const event = relationshipSyncEventSchema.parse(
+              JSON.parse(frame.body)
+            );
+            if (
+              event.requestId &&
+              (event.eventType === "REQUEST_ACCEPTED" ||
+                event.eventType === "REQUEST_REJECTED" ||
+                event.eventType === "REQUEST_CANCELLED")
+            ) {
+              queryClient.setQueryData<FriendRequestViewDto[]>(
+                ["friend-requests-received"],
+                (prev) =>
+                  prev?.filter((item) => item.requestId !== event.requestId)
+              );
+              queryClient.setQueryData<FriendRequestViewDto[]>(
+                ["friend-requests-sent"],
+                (prev) =>
+                  prev?.filter((item) => item.requestId !== event.requestId)
+              );
+            } else if (event.eventType === "FRIEND_REMOVED") {
+              queryClient.setQueryData<FriendSummaryDto[]>(
+                ["friends"],
+                (prev) =>
+                  prev?.filter(
+                    (friend) =>
+                      friend.userId !== event.actorId &&
+                      friend.userId !== event.targetUserId
+                  )
+              );
+            }
+            invalidateRelationshipQueries(
+              event.eventType === "REQUEST_ACCEPTED" ||
+                event.eventType === "FRIEND_REMOVED"
+            );
+          } catch {
+            // Ignore malformed relationship sync frame
           }
         });
 
@@ -287,6 +336,11 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
       });
       void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["friends"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["friend-requests-received"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] });
     };
 
     window.addEventListener("focus", syncOnVisibility);

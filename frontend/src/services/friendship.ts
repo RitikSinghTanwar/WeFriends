@@ -41,10 +41,27 @@ export const relationshipStatusSchema = z.object({
   pendingRequestId: z.string().nullable().optional(),
 });
 
+export const relationshipEventTypeSchema = z.enum([
+  "REQUEST_SENT",
+  "REQUEST_ACCEPTED",
+  "REQUEST_REJECTED",
+  "REQUEST_CANCELLED",
+  "FRIEND_REMOVED",
+]);
+
+export const relationshipSyncEventSchema = z.object({
+  eventType: relationshipEventTypeSchema,
+  requestId: z.string().nullable().optional(),
+  actorId: z.string(),
+  targetUserId: z.string(),
+  occurredAt: z.string(),
+});
+
 export type FriendRequestViewDto = z.infer<typeof friendRequestViewSchema>;
 export type FriendSummaryDto = z.infer<typeof friendSummarySchema>;
 export type RelationshipState = z.infer<typeof relationshipStateSchema>;
 export type RelationshipStatusDto = z.infer<typeof relationshipStatusSchema>;
+export type RelationshipSyncEventDto = z.infer<typeof relationshipSyncEventSchema>;
 
 export async function fetchFriends(): Promise<FriendSummaryDto[]> {
   const data = await apiFetch<unknown>("/api/v1/friends", {

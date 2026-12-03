@@ -66,7 +66,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             }
             if (destination.equals("/user/queue/conversations")
                 || destination.equals("/user/queue/errors")
-                || destination.equals("/user/queue/notifications")) {
+                || destination.equals("/user/queue/notifications")
+                || destination.equals("/user/queue/relationships")) {
                 return message;
             }
             UUID conversationId = extractConversationId(TOPIC_CONVERSATION_PATTERN, destination);

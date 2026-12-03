@@ -13,7 +13,9 @@ import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
 import com.nearmefriends.api.common.SocialEvents.FriendRequestAcceptedEvent;
 import com.nearmefriends.api.common.SocialEvents.FriendRequestSentEvent;
+import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipEventType;
 import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipState;
+import com.nearmefriends.api.friendship.FriendshipDtos.RelationshipSyncEvent;
 import com.nearmefriends.api.profile.FriendRequestPolicy;
 import com.nearmefriends.api.profile.PrivacySettings;
 import com.nearmefriends.api.profile.PrivacySettingsRepository;
@@ -37,6 +39,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class FriendshipServiceTest {
@@ -57,6 +60,8 @@ class FriendshipServiceTest {
     private MediaStorageService mediaStorageService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private SimpMessagingTemplate messagingTemplate;
 
     private FriendshipService friendshipService;
 
@@ -70,7 +75,8 @@ class FriendshipServiceTest {
             privacyRepository,
             relationshipAccessLookup,
             mediaStorageService,
-            eventPublisher
+            eventPublisher,
+            messagingTemplate
         );
     }
 
@@ -190,6 +196,42 @@ class FriendshipServiceTest {
         assertEquals(bob, friendshipCaptor.getValue().getUserHighId());
 
         verify(eventPublisher).publishEvent(any(FriendRequestAcceptedEvent.class));
+        verify(messagingTemplate).convertAndSendToUser(
+            org.mockito.ArgumentMatchers.eq(alice.toString()),
+            org.mockito.ArgumentMatchers.eq("/queue/relationships"),
+            any(RelationshipSyncEvent.class)
+        );
+    }
+
+    @Test
+    void acceptRequestUsesUnsignedCanonicalOrderForHighBitUuids() {
+        UUID lowUnsigned = UUID.fromString("0ac75fbf-215c-46ab-b6ec-9edf72c06222");
+        UUID highUnsigned = UUID.fromString("bd7e04ec-c01c-4569-8158-7cdded88983a");
+        UUID reqId = UUID.randomUUID();
+
+        assertEquals(lowUnsigned, Friendship.low(highUnsigned, lowUnsigned));
+        assertEquals(highUnsigned, Friendship.high(highUnsigned, lowUnsigned));
+
+        FriendRequest pending = new FriendRequest();
+        pending.setId(reqId);
+        pending.setSenderId(lowUnsigned);
+        pending.setReceiverId(highUnsigned);
+        pending.setStatus(FriendRequestStatus.PENDING);
+
+        when(friendRequestRepository.findById(reqId)).thenReturn(Optional.of(pending));
+        when(relationshipAccessLookup.isBlockedEitherWay(highUnsigned, lowUnsigned)).thenReturn(false);
+        when(userRepository.findById(lowUnsigned)).thenReturn(Optional.of(activeUser(lowUnsigned, "Diya")));
+        when(friendRequestRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(friendshipRepository.existsByUserLowIdAndUserHighId(lowUnsigned, highUnsigned)).thenReturn(false);
+        when(profileRepository.findById(lowUnsigned)).thenReturn(Optional.empty());
+
+        var view = friendshipService.acceptRequest(highUnsigned, reqId);
+        assertEquals(FriendRequestStatus.ACCEPTED, view.status());
+
+        ArgumentCaptor<Friendship> friendshipCaptor = ArgumentCaptor.forClass(Friendship.class);
+        verify(friendshipRepository).save(friendshipCaptor.capture());
+        assertEquals(lowUnsigned, friendshipCaptor.getValue().getUserLowId());
+        assertEquals(highUnsigned, friendshipCaptor.getValue().getUserHighId());
     }
 
     @Test
@@ -214,8 +256,31 @@ class FriendshipServiceTest {
 
         var rejected = friendshipService.rejectRequest(bob, reqId);
         assertEquals(FriendRequestStatus.REJECTED, rejected.status());
+        verify(messagingTemplate).convertAndSendToUser(
+            org.mockito.ArgumentMatchers.eq(alice.toString()),
+            org.mockito.ArgumentMatchers.eq("/queue/relationships"),
+            org.mockito.ArgumentMatchers.argThat((RelationshipSyncEvent e) ->
+                e.eventType() == RelationshipEventType.REQUEST_REJECTED && reqId.equals(e.requestId()))
+        );
 
         assertThrows(ConflictException.class, () -> friendshipService.cancelRequest(alice, reqId));
+
+        UUID cancelReqId = UUID.randomUUID();
+        FriendRequest pendingCancel = new FriendRequest();
+        pendingCancel.setId(cancelReqId);
+        pendingCancel.setSenderId(alice);
+        pendingCancel.setReceiverId(bob);
+        pendingCancel.setStatus(FriendRequestStatus.PENDING);
+        when(friendRequestRepository.findById(cancelReqId)).thenReturn(Optional.of(pendingCancel));
+
+        friendshipService.cancelRequest(alice, cancelReqId);
+        assertEquals(FriendRequestStatus.CANCELLED, pendingCancel.getStatus());
+        verify(messagingTemplate).convertAndSendToUser(
+            org.mockito.ArgumentMatchers.eq(bob.toString()),
+            org.mockito.ArgumentMatchers.eq("/queue/relationships"),
+            org.mockito.ArgumentMatchers.argThat((RelationshipSyncEvent e) ->
+                e.eventType() == RelationshipEventType.REQUEST_CANCELLED && cancelReqId.equals(e.requestId()))
+        );
     }
 
     @Test
@@ -233,6 +298,12 @@ class FriendshipServiceTest {
 
         friendshipService.removeFriend(bob, alice);
         verify(friendshipRepository).delete(friendship);
+        verify(messagingTemplate).convertAndSendToUser(
+            org.mockito.ArgumentMatchers.eq(alice.toString()),
+            org.mockito.ArgumentMatchers.eq("/queue/relationships"),
+            org.mockito.ArgumentMatchers.argThat((RelationshipSyncEvent e) ->
+                e.eventType() == RelationshipEventType.FRIEND_REMOVED)
+        );
     }
 
     @Test

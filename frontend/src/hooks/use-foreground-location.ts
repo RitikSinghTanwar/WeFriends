@@ -15,9 +15,19 @@ const CITY_APPROX_COORDS: Record<string, { latitude: number; longitude: number }
   bangalore: { latitude: 12.9716, longitude: 77.5946 },
   mumbai: { latitude: 19.076, longitude: 72.8777 },
   delhi: { latitude: 28.6139, longitude: 77.209 },
+  "new delhi": { latitude: 28.6139, longitude: 77.209 },
   hyderabad: { latitude: 17.385, longitude: 78.4867 },
   pune: { latitude: 18.5204, longitude: 73.8567 },
   kolkata: { latitude: 22.5726, longitude: 88.3639 },
+  ahmedabad: { latitude: 23.0365, longitude: 72.5611 },
+  jaipur: { latitude: 26.9056, longitude: 75.8027 },
+  kochi: { latitude: 9.9658, longitude: 76.2421 },
+  chandigarh: { latitude: 30.7415, longitude: 76.783 },
+  lucknow: { latitude: 26.85, longitude: 81.0 },
+  indore: { latitude: 22.7533, longitude: 75.8937 },
+  guwahati: { latitude: 26.1665, longitude: 91.7782 },
+  bhubaneswar: { latitude: 20.2898, longitude: 85.8442 },
+  srinagar: { latitude: 34.0837, longitude: 74.7973 },
 };
 
 export function resolveCityApproxCoords(city?: string | null) {

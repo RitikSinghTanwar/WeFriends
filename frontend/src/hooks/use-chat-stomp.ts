@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Client, type StompSubscription } from "@stomp/stompjs";
+import { getAccessTokenFallback } from "@/lib/api-client";
 import {
   chatStreamEventSchema,
   getChatWebSocketUrl,
@@ -40,9 +41,15 @@ export function useChatStomp({
 
     const client = new Client({
       brokerURL: getChatWebSocketUrl(),
-      reconnectDelay: 4000,
+      reconnectDelay: 3000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
+      beforeConnect: () => {
+        const bearer = getAccessTokenFallback();
+        client.connectHeaders = bearer
+          ? { Authorization: `Bearer ${bearer}` }
+          : {};
+      },
       onConnect: () => {
         setConnected(true);
         client.subscribe("/user/queue/conversations", (frame) => {

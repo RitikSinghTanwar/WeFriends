@@ -42,12 +42,16 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        List<String> origins = corsProperties.allowedOrigins() != null && !corsProperties.allowedOrigins().isEmpty()
-            ? corsProperties.allowedOrigins()
+        List<String> origins = corsProperties.allowedOrigins() != null
+            ? corsProperties.allowedOrigins().stream()
+                .map(o -> o == null ? "" : o.trim().replaceAll("/+$", ""))
+                .filter(o -> !o.isBlank())
+                .toList()
             : List.of("http://localhost:3000");
+        List<String> resolvedOrigins = origins.isEmpty() ? List.of("http://localhost:3000") : origins;
 
         registry.addEndpoint("/ws")
-            .setAllowedOrigins(origins.toArray(String[]::new))
+            .setAllowedOrigins(resolvedOrigins.toArray(String[]::new))
             .setHandshakeHandler(new DefaultHandshakeHandler() {
                 @Override
                 protected Principal determineUser(

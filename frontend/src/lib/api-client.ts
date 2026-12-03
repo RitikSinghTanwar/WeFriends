@@ -14,6 +14,10 @@ function readAccessFallback(): string | null {
   }
 }
 
+export function getAccessTokenFallback(): string | null {
+  return readAccessFallback();
+}
+
 function saveAccessFallback(token: string | null): void {
   if (typeof window === "undefined") return;
   try {

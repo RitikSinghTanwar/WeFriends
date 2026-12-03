@@ -75,6 +75,7 @@ function ChatsWorkspace() {
   const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const wsConnectedRef = useRef(false);
 
   const effectiveSelectedId = selectedConvId ?? initialConversationId;
 
@@ -87,6 +88,7 @@ function ChatsWorkspace() {
     queryKey: ["conversations"],
     queryFn: fetchConversations,
     enabled: isAuthenticated,
+    refetchInterval: () => (wsConnectedRef.current ? false : 3000),
     retry: false,
   });
 
@@ -105,6 +107,7 @@ function ChatsWorkspace() {
     queryKey: ["conversation-messages", activeId, page],
     queryFn: () => fetchConversationMessages(activeId!, page, 30),
     enabled: Boolean(activeId),
+    refetchInterval: () => (wsConnectedRef.current ? false : 3000),
     retry: false,
   });
 
@@ -124,18 +127,33 @@ function ChatsWorkspace() {
     }
   }, [activeId, activeConversation?.unreadCount, queryClient]);
 
+  const appendLiveMessage = useCallback(
+    (incoming: MessageViewDto) => {
+      setLiveMessagesByConv((prev) => {
+        const existing = prev[incoming.conversationId] ?? [];
+        if (existing.some((m) => m.id === incoming.id)) return prev;
+        const cleaned = existing.filter(
+          (m) =>
+            !(
+              m.id.startsWith("temp-") &&
+              m.senderId === incoming.senderId &&
+              m.body === incoming.body
+            )
+        );
+        return {
+          ...prev,
+          [incoming.conversationId]: [...cleaned, incoming],
+        };
+      });
+    },
+    []
+  );
+
   const handleConversationEvent = useCallback(
     (event: ChatStreamEventDto) => {
       if (event.eventType === "MESSAGE" && event.message) {
         const incoming = event.message;
-        setLiveMessagesByConv((prev) => {
-          const existing = prev[event.conversationId] ?? [];
-          if (existing.some((m) => m.id === incoming.id)) return prev;
-          return {
-            ...prev,
-            [event.conversationId]: [...existing, incoming],
-          };
-        });
+        appendLiveMessage(incoming);
         setTypingByConv((prev) => ({ ...prev, [event.conversationId]: false }));
         if (incoming.senderId !== currentUser?.id) {
           void markConversationRead(event.conversationId).then(() => {
@@ -177,13 +195,22 @@ function ChatsWorkspace() {
         });
       }
     },
-    [currentUser?.id, queryClient]
+    [appendLiveMessage, currentUser?.id, queryClient]
   );
 
-  const handleInboxEvent = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-    void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
-  }, [queryClient]);
+  const handleInboxEvent = useCallback(
+    (event: ChatStreamEventDto) => {
+      if (event.eventType === "MESSAGE" && event.message) {
+        appendLiveMessage(event.message);
+        if (event.conversationId === activeId && event.message.senderId !== currentUser?.id) {
+          void markConversationRead(event.conversationId);
+        }
+      }
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+    },
+    [activeId, appendLiveMessage, currentUser?.id, queryClient]
+  );
 
   const { connected, sendMessage: sendStompMessage, sendTyping } = useChatStomp({
     enabled: isAuthenticated,
@@ -191,6 +218,10 @@ function ChatsWorkspace() {
     onConversationEvent: handleConversationEvent,
     onInboxEvent: handleInboxEvent,
   });
+
+  useEffect(() => {
+    wsConnectedRef.current = connected;
+  }, [connected]);
 
   const startConversationMutation = useMutation({
     mutationFn: startOrGetConversation,
@@ -212,14 +243,7 @@ function ChatsWorkspace() {
     mutationFn: ({ convId, body }: { convId: string; body: string }) =>
       sendRestMessage(convId, body),
     onSuccess: async (msg) => {
-      setLiveMessagesByConv((prev) => {
-        const existing = prev[msg.conversationId] ?? [];
-        if (existing.some((m) => m.id === msg.id)) return prev;
-        return {
-          ...prev,
-          [msg.conversationId]: [...existing, msg],
-        };
-      });
+      appendLiveMessage(msg);
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     },
     onError: (err) => {
@@ -299,6 +323,19 @@ function ChatsWorkspace() {
     setDraft("");
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     sendTyping(activeId, false);
+
+    if (currentUser?.id) {
+      appendLiveMessage({
+        id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        conversationId: activeId,
+        senderId: currentUser.id,
+        body: trimmed,
+        status: "SENT",
+        deliveredAt: null,
+        readAt: null,
+        createdAt: new Date().toISOString(),
+      });
+    }
 
     const sentViaWs = sendStompMessage(activeId, trimmed);
     if (!sentViaWs) {

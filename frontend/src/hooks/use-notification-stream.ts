@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Client } from "@stomp/stompjs";
 import { useQueryClient } from "@tanstack/react-query";
+import { getAccessTokenFallback } from "@/lib/api-client";
 import { getChatWebSocketUrl } from "@/services/chat";
 import { notificationViewSchema } from "@/services/notifications";
 import { useUiStore } from "@/store/ui-store";
@@ -16,9 +17,15 @@ export function useNotificationStream(enabled: boolean) {
 
     const client = new Client({
       brokerURL: getChatWebSocketUrl(),
-      reconnectDelay: 6000,
+      reconnectDelay: 5000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
+      beforeConnect: () => {
+        const bearer = getAccessTokenFallback();
+        client.connectHeaders = bearer
+          ? { Authorization: `Bearer ${bearer}` }
+          : {};
+      },
       onConnect: () => {
         client.subscribe("/user/queue/notifications", (frame) => {
           try {
@@ -27,6 +34,11 @@ export function useNotificationStream(enabled: boolean) {
             void queryClient.invalidateQueries({
               queryKey: ["notifications-unread-count"],
             });
+            if (notif.type === "DIRECT_MESSAGE") {
+              void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+              void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+              void queryClient.invalidateQueries({ queryKey: ["conversation-messages"] });
+            }
             pushToast({
               title: `${notif.actorDisplayName}: ${notif.title}`,
               description: notif.body ?? undefined,

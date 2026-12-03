@@ -33,7 +33,7 @@ public class CookieService {
         return buildCookie(
             ACCESS_COOKIE,
             token,
-            "/api",
+            "/",
             Duration.ofMinutes(authProperties.accessTokenTtlMinutes())
         );
     }
@@ -48,7 +48,7 @@ public class CookieService {
     }
 
     public ResponseCookie clearAccessCookie() {
-        return buildCookie(ACCESS_COOKIE, "", "/api", Duration.ZERO);
+        return buildCookie(ACCESS_COOKIE, "", "/", Duration.ZERO);
     }
 
     public ResponseCookie clearRefreshCookie() {

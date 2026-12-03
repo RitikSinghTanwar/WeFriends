@@ -10,4 +10,4 @@ FROM eclipse-temurin:25-jre
 WORKDIR /app
 COPY --from=build /app/target/api-0.0.1-SNAPSHOT.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-Djava.awt.headless=true", "-Xms64m", "-Xmx160m", "-XX:MaxMetaspaceSize=96m", "-XX:ReservedCodeCacheSize=32m", "-XX:CompressedClassSpaceSize=32m", "-XX:MaxDirectMemorySize=32m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Xss256k", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Djava.awt.headless=true", "-Xms48m", "-Xmx160m", "-XX:MaxMetaspaceSize=176m", "-XX:ReservedCodeCacheSize=24m", "-XX:CompressedClassSpaceSize=24m", "-XX:MaxDirectMemorySize=24m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Xss256k", "-jar", "app.jar"]

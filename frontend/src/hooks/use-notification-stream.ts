@@ -3,7 +3,10 @@
 import { useEffect } from "react";
 import { Client } from "@stomp/stompjs";
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
-import { ensureFreshAccessToken } from "@/lib/api-client";
+import {
+  ensureFreshAccessToken,
+  userProfileHref,
+} from "@/lib/api-client";
 import {
   handleIncomingCallSignal,
   registerCallStompSender,
@@ -129,6 +132,14 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                 void queryClient.invalidateQueries({ queryKey: ["user-posts"] });
                 void queryClient.invalidateQueries({ queryKey: ["post-comments"] });
                 break;
+              case "PROFILE_LIKE":
+                void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+                if (notif.actorId) {
+                  void queryClient.invalidateQueries({
+                    queryKey: ["public-profile", notif.actorId],
+                  });
+                }
+                break;
               case "DIRECT_MESSAGE":
                 void queryClient.invalidateQueries({ queryKey: ["conversations"] });
                 void queryClient.invalidateQueries({
@@ -154,10 +165,36 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
               document.visibilityState === "visible";
 
             if (!isViewingTargetChat) {
+              let targetHref = "/notifications";
+              switch (notif.type) {
+                case "FRIEND_REQUEST":
+                  targetHref = "/friends";
+                  break;
+                case "FRIEND_ACCEPTED":
+                  targetHref = notif.actorId
+                    ? userProfileHref(notif.actorId)
+                    : "/friends";
+                  break;
+                case "PROFILE_LIKE":
+                  targetHref = notif.actorId
+                    ? userProfileHref(notif.actorId)
+                    : "/discover";
+                  break;
+                case "DIRECT_MESSAGE":
+                  targetHref = notif.referenceId
+                    ? `/chats?conversationId=${notif.referenceId}`
+                    : "/chats";
+                  break;
+                case "POST_COMMENT":
+                case "POST_LIKE":
+                  targetHref = "/feed";
+                  break;
+              }
               pushToast({
                 title: `${notif.actorDisplayName}: ${notif.title}`,
                 description: notif.body ?? undefined,
                 variant: "info",
+                href: targetHref,
               });
             }
           } catch {

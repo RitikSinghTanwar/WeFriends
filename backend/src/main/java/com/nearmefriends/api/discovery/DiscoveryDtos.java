@@ -1,11 +1,29 @@
 package com.nearmefriends.api.discovery;
 
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
 
 public final class DiscoveryDtos {
 
     private DiscoveryDtos() {
+    }
+
+    public enum ProfileReactionType {
+        LIKE,
+        DISLIKE
+    }
+
+    public record ProfileReactionRequest(
+        @NotNull(message = "Reaction is required")
+        ProfileReactionType reaction
+    ) {
+    }
+
+    public record ProfileReactionResponse(
+        UUID targetUserId,
+        ProfileReactionType reaction
+    ) {
     }
 
     public record NearbyPersonCardDto(
@@ -21,7 +39,12 @@ public final class DiscoveryDtos {
         List<String> interests,
         List<String> sharedInterests,
         String availabilityStatus,
-        boolean isFriend
+        boolean isFriend,
+        String gender,
+        String profession,
+        String education,
+        List<String> languages,
+        String viewerReaction
     ) {
     }
 

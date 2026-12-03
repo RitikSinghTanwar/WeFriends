@@ -15,6 +15,11 @@ export const nearbyCardSchema = z.object({
   sharedInterests: z.array(z.string()),
   availabilityStatus: z.string().nullable().optional(),
   isFriend: z.boolean(),
+  gender: z.string().nullable().optional(),
+  profession: z.string().nullable().optional(),
+  education: z.string().nullable().optional(),
+  languages: z.array(z.string()).optional().default([]),
+  viewerReaction: z.enum(["LIKE", "DISLIKE"]).nullable().optional(),
 });
 
 export const nearbyMapMarkerSchema = z.object({
@@ -83,7 +88,7 @@ export interface DiscoveryQueryParams {
 
 function toQueryString(params: DiscoveryQueryParams): string {
   const sp = new URLSearchParams();
-  if (params.radiusKm) sp.set("radiusKm", String(params.radiusKm));
+  if (params.radiusKm !== undefined) sp.set("radiusKm", String(params.radiusKm));
   if (params.interest && params.interest !== "All")
     sp.set("interest", params.interest);
   if (params.minAge) sp.set("minAge", String(params.minAge));
@@ -130,5 +135,29 @@ export async function fetchPeopleDirectory(params?: {
     { cache: "no-store" }
   );
   return peopleDirectoryResponseSchema.parse(data);
+}
+
+export const profileReactionResponseSchema = z.object({
+  targetUserId: z.string(),
+  reaction: z.enum(["LIKE", "DISLIKE"]),
+});
+
+export type ProfileReactionType = "LIKE" | "DISLIKE";
+export type ProfileReactionResponse = z.infer<
+  typeof profileReactionResponseSchema
+>;
+
+export async function reactToProfile(
+  targetUserId: string,
+  reaction: ProfileReactionType
+): Promise<ProfileReactionResponse> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/discovery/profiles/${targetUserId}/reaction`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reaction }),
+    }
+  );
+  return profileReactionResponseSchema.parse(data);
 }
 

@@ -42,6 +42,7 @@ function notificationIcon(type: NotificationType) {
     case "POST_COMMENT":
       return MessageSquare;
     case "POST_LIKE":
+    case "PROFILE_LIKE":
       return Heart;
   }
 }
@@ -52,6 +53,8 @@ function notificationTargetHref(item: NotificationViewDto): string {
       return "/friends";
     case "FRIEND_ACCEPTED":
       return item.actorId ? userProfileHref(item.actorId) : "/friends";
+    case "PROFILE_LIKE":
+      return item.actorId ? userProfileHref(item.actorId) : "/discover";
     case "DIRECT_MESSAGE":
       return item.referenceId
         ? `/chats?conversationId=${item.referenceId}`

@@ -209,7 +209,7 @@ public class NotificationService {
         return switch (type) {
             case FRIEND_REQUEST, FRIEND_ACCEPTED -> prefs.isFriendRequests();
             case DIRECT_MESSAGE -> prefs.isMessages();
-            case POST_COMMENT, POST_LIKE -> prefs.isPostActivity();
+            case POST_COMMENT, POST_LIKE, PROFILE_LIKE -> prefs.isPostActivity();
         };
     }
 

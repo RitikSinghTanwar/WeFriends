@@ -19,6 +19,9 @@ public final class SocialEvents {
     public record PostLikedEvent(UUID postId, UUID postAuthorId, UUID likerId) {
     }
 
+    public record ProfileLikedByUserEvent(UUID actorId, UUID targetUserId) {
+    }
+
     public record DirectMessageSentEvent(UUID conversationId, UUID messageId, UUID senderId, UUID recipientId) {
     }
 

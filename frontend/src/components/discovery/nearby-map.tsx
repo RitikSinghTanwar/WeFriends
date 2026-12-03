@@ -107,7 +107,15 @@ function createGeoCircle(
   };
 }
 
+function createEmptyGeoCollection(): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
+  return {
+    type: "FeatureCollection",
+    features: [],
+  };
+}
+
 function zoomForRadius(radiusKm: number): number {
+  if (radiusKm <= 0) return 4.2;
   if (radiusKm <= 1) return 14.0;
   if (radiusKm <= 2) return 13.0;
   if (radiusKm <= 5) return 11.9;
@@ -392,7 +400,8 @@ export function NearbyMap({
 
     const addRadiusLayers = () => {
       const { lat, lng, radiusKm: r } = centerRef.current;
-      const circleData = createGeoCircle(lat, lng, r);
+      const circleData =
+        r <= 0 ? createEmptyGeoCollection() : createGeoCircle(lat, lng, r);
       const isDark = themeRef.current === "dark";
 
       if (!map.getSource("radius-ring")) {
@@ -533,13 +542,32 @@ export function NearbyMap({
 
     const source = map.getSource("radius-ring") as maplibregl.GeoJSONSource | undefined;
     if (source) {
-      source.setData(createGeoCircle(centerLatitude, centerLongitude, radiusKm));
+      source.setData(
+        radiusKm <= 0
+          ? createEmptyGeoCollection()
+          : createGeoCircle(centerLatitude, centerLongitude, radiusKm)
+      );
     }
 
     const centerChanged =
       Math.abs(prev.lat - centerLatitude) > 0.0002 ||
       Math.abs(prev.lng - centerLongitude) > 0.0002;
     const radiusChanged = prev.radiusKm !== radiusKm;
+
+    if (radiusKm <= 0 && markers.length > 0) {
+      const bounds = new maplibregl.LngLatBounds();
+      for (const m of markers) {
+        bounds.extend([m.approximateLongitude, m.approximateLatitude]);
+      }
+      if (!bounds.isEmpty() && (radiusChanged || centerChanged)) {
+        map.fitBounds(bounds, {
+          padding: { top: 135, bottom: 135, left: 48, right: 48 },
+          maxZoom: 5.5,
+          duration: 420,
+        });
+        return;
+      }
+    }
 
     if (centerChanged || radiusChanged) {
       map.easeTo({
@@ -548,7 +576,7 @@ export function NearbyMap({
         duration: 360,
       });
     }
-  }, [centerLatitude, centerLongitude, radiusKm]);
+  }, [centerLatitude, centerLongitude, radiusKm, markers]);
 
   const handleLocateClick = () => {
     mapRef.current?.easeTo({

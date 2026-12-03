@@ -1,6 +1,9 @@
 package com.nearmefriends.api.discovery;
 
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
+import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
+import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.SocialEvents.ProfileLikedByUserEvent;
 import com.nearmefriends.api.discovery.DiscoveryDtos.DirectoryPersonDto;
 import com.nearmefriends.api.discovery.DiscoveryDtos.DiscoveryFiltersResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyMapMarkerDto;
@@ -8,6 +11,8 @@ import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyMapResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbyPersonCardDto;
 import com.nearmefriends.api.discovery.DiscoveryDtos.NearbySearchResponse;
 import com.nearmefriends.api.discovery.DiscoveryDtos.PeopleDirectoryResponse;
+import com.nearmefriends.api.discovery.DiscoveryDtos.ProfileReactionResponse;
+import com.nearmefriends.api.discovery.DiscoveryDtos.ProfileReactionType;
 import com.nearmefriends.api.discovery.DiscoveryRepository.RawDirectoryCandidate;
 import com.nearmefriends.api.discovery.DiscoveryRepository.RawNearbyCandidate;
 import com.nearmefriends.api.interest.InterestDtos.InterestDto;
@@ -29,6 +34,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +46,8 @@ public class DiscoveryService {
 
     private static final int MAX_RADIUS_KM = 50;
     private static final int MAX_PAGE_SIZE = 50;
+    private static final double DEFAULT_INDIA_LAT = 20.5937;
+    private static final double DEFAULT_INDIA_LON = 78.9629;
 
     private final UserLocationRepository locationRepository;
     private final DiscoveryRepository discoveryRepository;
@@ -46,6 +55,7 @@ public class DiscoveryService {
     private final MediaStorageService mediaStorageService;
     private final RelationshipAccessLookup relationshipAccessLookup;
     private final RateLimitService rateLimitService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public DiscoveryService(
         UserLocationRepository locationRepository,
@@ -55,12 +65,34 @@ public class DiscoveryService {
         RelationshipAccessLookup relationshipAccessLookup,
         RateLimitService rateLimitService
     ) {
+        this(
+            locationRepository,
+            discoveryRepository,
+            interestService,
+            mediaStorageService,
+            relationshipAccessLookup,
+            rateLimitService,
+            null
+        );
+    }
+
+    @Autowired
+    public DiscoveryService(
+        UserLocationRepository locationRepository,
+        DiscoveryRepository discoveryRepository,
+        InterestService interestService,
+        MediaStorageService mediaStorageService,
+        RelationshipAccessLookup relationshipAccessLookup,
+        RateLimitService rateLimitService,
+        ApplicationEventPublisher eventPublisher
+    ) {
         this.locationRepository = locationRepository;
         this.discoveryRepository = discoveryRepository;
         this.interestService = interestService;
         this.mediaStorageService = mediaStorageService;
         this.relationshipAccessLookup = relationshipAccessLookup;
         this.rateLimitService = rateLimitService;
+        this.eventPublisher = eventPublisher;
     }
 
     public record DiscoveryFilterParams(
@@ -81,7 +113,7 @@ public class DiscoveryService {
         List<NearbyPersonCardDto> pageItems = context.filtered().stream()
             .skip(offset)
             .limit(context.clampedSize())
-            .map(c -> toCardDto(c, context.interestMap(), context.viewerInterests()))
+            .map(c -> toCardDto(viewerId, c, context.interestMap(), context.viewerInterests()))
             .toList();
 
         return new NearbySearchResponse(pageItems, Math.max(0, params.page()), context.clampedSize(), context.filtered().size());
@@ -92,6 +124,7 @@ public class DiscoveryService {
         var context = prepareSearch(viewerId, params);
         Instant now = Instant.now();
         List<NearbyMapMarkerDto> markers = context.filtered().stream()
+            .filter(c -> c.exactDistanceMeters() >= 0)
             .limit(context.clampedSize())
             .map(c -> toMapMarkerDto(c, context.interestMap(), context.viewerInterests(), now))
             .toList();
@@ -109,6 +142,32 @@ public class DiscoveryService {
             context.filtered().size(),
             markers
         );
+    }
+
+    @Transactional
+    public ProfileReactionResponse reactToProfile(
+        UUID actorId,
+        UUID targetUserId,
+        ProfileReactionType reaction
+    ) {
+        if (actorId.equals(targetUserId)) {
+            throw new BadRequestException("Cannot react to your own profile");
+        }
+        if (reaction == null) {
+            throw new BadRequestException("Reaction type is required");
+        }
+        if (!discoveryRepository.isActiveUser(targetUserId)) {
+            throw new NotFoundException("User not found");
+        }
+        if (relationshipAccessLookup.isBlockedEitherWay(actorId, targetUserId)) {
+            throw new ForbiddenException("Cannot react to this profile");
+        }
+
+        discoveryRepository.upsertProfileReaction(actorId, targetUserId, reaction.name());
+        if (reaction == ProfileReactionType.LIKE && eventPublisher != null) {
+            eventPublisher.publishEvent(new ProfileLikedByUserEvent(actorId, targetUserId));
+        }
+        return new ProfileReactionResponse(targetUserId, reaction);
     }
 
     public DiscoveryFiltersResponse getFiltersMetadata() {
@@ -176,22 +235,29 @@ public class DiscoveryService {
         rateLimitService.checkLimit("discovery", viewerId.toString(), 30, Duration.ofMinutes(1));
 
         Instant now = Instant.now();
-        var viewerLocation = locationRepository.findActiveLocation(viewerId, now)
-            .orElseThrow(() -> new BadRequestException(
+        boolean globalScope = params.radiusKm() <= 0;
+        var viewerLocationOpt = locationRepository.findActiveLocation(viewerId, now);
+        if (!globalScope && viewerLocationOpt.isEmpty()) {
+            throw new BadRequestException(
                 "Enable location sharing and share your foreground location to discover people nearby"
-            ));
+            );
+        }
 
-        int clampedRadiusKm = Math.max(1, Math.min(MAX_RADIUS_KM, params.radiusKm() > 0 ? params.radiusKm() : 10));
+        double viewerLat = viewerLocationOpt.map(v -> v.latitude()).orElse(DEFAULT_INDIA_LAT);
+        double viewerLon = viewerLocationOpt.map(v -> v.longitude()).orElse(DEFAULT_INDIA_LON);
+        int clampedRadiusKm = globalScope ? 0 : Math.max(1, Math.min(MAX_RADIUS_KM, params.radiusKm()));
         int clampedSize = Math.max(1, Math.min(MAX_PAGE_SIZE, params.size() > 0 ? params.size() : 20));
 
-        List<RawNearbyCandidate> raw = discoveryRepository.findNearbyCandidates(
-            viewerId,
-            viewerLocation.latitude(),
-            viewerLocation.longitude(),
-            clampedRadiusKm * 1000.0,
-            now,
-            200
-        );
+        List<RawNearbyCandidate> raw = globalScope
+            ? discoveryRepository.findNearbyCandidates(viewerId, viewerLat, viewerLon, 0.0, now, 200, true)
+            : discoveryRepository.findNearbyCandidates(
+                viewerId,
+                viewerLat,
+                viewerLon,
+                clampedRadiusKm * 1000.0,
+                now,
+                200
+            );
 
         List<UUID> candidateIds = raw.stream().map(RawNearbyCandidate::userId).toList();
         Map<UUID, List<String>> interestMap = discoveryRepository.findInterestNamesByUserIds(candidateIds);
@@ -207,8 +273,8 @@ public class DiscoveryService {
             .toList();
 
         return new PreparedSearch(
-            viewerLocation.latitude(),
-            viewerLocation.longitude(),
+            viewerLat,
+            viewerLon,
             clampedRadiusKm,
             clampedSize,
             filtered,
@@ -242,26 +308,36 @@ public class DiscoveryService {
             boolean nameMatch = candidate.displayName().toLowerCase(Locale.ROOT).contains(q);
             boolean bioMatch = candidate.bio() != null && candidate.bio().toLowerCase(Locale.ROOT).contains(q);
             boolean interestMatch = candidateInterests.stream().anyMatch(i -> i.toLowerCase(Locale.ROOT).contains(q));
-            return nameMatch || bioMatch || interestMatch;
+            boolean cityMatch = candidate.city() != null && candidate.city().toLowerCase(Locale.ROOT).contains(q);
+            boolean areaMatch = candidate.areaLabel() != null && candidate.areaLabel().toLowerCase(Locale.ROOT).contains(q);
+            return nameMatch || bioMatch || interestMatch || cityMatch || areaMatch;
         }
         return true;
     }
 
     private NearbyPersonCardDto toCardDto(
+        UUID viewerId,
         RawNearbyCandidate candidate,
         Map<UUID, List<String>> interestMap,
         Set<String> viewerInterests
     ) {
         List<String> interests = interestMap.getOrDefault(candidate.userId(), List.of());
         List<String> shared = interests.stream().filter(viewerInterests::contains).toList();
-        int coarsenedMeters = LocationPrivacyHelper.coarsenDistanceMeters(candidate.exactDistanceMeters());
+        boolean hasExactDistance = candidate.exactDistanceMeters() >= 0;
+        int coarsenedMeters = hasExactDistance
+            ? LocationPrivacyHelper.coarsenDistanceMeters(candidate.exactDistanceMeters())
+            : 0;
+        String distanceLabel = hasExactDistance
+            ? LocationPrivacyHelper.formatApproximateDistance(coarsenedMeters)
+            : (candidate.city() != null && !candidate.city().isBlank() ? candidate.city() : "All over");
         Integer age = candidate.showAge() ? calculateAge(candidate.dateOfBirth()) : null;
+        boolean isFriend = relationshipAccessLookup.areFriends(viewerId, candidate.userId());
 
         return new NearbyPersonCardDto(
             candidate.userId(),
             candidate.displayName(),
             age,
-            LocationPrivacyHelper.formatApproximateDistance(coarsenedMeters),
+            distanceLabel,
             coarsenedMeters,
             candidate.bio(),
             mediaStorageService.resolveMediaUrl(candidate.avatarKey()),
@@ -270,7 +346,12 @@ public class DiscoveryService {
             interests,
             shared,
             candidate.availabilityStatus(),
-            false
+            isFriend,
+            candidate.gender(),
+            candidate.profession(),
+            candidate.education(),
+            candidate.languages() != null ? candidate.languages() : List.of(),
+            candidate.viewerReaction()
         );
     }
 

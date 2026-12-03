@@ -5,5 +5,6 @@ public enum NotificationType {
     FRIEND_ACCEPTED,
     DIRECT_MESSAGE,
     POST_COMMENT,
-    POST_LIKE
+    POST_LIKE,
+    PROFILE_LIKE
 }

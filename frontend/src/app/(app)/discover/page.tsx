@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
+  Globe2,
   LayoutGrid,
   Loader2,
   LocateFixed,
@@ -30,9 +31,9 @@ const NearbyMap = dynamic(
   }
 );
 import {
-  ProfileCard,
-  type ProfileCardPerson,
-} from "@/components/discovery/profile-card";
+  ProfileCardStack,
+  type StackProfileCardItem,
+} from "@/components/discovery/profile-card-stack";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -50,7 +51,10 @@ import { cn } from "@/lib/utils";
 import {
   fetchNearbyCards,
   fetchNearbyMap,
+  reactToProfile,
   type NearbyMapMarkerDto,
+  type NearbySearchResponse,
+  type ProfileReactionType,
 } from "@/services/discovery";
 import {
   acceptFriendRequest,
@@ -63,7 +67,18 @@ import { fetchLocationPreferences } from "@/services/location";
 import { fetchInterestsCatalog, fetchMyProfile } from "@/services/profile";
 import { useUiStore } from "@/store/ui-store";
 
-const RADIUS_STEPS = [1, 5, 10, 25, 50] as const;
+const RADIUS_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: "1 km" },
+  { value: 5, label: "5 km" },
+  { value: 10, label: "10 km" },
+  { value: 25, label: "25 km" },
+  { value: 50, label: "50 km" },
+  { value: 0, label: "All over" },
+];
+
+function formatRadiusLabel(radiusKm: number): string {
+  return radiusKm <= 0 ? "All over" : `${radiusKm} km`;
+}
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -189,10 +204,16 @@ export default function DiscoverPage() {
     },
   });
 
+  const isGlobalScope = radiusKm === 0;
+  const debouncedIsGlobal = debouncedRadius === 0;
+
   const canQueryLiveDiscovery =
     isAuthenticated &&
     Boolean(locationPrefs?.sharingEnabled) &&
     Boolean(locationPrefs?.hasActiveLocation);
+
+  const canLoadDiscoveryData =
+    isAuthenticated && (debouncedIsGlobal || canQueryLiveDiscovery);
 
   const nearbyCardsQuery = useQuery({
     queryKey: ["nearby-cards", debouncedRadius, selectedInterest, debouncedQuery],
@@ -201,9 +222,9 @@ export default function DiscoverPage() {
         radiusKm: debouncedRadius,
         interest: selectedInterest,
         query: debouncedQuery,
-        size: 30,
+        size: debouncedIsGlobal ? 60 : 30,
       }),
-    enabled: canQueryLiveDiscovery && discoveryView === "cards",
+    enabled: canLoadDiscoveryData && discoveryView === "cards",
     retry: false,
   });
 
@@ -214,10 +235,54 @@ export default function DiscoverPage() {
         radiusKm: debouncedRadius,
         interest: selectedInterest,
         query: debouncedQuery,
-        size: 50,
+        size: debouncedIsGlobal ? 60 : 50,
       }),
-    enabled: canQueryLiveDiscovery && discoveryView === "map",
+    enabled: canLoadDiscoveryData && discoveryView === "map",
     retry: false,
+  });
+
+  const reactionMutation = useMutation({
+    mutationFn: ({
+      targetUserId,
+      reaction,
+    }: {
+      targetUserId: string;
+      displayName: string;
+      reaction: ProfileReactionType;
+    }) => reactToProfile(targetUserId, reaction),
+    onSuccess: (res, vars) => {
+      queryClient.setQueryData<NearbySearchResponse>(
+        ["nearby-cards", debouncedRadius, selectedInterest, debouncedQuery],
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            items: prev.items.map((item) =>
+              item.userId === res.targetUserId
+                ? { ...item, viewerReaction: res.reaction }
+                : item
+            ),
+          };
+        }
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["public-profile", res.targetUserId],
+      });
+      if (vars.reaction === "LIKE") {
+        pushToast({
+          title: `Liked ${vars.displayName}`,
+          description: "They received a notification about your like.",
+          variant: "info",
+        });
+      }
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not save reaction",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
   });
 
   const quickChips = useMemo(() => {
@@ -244,7 +309,7 @@ export default function DiscoverPage() {
   const previewMarkers: NearbyMapMarkerDto[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
     return MOCK_NEARBY_PEOPLE.filter((p) => {
-      if (p.distanceKm > debouncedRadius) return false;
+      if (debouncedRadius > 0 && p.distanceKm > debouncedRadius) return false;
       if (
         selectedInterest !== "All" &&
         !p.interests.some((i) => i.toLowerCase() === selectedInterest.toLowerCase())
@@ -254,24 +319,25 @@ export default function DiscoverPage() {
       if (!q) return true;
       return (
         p.displayName.toLowerCase().includes(q) ||
+        (p.city?.toLowerCase().includes(q) ?? false) ||
         p.interests.some((i) => i.toLowerCase().includes(q))
       );
     }).map((p, idx) => ({
       userId: p.id,
       displayName: p.displayName,
       age: p.age,
-      approximateLatitude: fallbackCenter.latitude + (idx - 2.3) * 0.0055,
-      approximateLongitude: fallbackCenter.longitude + ((idx % 3) - 1) * 0.0075,
-      distanceLabel: p.distanceLabel,
+      approximateLatitude: fallbackCenter.latitude + (idx - 2.3) * (debouncedRadius === 0 ? 1.8 : 0.0055),
+      approximateLongitude: fallbackCenter.longitude + ((idx % 3) - 1) * (debouncedRadius === 0 ? 2.4 : 0.0075),
+      distanceLabel: debouncedRadius === 0 && p.city ? `${p.city}, India` : p.distanceLabel,
       avatarUrl: null,
       sharedInterests: p.interests.slice(0, 2),
     }));
   }, [debouncedQuery, debouncedRadius, selectedInterest, fallbackCenter]);
 
-  const previewCards: ProfileCardPerson[] = useMemo(() => {
+  const previewStackItems: StackProfileCardItem[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
     return MOCK_NEARBY_PEOPLE.filter((p) => {
-      if (p.distanceKm > debouncedRadius) return false;
+      if (debouncedRadius > 0 && p.distanceKm > debouncedRadius) return false;
       if (
         selectedInterest !== "All" &&
         !p.interests.some((i) => i.toLowerCase() === selectedInterest.toLowerCase())
@@ -281,29 +347,62 @@ export default function DiscoverPage() {
       if (!q) return true;
       return (
         p.displayName.toLowerCase().includes(q) ||
+        (p.city?.toLowerCase().includes(q) ?? false) ||
         p.interests.some((i) => i.toLowerCase().includes(q))
       );
     }).map((p) => ({
       userId: p.id,
       displayName: p.displayName,
       age: p.age,
+      gender: p.gender,
+      city: p.city,
+      areaLabel: p.areaLabel,
+      profession: p.profession,
+      education: p.education,
+      languages: p.languages,
+      availabilityStatus: p.availabilityStatus,
       distanceLabel: p.distanceLabel,
       bio: p.bio,
       interests: p.interests,
-      avatarColor: p.avatarColor,
+      sharedInterests: p.interests.slice(0, 2),
+      avatarFallbackClass: p.avatarColor,
+      profileHref: "/register",
     }));
   }, [debouncedQuery, debouncedRadius, selectedInterest]);
 
+  const liveStackItems: StackProfileCardItem[] = useMemo(() => {
+    return (nearbyCardsQuery.data?.items ?? []).map((person) => ({
+      userId: person.userId,
+      displayName: person.displayName,
+      age: person.age,
+      gender: person.gender,
+      distanceLabel: person.distanceLabel,
+      areaLabel: person.areaLabel,
+      city: person.city,
+      bio: person.bio,
+      avatarUrl: person.avatarUrl,
+      interests: person.interests,
+      sharedInterests: person.sharedInterests,
+      availabilityStatus: person.availabilityStatus,
+      profession: person.profession,
+      education: person.education,
+      languages: person.languages,
+      isFriend: person.isFriend,
+      viewerReaction: person.viewerReaction ?? null,
+      profileHref: userProfileHref(person.userId),
+    }));
+  }, [nearbyCardsQuery.data?.items]);
+
   const activeMarkers = useMemo(() => {
-    if (canQueryLiveDiscovery) return nearbyMapQuery.data?.markers ?? [];
+    if (canLoadDiscoveryData) return nearbyMapQuery.data?.markers ?? [];
     if (isAuthenticated) return [];
     return previewMarkers;
-  }, [canQueryLiveDiscovery, isAuthenticated, nearbyMapQuery.data?.markers, previewMarkers]);
+  }, [canLoadDiscoveryData, isAuthenticated, nearbyMapQuery.data?.markers, previewMarkers]);
 
-  const mapCenterLat = canQueryLiveDiscovery
+  const mapCenterLat = canLoadDiscoveryData
     ? nearbyMapQuery.data?.centerLatitude ?? fallbackCenter.latitude
     : fallbackCenter.latitude;
-  const mapCenterLng = canQueryLiveDiscovery
+  const mapCenterLng = canLoadDiscoveryData
     ? nearbyMapQuery.data?.centerLongitude ?? fallbackCenter.longitude
     : fallbackCenter.longitude;
 
@@ -359,41 +458,49 @@ export default function DiscoverPage() {
     name === "Technology" ? "Tech" : name;
 
   const filterChipRow = (
-    <div className="relative flex items-center gap-1.5">
+    <div className="relative flex w-full items-center gap-1.5" data-testid="discovery-filter-bar">
       <div className="relative shrink-0">
         <button
           type="button"
           onClick={() => setRadiusMenuOpen((v) => !v)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)]/95 px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
+          data-testid="radius-dropdown-trigger"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm backdrop-blur-md transition active:scale-95",
+            isGlobalScope
+              ? "border-[var(--primary)]/40 bg-[var(--primary)]/15 text-[var(--primary)]"
+              : "border-[var(--border)] bg-[var(--surface-muted)]/95 text-[var(--foreground)] hover:bg-[var(--surface)]"
+          )}
         >
-          {radiusKm} km
+          {isGlobalScope && <Globe2 className="h-3.5 w-3.5" />}
+          <span>{formatRadiusLabel(radiusKm)}</span>
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
         {radiusMenuOpen && (
-          <div className="absolute left-0 top-9 z-30 flex flex-col gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
-            {RADIUS_STEPS.map((km) => (
+          <div className="absolute left-0 top-9 z-40 flex min-w-[120px] flex-col gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
+            {RADIUS_OPTIONS.map((opt) => (
               <button
-                key={km}
+                key={opt.value}
                 type="button"
                 onClick={() => {
-                  setRadiusKm(km);
+                  setRadiusKm(opt.value);
                   setRadiusMenuOpen(false);
                 }}
                 className={cn(
-                  "rounded-xl px-3 py-1 text-left text-xs font-medium whitespace-nowrap transition",
-                  radiusKm === km
+                  "flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium whitespace-nowrap transition",
+                  radiusKm === opt.value
                     ? "bg-[var(--primary)] text-white"
                     : "text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
                 )}
               >
-                {km} km
+                <span>{opt.label}</span>
+                {opt.value === 0 && <Globe2 className="h-3 w-3 shrink-0" />}
               </button>
             ))}
           </div>
         )}
       </div>
 
-      <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {quickChips.map((chip) => {
           const active = selectedInterest.toLowerCase() === chip.toLowerCase();
           return (
@@ -417,6 +524,7 @@ export default function DiscoverPage() {
           type="button"
           onClick={() => setDiscoveryView(discoveryView === "map" ? "cards" : "map")}
           aria-label={discoveryView === "map" ? "Cards" : "Map"}
+          data-testid="toggle-discovery-view"
           className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
         >
           {discoveryView === "map" ? (
@@ -456,10 +564,10 @@ export default function DiscoverPage() {
         />
 
         {/* Top Floating HUD */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2 sm:inset-x-5 sm:top-5">
-          {/* Left: Hamburger + Search + Filter Chips */}
-          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:max-w-md">
-            <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col gap-2 sm:inset-x-5 sm:top-5">
+          {/* Row 1: Hamburger + Search on Left, Approximate Location + Avatar on Right */}
+          <div className="flex w-full items-center justify-between gap-2">
+            <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-md">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -475,7 +583,7 @@ export default function DiscoverPage() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search area or interests..."
+                  placeholder="Search city, area, or interests..."
                   aria-label="Search area or interests"
                   className="min-w-0 flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-slate-400 focus:outline-none"
                 />
@@ -501,51 +609,52 @@ export default function DiscoverPage() {
               </div>
             </div>
 
-            <div className="pointer-events-auto">{filterChipRow}</div>
-          </div>
+            {/* Right: Approximate Location Pill + Avatar */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 py-1 pl-3 pr-1 shadow-lg shadow-violet-950/10 backdrop-blur-md">
+              <button
+                type="button"
+                onClick={handleToggleLocation}
+                disabled={isUpdating}
+                className="flex items-center gap-2 text-xs font-medium text-[var(--foreground)]"
+              >
+                {isUpdating ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" />
+                ) : (
+                  <span
+                    className={cn(
+                      "h-2.5 w-2.5 rounded-full",
+                      canQueryLiveDiscovery || !isAuthenticated
+                        ? "bg-emerald-500"
+                        : "bg-slate-400"
+                    )}
+                  />
+                )}
+                <span className="hidden md:inline">
+                  Approximate Location:{" "}
+                  {canQueryLiveDiscovery || !isAuthenticated ? "On" : "Off"}
+                </span>
+                <span className="md:hidden">
+                  {canQueryLiveDiscovery || !isAuthenticated ? "On" : "Off"}
+                </span>
+              </button>
 
-          {/* Right: Approximate Location Pill + Avatar */}
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 py-1 pl-3 pr-1 shadow-lg shadow-violet-950/10 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={handleToggleLocation}
-              disabled={isUpdating}
-              className="flex items-center gap-2 text-xs font-medium text-[var(--foreground)]"
-            >
-              {isUpdating ? (
-                <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" />
-              ) : (
-                <span
-                  className={cn(
-                    "h-2.5 w-2.5 rounded-full",
-                    canQueryLiveDiscovery || !isAuthenticated
-                      ? "bg-emerald-500"
-                      : "bg-slate-400"
-                  )}
+              <Link
+                href={isAuthenticated ? "/profile" : "/login"}
+                aria-label="Profile"
+                className="shrink-0"
+              >
+                <Avatar
+                  src={myProfile?.avatarUrl}
+                  name={currentUser?.fullName ?? "Me"}
+                  initials={currentUser ? undefined : "ME"}
+                  className="h-8 w-8 text-[11px]"
                 />
-              )}
-              <span className="hidden md:inline">
-                Approximate Location:{" "}
-                {canQueryLiveDiscovery || !isAuthenticated ? "On" : "Off"}
-              </span>
-              <span className="md:hidden">
-                {canQueryLiveDiscovery || !isAuthenticated ? "On" : "Off"}
-              </span>
-            </button>
-
-            <Link
-              href={isAuthenticated ? "/profile" : "/login"}
-              aria-label="Profile"
-              className="shrink-0"
-            >
-              <Avatar
-                src={myProfile?.avatarUrl}
-                name={currentUser?.fullName ?? "Me"}
-                initials={currentUser ? undefined : "ME"}
-                className="h-8 w-8 text-[11px]"
-              />
-            </Link>
+              </Link>
+            </div>
           </div>
+
+          {/* Row 2: Full-width static filter chip strip */}
+          <div className="pointer-events-auto w-full">{filterChipRow}</div>
         </div>
 
         {/* Geo Error Notice (only when an error exists) */}
@@ -555,8 +664,8 @@ export default function DiscoverPage() {
           </div>
         )}
 
-        {/* Authenticated but Location Off Prompt Pill */}
-        {isAuthenticated && !canQueryLiveDiscovery && (
+        {/* Authenticated but Location Off Prompt Pill (hidden in All over mode) */}
+        {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
               <div className="min-w-0">
@@ -564,28 +673,38 @@ export default function DiscoverPage() {
                   Location is off
                 </p>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Turn on to see people nearby
+                  Turn on or switch to All over
                 </p>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={shareCurrentForegroundLocation}
-                disabled={isUpdating}
-              >
-                {isUpdating ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <LocateFixed className="h-3.5 w-3.5" />
-                )}
-                Enable
-              </Button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setRadiusKm(0)}
+                >
+                  All over
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={shareCurrentForegroundLocation}
+                  disabled={isUpdating}
+                >
+                  {isUpdating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LocateFixed className="h-3.5 w-3.5" />
+                  )}
+                  Enable
+                </Button>
+              </div>
             </div>
           </div>
         )}
 
         {/* Bottom-Left Selected User Card matching reference UI */}
-        {displayedMarker && (!isAuthenticated || canQueryLiveDiscovery) && (
+        {displayedMarker && (!isAuthenticated || canLoadDiscoveryData) && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
             {(() => {
               const connect = renderConnectState(displayedMarker);
@@ -667,39 +786,45 @@ export default function DiscoverPage() {
     );
   }
 
-  // Cards View
+  // Cards Stack View
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex flex-1 items-center">
-            <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search area or interests..."
-              className="rounded-full bg-[var(--surface)] pl-10 pr-12 shadow-xs"
-              aria-label="Search area or interests"
-            />
-            <button
-              type="button"
-              onClick={() => setFilterOpen(true)}
-              aria-label="Open discovery filters"
-              className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)]"
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-            </button>
+    <div className="flex flex-col gap-3">
+      {/* Sticky full-screen-width search & filter chip header */}
+      <div
+        data-testid="sticky-discover-filter-header"
+        className="sticky top-14 z-20 -mt-4 w-screen ml-[calc(50%-50vw)] border-b border-[var(--border)]/80 bg-[var(--background)]/95 px-3 py-2.5 shadow-xs backdrop-blur-md sm:-mt-5 sm:px-6"
+      >
+        <div className="flex flex-col gap-2.5">
+          <div className="flex w-full items-center gap-2">
+            <div className="relative flex flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search city, area, or interests..."
+                className="rounded-full bg-[var(--surface)] pl-10 pr-12 shadow-xs"
+                aria-label="Search area or interests"
+              />
+              <button
+                type="button"
+                onClick={() => setFilterOpen(true)}
+                aria-label="Open discovery filters"
+                className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)]"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
+            </div>
           </div>
+          {filterChipRow}
         </div>
-        {filterChipRow}
       </div>
 
       {isAuthenticated ? (
-        !canQueryLiveDiscovery ? (
+        !canLoadDiscoveryData ? (
           <EmptyState
             icon={MapPin}
             title="Location is off"
-            description="Turn on location to discover people nearby, or browse everyone on Doodle."
+            description="Turn on location to discover people nearby, or switch the radius to All over to browse members everywhere."
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <Button
@@ -709,6 +834,14 @@ export default function DiscoverPage() {
                 >
                   <LocateFixed className="h-4 w-4" />
                   Enable Location
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setRadiusKm(0)}
+                >
+                  <Globe2 className="h-4 w-4" />
+                  Explore All over
                 </Button>
                 <Link
                   href="/friends?tab=discover"
@@ -720,64 +853,75 @@ export default function DiscoverPage() {
             }
           />
         ) : nearbyCardsQuery.isLoading ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Skeleton className="h-36" />
-            <Skeleton className="h-36" />
-            <Skeleton className="h-36" />
-            <Skeleton className="h-36" />
+          <div className="mx-auto w-full max-w-[460px] space-y-4">
+            <Skeleton className="h-[520px] rounded-3xl" />
           </div>
-        ) : (nearbyCardsQuery.data?.items.length ?? 0) === 0 ? (
+        ) : liveStackItems.length === 0 ? (
           <EmptyState
             icon={MapPin}
             title="No nearby people match your filters"
-            description="Try a wider radius, another interest, or search all Doodle accounts regardless of distance."
+            description="Try expanding to All over, another interest, or search all Doodle accounts."
             action={
-              <Link
-                href="/friends?tab=discover"
-                className={buttonVariants({ variant: "primary" })}
-              >
-                Find People & Demo Accounts
-              </Link>
+              <div className="flex flex-wrap justify-center gap-2">
+                {!isGlobalScope && (
+                  <Button type="button" onClick={() => setRadiusKm(0)}>
+                    <Globe2 className="h-4 w-4" />
+                    Browse All over
+                  </Button>
+                )}
+                <Link
+                  href="/friends?tab=discover"
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  Find People &amp; Demo Accounts
+                </Link>
+              </div>
             }
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {nearbyCardsQuery.data?.items.map((person) => {
-              const hasIncoming = receivedRequestByUserId.has(person.userId);
-              const hasSent = sentTargetIds.has(person.userId);
-              const connectLabel = person.isFriend
-                ? "Friends"
-                : hasIncoming
-                  ? "Accept"
-                  : hasSent
-                    ? "Requested"
-                    : "Connect";
-              const connectDisabled =
-                person.isFriend || hasSent || connectMutation.isPending;
-
-              return (
-                <ProfileCard
-                  key={person.userId}
-                  person={person}
-                  canLinkProfile
-                  connectLabel={connectLabel}
-                  connectDisabled={connectDisabled}
-                  onConnect={(target) => connectMutation.mutate(target)}
-                />
-              );
-            })}
-          </div>
+          <ProfileCardStack
+            profiles={liveStackItems}
+            isGlobalScope={isGlobalScope}
+            onExpandToAllOver={() => setRadiusKm(0)}
+            onReact={async (profile, reaction) => {
+              await reactionMutation.mutateAsync({
+                targetUserId: profile.userId,
+                displayName: profile.displayName,
+                reaction,
+              });
+            }}
+          />
         )
+      ) : previewStackItems.length === 0 ? (
+        <EmptyState
+          icon={MapPin}
+          title="No preview profiles match your filters"
+          description="Try widening the distance to All over or clearing your search filter."
+          action={
+            <Button type="button" onClick={() => setRadiusKm(0)}>
+              <Globe2 className="h-4 w-4" />
+              Browse All over
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {previewCards.map((person) => (
-            <ProfileCard
-              key={person.userId}
-              person={person}
-              onConnect={handlePreviewConnect}
-            />
-          ))}
-        </div>
+        <ProfileCardStack
+          profiles={previewStackItems}
+          isPreviewMode
+          isGlobalScope={isGlobalScope}
+          onExpandToAllOver={() => setRadiusKm(0)}
+          onReact={(profile, reaction) => {
+            pushToast({
+              title:
+                reaction === "LIKE"
+                  ? `Liked ${profile.displayName} (preview)`
+                  : `Passed on ${profile.displayName}`,
+              description: "Sign in so your likes notify real users directly.",
+              variant: "info",
+              href: "/login",
+            });
+          }}
+        />
       )}
 
       <DiscoveryFilterModal
@@ -850,18 +994,37 @@ function DiscoveryFilterModal({
         </div>
 
         <div>
-          <label className="mb-1.5 flex items-center justify-between text-xs font-medium">
-            <span>Radius</span>
-            <span className="text-[var(--primary)]">{radiusKm} km</span>
-          </label>
-          <input
-            type="range"
-            min={1}
-            max={50}
-            value={radiusKm}
-            onChange={(e) => setRadiusKm(Number(e.target.value))}
-            className="w-full accent-[var(--primary)]"
-          />
+          <div className="mb-1.5 flex items-center justify-between text-xs font-medium">
+            <span>Distance scope</span>
+            <span className="text-[var(--primary)]">{formatRadiusLabel(radiusKm)}</span>
+          </div>
+          <div className="mb-2.5 flex flex-wrap gap-1.5">
+            {RADIUS_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setRadiusKm(opt.value)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-medium transition",
+                  radiusKm === opt.value
+                    ? "bg-[var(--primary)] text-white"
+                    : "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--border)]"
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {radiusKm > 0 && (
+            <input
+              type="range"
+              min={1}
+              max={50}
+              value={radiusKm}
+              onChange={(e) => setRadiusKm(Number(e.target.value))}
+              className="w-full accent-[var(--primary)]"
+            />
+          )}
         </div>
 
         <div>

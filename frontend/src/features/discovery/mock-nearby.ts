@@ -2,6 +2,13 @@ export interface MockNearbyPerson {
   id: string;
   displayName: string;
   age: number;
+  gender?: string;
+  city?: string;
+  areaLabel?: string;
+  profession?: string;
+  education?: string;
+  languages?: string[];
+  availabilityStatus?: string;
   distanceLabel: string;
   distanceKm: number;
   interests: string[];
@@ -22,6 +29,13 @@ export const MOCK_NEARBY_PEOPLE: MockNearbyPerson[] = [
     id: "preview-aarav",
     displayName: "Aarav",
     age: 24,
+    gender: "Male",
+    city: "Bengaluru",
+    areaLabel: "Indiranagar",
+    profession: "Product Engineer",
+    education: "IIIT Bangalore",
+    languages: ["English", "Hindi", "Kannada"],
+    availabilityStatus: "Up for coffee this evening",
     distanceLabel: "~1.2 km away",
     distanceKm: 1.2,
     interests: ["Tech", "Coffee", "Startups"],
@@ -35,6 +49,13 @@ export const MOCK_NEARBY_PEOPLE: MockNearbyPerson[] = [
     id: "preview-diya",
     displayName: "Diya",
     age: 23,
+    gender: "Female",
+    city: "Mumbai",
+    areaLabel: "Bandra West",
+    profession: "Visual Storyteller",
+    education: "St. Xavier's College",
+    languages: ["English", "Hindi", "Marathi"],
+    availabilityStatus: "Photo walk this Saturday",
     distanceLabel: "~1.3 km away",
     distanceKm: 1.3,
     interests: ["Photography", "Music", "Travel"],
@@ -48,6 +69,13 @@ export const MOCK_NEARBY_PEOPLE: MockNearbyPerson[] = [
     id: "preview-meera",
     displayName: "Meera",
     age: 22,
+    gender: "Female",
+    city: "Pune",
+    areaLabel: "Koregaon Park",
+    profession: "UX Researcher",
+    education: "NID Ahmedabad",
+    languages: ["English", "Hindi", "Marathi"],
+    availabilityStatus: "Book club host",
     distanceLabel: "~1.4 km away",
     distanceKm: 1.4,
     interests: ["Art", "Reading", "Coffee"],
@@ -61,6 +89,13 @@ export const MOCK_NEARBY_PEOPLE: MockNearbyPerson[] = [
     id: "preview-kabir",
     displayName: "Kabir",
     age: 24,
+    gender: "Male",
+    city: "Hyderabad",
+    areaLabel: "Jubilee Hills",
+    profession: "Full-Stack Developer",
+    education: "BITS Pilani",
+    languages: ["English", "Hindi", "Telugu"],
+    availabilityStatus: "Badminton & board games",
     distanceLabel: "~1.6 km away",
     distanceKm: 1.6,
     interests: ["Programming", "Gaming", "Fitness"],
@@ -74,6 +109,13 @@ export const MOCK_NEARBY_PEOPLE: MockNearbyPerson[] = [
     id: "preview-rohan",
     displayName: "Rohan",
     age: 25,
+    gender: "Male",
+    city: "Delhi NCR",
+    areaLabel: "Hauz Khas",
+    profession: "Startup Operator",
+    education: "DTU Delhi",
+    languages: ["English", "Hindi", "Punjabi"],
+    availabilityStatus: "Morning run club",
     distanceLabel: "~1.5 km away",
     distanceKm: 1.5,
     interests: ["Trekking", "Startups", "Photography"],
@@ -87,6 +129,13 @@ export const MOCK_NEARBY_PEOPLE: MockNearbyPerson[] = [
     id: "preview-priya",
     displayName: "Priya",
     age: 24,
+    gender: "Female",
+    city: "Chennai",
+    areaLabel: "Adyar",
+    profession: "Product Designer",
+    education: "Anna University",
+    languages: ["English", "Tamil", "Hindi"],
+    availabilityStatus: "Live acoustic jam on Friday",
     distanceLabel: "~1.8 km away",
     distanceKm: 1.8,
     interests: ["Photography", "Music", "Startups"],

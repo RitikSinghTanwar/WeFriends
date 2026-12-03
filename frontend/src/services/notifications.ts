@@ -7,6 +7,7 @@ export const notificationTypeSchema = z.enum([
   "DIRECT_MESSAGE",
   "POST_COMMENT",
   "POST_LIKE",
+  "PROFILE_LIKE",
 ]);
 
 export const notificationViewSchema = z.object({

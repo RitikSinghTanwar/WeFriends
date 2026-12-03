@@ -5,6 +5,7 @@ import com.nearmefriends.api.common.SocialEvents.FriendRequestAcceptedEvent;
 import com.nearmefriends.api.common.SocialEvents.FriendRequestSentEvent;
 import com.nearmefriends.api.common.SocialEvents.PostCommentedEvent;
 import com.nearmefriends.api.common.SocialEvents.PostLikedEvent;
+import com.nearmefriends.api.common.SocialEvents.ProfileLikedByUserEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -81,6 +82,19 @@ public class NotificationEventListener {
             event.postId(),
             "New reaction on your post",
             "Liked your post."
+        );
+    }
+
+    @EventListener
+    public void onProfileLiked(ProfileLikedByUserEvent event) {
+        notificationService.createAndDeliver(
+            event.targetUserId(),
+            event.actorId(),
+            NotificationType.PROFILE_LIKE,
+            "USER",
+            event.actorId(),
+            "Liked your profile",
+            "Liked your profile on Discover. Tap to view."
         );
     }
 }

@@ -7,6 +7,7 @@ export interface ToastMessage {
   title: string;
   description?: string;
   variant?: "default" | "info" | "warning";
+  href?: string;
 }
 
 const THEME_STORAGE_KEY = "doodle_theme";

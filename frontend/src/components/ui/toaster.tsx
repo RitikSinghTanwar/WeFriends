@@ -1,9 +1,12 @@
 "use client";
 
-import { Info, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowUpRight, Info, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
 
 export function Toaster() {
+  const router = useRouter();
   const toasts = useUiStore((state) => state.toasts);
   const dismissToast = useUiStore((state) => state.dismissToast);
 
@@ -17,7 +20,28 @@ export function Toaster() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-4 shadow-lg backdrop-blur"
+          role={toast.href ? "button" : undefined}
+          tabIndex={toast.href ? 0 : undefined}
+          onClick={() => {
+            if (!toast.href) return;
+            const target = toast.href;
+            dismissToast(toast.id);
+            router.push(target);
+          }}
+          onKeyDown={(event) => {
+            if (!toast.href) return;
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              const target = toast.href;
+              dismissToast(toast.id);
+              router.push(target);
+            }
+          }}
+          className={cn(
+            "pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-4 shadow-lg backdrop-blur transition",
+            toast.href &&
+              "cursor-pointer hover:border-[var(--primary)]/50 hover:shadow-xl"
+          )}
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
           <div className="flex-1 text-sm">
@@ -29,10 +53,18 @@ export function Toaster() {
                 {toast.description}
               </p>
             )}
+            {toast.href && (
+              <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)]">
+                View <ArrowUpRight className="h-3 w-3" />
+              </span>
+            )}
           </div>
           <button
             type="button"
-            onClick={() => dismissToast(toast.id)}
+            onClick={(event) => {
+              event.stopPropagation();
+              dismissToast(toast.id);
+            }}
             aria-label="Dismiss notification"
             className="rounded-full p-1 text-slate-400 hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
           >

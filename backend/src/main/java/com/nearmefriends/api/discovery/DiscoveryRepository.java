@@ -29,8 +29,49 @@ public class DiscoveryRepository {
         ProfileVisibility profileVisibility,
         double exactLatitude,
         double exactLongitude,
-        double exactDistanceMeters
+        double exactDistanceMeters,
+        String gender,
+        String profession,
+        String education,
+        List<String> languages,
+        String viewerReaction
     ) {
+        public RawNearbyCandidate(
+            UUID userId,
+            String displayName,
+            LocalDate dateOfBirth,
+            boolean showAge,
+            String bio,
+            String avatarKey,
+            String areaLabel,
+            String city,
+            String availabilityStatus,
+            ProfileVisibility profileVisibility,
+            double exactLatitude,
+            double exactLongitude,
+            double exactDistanceMeters
+        ) {
+            this(
+                userId,
+                displayName,
+                dateOfBirth,
+                showAge,
+                bio,
+                avatarKey,
+                areaLabel,
+                city,
+                availabilityStatus,
+                profileVisibility,
+                exactLatitude,
+                exactLongitude,
+                exactDistanceMeters,
+                null,
+                null,
+                null,
+                List.of(),
+                null
+            );
+        }
     }
 
     public record RawDirectoryCandidate(
@@ -61,7 +102,70 @@ public class DiscoveryRepository {
         Instant now,
         int limit
     ) {
-        return jdbcClient.sql("""
+        return findNearbyCandidates(viewerId, viewerLat, viewerLon, radiusMeters, now, limit, false);
+    }
+
+    public List<RawNearbyCandidate> findNearbyCandidates(
+        UUID viewerId,
+        double viewerLat,
+        double viewerLon,
+        double radiusMeters,
+        Instant now,
+        int limit,
+        boolean globalScope
+    ) {
+        String sql = globalScope
+            ? """
+            SELECT
+                u.id AS user_id,
+                COALESCE(up.display_name, u.full_name) AS display_name,
+                u.date_of_birth,
+                COALESCE(up.show_age, TRUE) AS show_age,
+                up.bio,
+                up.avatar_key,
+                up.area_label,
+                COALESCE(up.city, u.city) AS city,
+                up.availability_status,
+                COALESCE(ps.profile_visibility, 'PUBLIC_NEARBY') AS profile_visibility,
+                COALESCE(ST_Y(ul.location::geometry), 0.0) AS exact_lat,
+                COALESCE(ST_X(ul.location::geometry), 0.0) AS exact_lon,
+                CASE
+                    WHEN ul.location IS NOT NULL THEN ST_Distance(
+                        ul.location,
+                        ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
+                    )
+                    ELSE -1.0
+                END AS exact_distance_meters,
+                up.gender,
+                up.profession,
+                up.education,
+                COALESCE((
+                    SELECT string_agg(val, E'\\n')
+                    FROM jsonb_array_elements_text(COALESCE(up.languages, '[]'::jsonb)) val
+                ), '') AS languages_joined,
+                pr.reaction AS viewer_reaction
+            FROM users u
+            LEFT JOIN user_locations ul ON ul.user_id = u.id AND ul.expires_at > :now
+            LEFT JOIN location_sharing_preferences lsp ON lsp.user_id = u.id
+            LEFT JOIN user_profiles up ON up.user_id = u.id
+            LEFT JOIN privacy_settings ps ON ps.user_id = u.id
+            LEFT JOIN profile_reactions pr ON pr.actor_id = :viewerId AND pr.target_user_id = u.id
+            WHERE u.id <> :viewerId
+              AND u.status = 'ACTIVE'
+              AND COALESCE(ps.discoverable, TRUE) = TRUE
+              AND COALESCE(ps.profile_visibility, 'PUBLIC_NEARBY') <> 'PRIVATE'
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks ub
+                  WHERE (ub.blocker_id = :viewerId AND ub.blocked_id = u.id)
+                     OR (ub.blocker_id = u.id AND ub.blocked_id = :viewerId)
+              )
+            ORDER BY (pr.reaction IS NULL) DESC,
+                     CASE WHEN ul.location IS NOT NULL THEN 0 ELSE 1 END ASC,
+                     exact_distance_meters ASC,
+                     u.created_at DESC
+            LIMIT :limit
+            """
+            : """
             SELECT
                 u.id AS user_id,
                 COALESCE(up.display_name, u.full_name) AS display_name,
@@ -78,12 +182,21 @@ public class DiscoveryRepository {
                 ST_Distance(
                     ul.location,
                     ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
-                ) AS exact_distance_meters
+                ) AS exact_distance_meters,
+                up.gender,
+                up.profession,
+                up.education,
+                COALESCE((
+                    SELECT string_agg(val, E'\\n')
+                    FROM jsonb_array_elements_text(COALESCE(up.languages, '[]'::jsonb)) val
+                ), '') AS languages_joined,
+                pr.reaction AS viewer_reaction
             FROM user_locations ul
             JOIN users u ON u.id = ul.user_id
             JOIN location_sharing_preferences lsp ON lsp.user_id = u.id
             LEFT JOIN user_profiles up ON up.user_id = u.id
             LEFT JOIN privacy_settings ps ON ps.user_id = u.id
+            LEFT JOIN profile_reactions pr ON pr.actor_id = :viewerId AND pr.target_user_id = u.id
             WHERE u.id <> :viewerId
               AND u.status = 'ACTIVE'
               AND ul.expires_at > :now
@@ -100,31 +213,67 @@ public class DiscoveryRepository {
                     ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
                     :radiusMeters
                   )
-            ORDER BY exact_distance_meters ASC
+            ORDER BY (pr.reaction IS NULL) DESC, exact_distance_meters ASC
             LIMIT :limit
-            """)
+            """;
+
+        return jdbcClient.sql(sql)
             .param("viewerId", viewerId)
             .param("lon", viewerLon)
             .param("lat", viewerLat)
             .param("radiusMeters", radiusMeters)
             .param("now", java.sql.Timestamp.from(now))
             .param("limit", limit)
-            .query((rs, rowNum) -> new RawNearbyCandidate(
-                rs.getObject("user_id", UUID.class),
-                rs.getString("display_name"),
-                rs.getDate("date_of_birth").toLocalDate(),
-                rs.getBoolean("show_age"),
-                rs.getString("bio"),
-                rs.getString("avatar_key"),
-                rs.getString("area_label"),
-                rs.getString("city"),
-                rs.getString("availability_status"),
-                ProfileVisibility.valueOf(rs.getString("profile_visibility")),
-                rs.getDouble("exact_lat"),
-                rs.getDouble("exact_lon"),
-                rs.getDouble("exact_distance_meters")
-            ))
+            .query((rs, rowNum) -> {
+                String langsRaw = rs.getString("languages_joined");
+                List<String> languages = (langsRaw == null || langsRaw.isBlank())
+                    ? List.of()
+                    : List.of(langsRaw.split("\n"));
+                return new RawNearbyCandidate(
+                    rs.getObject("user_id", UUID.class),
+                    rs.getString("display_name"),
+                    rs.getDate("date_of_birth").toLocalDate(),
+                    rs.getBoolean("show_age"),
+                    rs.getString("bio"),
+                    rs.getString("avatar_key"),
+                    rs.getString("area_label"),
+                    rs.getString("city"),
+                    rs.getString("availability_status"),
+                    ProfileVisibility.valueOf(rs.getString("profile_visibility")),
+                    rs.getDouble("exact_lat"),
+                    rs.getDouble("exact_lon"),
+                    rs.getDouble("exact_distance_meters"),
+                    rs.getString("gender"),
+                    rs.getString("profession"),
+                    rs.getString("education"),
+                    languages,
+                    rs.getString("viewer_reaction")
+                );
+            })
             .list();
+    }
+
+    public boolean isActiveUser(UUID userId) {
+        Integer count = jdbcClient.sql("""
+            SELECT COUNT(*) FROM users WHERE id = :userId AND status = 'ACTIVE'
+            """)
+            .param("userId", userId)
+            .query(Integer.class)
+            .single();
+        return count != null && count > 0;
+    }
+
+    public void upsertProfileReaction(UUID actorId, UUID targetUserId, String reaction) {
+        jdbcClient.sql("""
+            INSERT INTO profile_reactions (actor_id, target_user_id, reaction, created_at, updated_at)
+            VALUES (:actorId, :targetUserId, :reaction, NOW(), NOW())
+            ON CONFLICT (actor_id, target_user_id)
+            DO UPDATE SET reaction = EXCLUDED.reaction, updated_at = NOW()
+            """)
+            .param("actorId", actorId)
+            .param("targetUserId", targetUserId)
+            .param("reaction", reaction)
+            .update();
     }
 
     public List<RawDirectoryCandidate> findDiscoverablePeople(

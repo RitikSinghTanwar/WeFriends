@@ -504,6 +504,21 @@ export default function DiscoverPage() {
         )}
       </div>
 
+      {/* Map/Cards toggle — right after radius dropdown */}
+      <button
+        type="button"
+        onClick={() => setDiscoveryView(discoveryView === "map" ? "cards" : "map")}
+        aria-label={discoveryView === "map" ? "Switch to Cards" : "Switch to Map"}
+        data-testid="toggle-discovery-view"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
+      >
+        {discoveryView === "map" ? (
+          <><LayoutGrid className="h-3.5 w-3.5 text-[var(--primary)]" />Cards</>
+        ) : (
+          <><MapIcon className="h-3.5 w-3.5 text-[var(--primary)]" />Map</>
+        )}
+      </button>
+
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {quickChips.map((chip) => {
           const active = selectedInterest.toLowerCase() === chip.toLowerCase();
@@ -523,26 +538,6 @@ export default function DiscoverPage() {
             </button>
           );
         })}
-
-        <button
-          type="button"
-          onClick={() => setDiscoveryView(discoveryView === "map" ? "cards" : "map")}
-          aria-label={discoveryView === "map" ? "Cards" : "Map"}
-          data-testid="toggle-discovery-view"
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
-        >
-          {discoveryView === "map" ? (
-            <>
-              <LayoutGrid className="h-3.5 w-3.5 text-[var(--primary)]" />
-              Cards
-            </>
-          ) : (
-            <>
-              <MapIcon className="h-3.5 w-3.5 text-[var(--primary)]" />
-              Map
-            </>
-          )}
-        </button>
       </div>
     </div>
   );

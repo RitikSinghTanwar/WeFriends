@@ -45,6 +45,8 @@ export function CallOverlay() {
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [nowMs, setNowMs] = useState<number>(0);
+  const [remoteVideoMuted, setRemoteVideoMuted] = useState(false);
+  const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
 
   useEffect(() => {
     if (status !== "connected" || !connectedAt) return;
@@ -67,6 +69,37 @@ export function CallOverlay() {
     if (!el) return;
     el.srcObject = localStream ?? null;
   }, [localStream]);
+
+  // Track remote video track live/mute state in stable state (no inline getVideoTracks() on render)
+  useEffect(() => {
+    if (!remoteStream) {
+      setHasRemoteVideo(false);
+      setRemoteVideoMuted(false);
+      return;
+    }
+    const tracks = remoteStream.getVideoTracks();
+    if (tracks.length === 0) {
+      setHasRemoteVideo(false);
+      return;
+    }
+    const update = () => {
+      const live = tracks.some((t) => t.readyState === "live");
+      const muted = tracks.some((t) => t.muted || !t.enabled);
+      setHasRemoteVideo(live);
+      setRemoteVideoMuted(muted);
+    };
+    update();
+    tracks.forEach((t) => {
+      t.addEventListener("mute", update);
+      t.addEventListener("unmute", update);
+      t.addEventListener("ended", update);
+    });
+    return () => tracks.forEach((t) => {
+      t.removeEventListener("mute", update);
+      t.removeEventListener("unmute", update);
+      t.removeEventListener("ended", update);
+    });
+  }, [remoteStream]);
 
   const remoteVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
     remoteVideoRef.current = el;
@@ -104,11 +137,8 @@ export function CallOverlay() {
             ? "Connecting..."
             : formatDuration(elapsedSeconds);
 
-  const hasRemoteVideoTrack = Boolean(
-    isVideo &&
-      remoteStream &&
-      remoteStream.getVideoTracks().some((t) => t.readyState === "live")
-  );
+  const showRemoteVideo = isVideo && hasRemoteVideo && !remoteVideoMuted;
+  const showRemoteAvatar = !showRemoteVideo;
 
   return (
     <div
@@ -137,36 +167,37 @@ export function CallOverlay() {
         {isVideo ? (
           <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-zinc-900" style={{ minHeight: 0 }}>
 
-            {/* Remote video — fills entire screen */}
+            {/* Remote video — always mounted, opacity-toggled to avoid remount flash */}
             <video
               ref={remoteVideoCallbackRef}
               autoPlay
               playsInline
               className={cn(
-                "h-full w-full object-cover",
-                hasRemoteVideoTrack ? "opacity-100" : "opacity-0"
+                "h-full w-full object-cover transition-opacity duration-300",
+                showRemoteVideo ? "opacity-100" : "opacity-0"
               )}
             />
 
-            {/* Remote avatar fallback when no remote video yet */}
-            {!hasRemoteVideoTrack && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
-                <div className="relative flex items-center justify-center">
-                  {(status === "incoming" || status === "calling" || status === "ringing") && (
-                    <span className="wefriends-center-pulse absolute h-28 w-28 rounded-full bg-violet-500/30" />
-                  )}
-                  <Avatar
-                    src={peer.avatarUrl}
-                    name={peer.displayName}
-                    className="relative h-24 w-24 text-2xl ring-4 ring-white/15"
-                  />
-                </div>
-                <div>
-                  <p className="text-xl font-bold text-white">{peer.displayName}</p>
-                  <p className="mt-1 text-sm text-zinc-300">{statusLabel}</p>
-                </div>
+            {/* Remote avatar fallback — always in DOM, opacity-toggled */}
+            <div className={cn(
+              "absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center transition-opacity duration-300",
+              showRemoteAvatar ? "opacity-100" : "opacity-0 pointer-events-none"
+            )}>
+              <div className="relative flex items-center justify-center">
+                {(status === "incoming" || status === "calling" || status === "ringing") && (
+                  <span className="wefriends-center-pulse absolute h-28 w-28 rounded-full bg-violet-500/30" />
+                )}
+                <Avatar
+                  src={peer.avatarUrl ?? null}
+                  name={peer.displayName}
+                  className="relative h-24 w-24 text-2xl ring-4 ring-white/15"
+                />
               </div>
-            )}
+              <div>
+                <p className="text-xl font-bold text-white">{peer.displayName}</p>
+                <p className="mt-1 text-sm text-zinc-300">{remoteVideoMuted ? "Camera off" : statusLabel}</p>
+              </div>
+            </div>
 
             {/* Top-left peer pill — always visible */}
             <div className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full border border-white/10 bg-black/55 px-3.5 py-1.5 backdrop-blur-md">
@@ -179,24 +210,25 @@ export function CallOverlay() {
 
             {/* Top-right local PiP — always visible */}
             <div className="absolute right-4 top-4 z-10 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-zinc-900 shadow-xl sm:h-44 sm:w-32">
-              {(!localStream || cameraOff) ? (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
-                  <Avatar
-                    src={null}
-                    name={currentUser?.fullName ?? "You"}
-                    className="h-12 w-12 text-sm"
-                  />
-                  {cameraOff && <CameraOff className="h-4 w-4 mt-1" />}
-                </div>
-              ) : (
-                <video
-                  ref={localVideoCallbackRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className="h-full w-full -scale-x-100 object-cover"
-                />
-              )}
+              {/* Avatar fallback — shown when camera off; kept in DOM always to avoid remount flash */}
+              <div className={cn(
+                "absolute inset-0 flex flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400 transition-opacity duration-200",
+                (!localStream || cameraOff) ? "opacity-100" : "opacity-0 pointer-events-none"
+              )}>
+                <Avatar src={null} name={currentUser?.fullName ?? "You"} className="h-12 w-12 text-sm" />
+                {cameraOff && <CameraOff className="h-4 w-4 mt-1" />}
+              </div>
+              {/* Video — always mounted, hidden via opacity when camera off */}
+              <video
+                ref={localVideoCallbackRef}
+                autoPlay
+                playsInline
+                muted
+                className={cn(
+                  "h-full w-full -scale-x-100 object-cover transition-opacity duration-200",
+                  (!localStream || cameraOff) ? "opacity-0" : "opacity-100"
+                )}
+              />
             </div>
 
             {/* Bottom control dock — always visible, no auto-hide */}

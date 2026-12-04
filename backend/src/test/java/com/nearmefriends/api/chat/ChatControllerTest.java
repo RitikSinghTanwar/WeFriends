@@ -71,7 +71,7 @@ class ChatControllerTest {
 
         ConversationSummary summary = new ConversationSummary(
             convId,
-            new ChatPeerSummary(peerId, "Diya", null, true),
+            new ChatPeerSummary(peerId, "Diya", null, null, true),
             "Hey!",
             Instant.now(),
             1
@@ -156,7 +156,7 @@ class ChatControllerTest {
 
         ConversationSummary acceptedSummary = new ConversationSummary(
             convId,
-            new ChatPeerSummary(peerId, "Diya", null, true),
+            new ChatPeerSummary(peerId, "Diya", null, null, true),
             "Hey!",
             Instant.now(),
             0,

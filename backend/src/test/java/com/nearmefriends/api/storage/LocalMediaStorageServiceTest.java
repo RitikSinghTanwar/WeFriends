@@ -19,7 +19,6 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -33,7 +32,8 @@ class LocalMediaStorageServiceTest {
     @BeforeEach
     void setUp() {
         storageService = new LocalMediaStorageService(
-            new StorageProperties(tempDir.toString(), 1024 * 1024L)
+            new StorageProperties(tempDir.toString(), 1024 * 1024L),
+            null
         );
     }
 
@@ -95,8 +95,6 @@ class LocalMediaStorageServiceTest {
     @SuppressWarnings("unchecked")
     void fallsBackToDatabaseMediaWhenDiskFileIsMissing() {
         StoredMediaRepository repo = mock(StoredMediaRepository.class);
-        ObjectProvider<StoredMediaRepository> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(repo);
 
         StoredMediaEntity stored = new StoredMediaEntity();
         stored.setObjectKey("avatar-db-only.png");
@@ -106,7 +104,7 @@ class LocalMediaStorageServiceTest {
 
         LocalMediaStorageService dbBacked = new LocalMediaStorageService(
             new StorageProperties(tempDir.toString(), 1024 * 1024L),
-            provider
+            repo
         );
 
         var loaded = dbBacked.loadMedia("avatar-db-only.png");

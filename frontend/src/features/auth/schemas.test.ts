@@ -21,7 +21,9 @@ describe("registerSchema validation and password policy", () => {
   it("accepts simple registration input without age gate", () => {
     const result = registerSchema.safeParse({
       fullName: "Aarav Sharma",
+      username: "aarav_sharma",
       email: "aarav@example.com",
+      dateOfBirth: "2000-01-01",
       city: "Bengaluru",
       password: "Password123!",
       confirmPassword: "Password123!",

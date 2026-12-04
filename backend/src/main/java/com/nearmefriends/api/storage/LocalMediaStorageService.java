@@ -14,7 +14,6 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
@@ -33,19 +32,8 @@ public class LocalMediaStorageService implements MediaStorageService {
     private final long maxProfilePhotoBytes;
     private final StoredMediaRepository storedMediaRepository;
 
-    public LocalMediaStorageService(StorageProperties storageProperties) {
-        this(storageProperties, (StoredMediaRepository) null);
-    }
-
     @Autowired
     public LocalMediaStorageService(
-        StorageProperties storageProperties,
-        ObjectProvider<StoredMediaRepository> storedMediaRepositoryProvider
-    ) {
-        this(storageProperties, storedMediaRepositoryProvider != null ? storedMediaRepositoryProvider.getIfAvailable() : null);
-    }
-
-    private LocalMediaStorageService(
         StorageProperties storageProperties,
         StoredMediaRepository storedMediaRepository
     ) {

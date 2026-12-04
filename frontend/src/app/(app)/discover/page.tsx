@@ -93,6 +93,10 @@ export default function DiscoverPage() {
   const queryClient = useQueryClient();
   const discoveryView = useUiStore((state) => state.discoveryView);
   const setDiscoveryView = useUiStore((state) => state.setDiscoveryView);
+  const discoveryRadiusKm = useUiStore((state) => state.discoveryRadiusKm);
+  const setDiscoveryRadiusKm = useUiStore((state) => state.setDiscoveryRadiusKm);
+  const discoverySelectedInterest = useUiStore((state) => state.discoverySelectedInterest);
+  const setDiscoverySelectedInterest = useUiStore((state) => state.setDiscoverySelectedInterest);
   const setDrawerOpen = useUiStore((state) => state.setNavDrawerOpen);
   const pushToast = useUiStore((state) => state.pushToast);
 
@@ -100,8 +104,8 @@ export default function DiscoverPage() {
   const isAuthenticated = Boolean(currentUser);
 
   const [query, setQuery] = useState("");
-  const [selectedInterest, setSelectedInterest] = useState("All");
-  const [radiusKm, setRadiusKm] = useState<number>(5);
+  const [radiusKm, setRadiusKm] = [discoveryRadiusKm, setDiscoveryRadiusKm];
+  const [selectedInterest, setSelectedInterest] = [discoverySelectedInterest, setDiscoverySelectedInterest];
   const [radiusMenuOpen, setRadiusMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<NearbyMapMarkerDto | null>(null);

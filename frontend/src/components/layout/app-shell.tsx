@@ -106,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : "min-h-screen overflow-x-clip pb-24"
       )}
     >
-      {!isDiscoverMap && (
+      {!isDiscoverMap && !hideBottomNav && (
         <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)]/70 bg-[var(--surface)]/90 backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
             <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">

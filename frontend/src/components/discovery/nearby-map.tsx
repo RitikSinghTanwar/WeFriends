@@ -59,13 +59,6 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
-
 function createGeoCircle(
   lat: number,
   lng: number,
@@ -149,16 +142,15 @@ function createPersonPinElement(
   const resolvedAvatar = marker.avatarUrl
     ? resolveBackendMediaUrl(marker.avatarUrl)
     : dicebearUrl(marker.displayName, marker.gender);
-  const labelName = escapeHtml(marker.displayName.split(" ")[0] ?? marker.displayName);
 
   const haloHtml = isSelected
     ? `<span class="absolute -inset-2 rounded-full border-2 border-[#7c5dfa]/65 bg-[#7c5dfa]/15 shadow-lg transition-transform duration-150"></span>`
     : `<span class="absolute -inset-1 rounded-full bg-white/40 opacity-0 transition group-hover:opacity-100"></span>`;
 
-  // Always show image (real photo or DiceBear SVG); initials only if both fail
-  const initials = escapeHtml(getInitials(marker.displayName));
-  const fallbackHtml = `<span class="flex h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`;
-  const innerHtml = `<img src="${escapeHtml(resolvedAvatar ?? "")}" alt="${labelName}" class="h-full w-full rounded-full object-cover" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex'" /><span class="hidden h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`;
+  // Always show avatar (real photo or DiceBear SVG) as CSS background — avoids
+  // onerror firing on SVG img tags inside MapLibre DOM markers.
+  const avatarCss = `background-image: url('${escapeHtml(resolvedAvatar ?? "")}'); background-size: cover; background-position: center;`;
+  const innerHtml = `<div class="h-full w-full rounded-full" style="${avatarCss}"></div>`;
 
   btn.innerHTML = `
     <div class="relative flex h-10 w-10 items-center justify-center transition-transform duration-150 ${

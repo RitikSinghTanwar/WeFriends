@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -15,7 +15,6 @@ import {
   ArrowLeft,
   Check,
   CheckCheck,
-  Flag,
   Loader2,
   MessageCircle,
   MessageSquarePlus,
@@ -23,13 +22,11 @@ import {
   Reply,
   Search,
   Send,
-  ShieldAlert,
   Video,
   Wifi,
   WifiOff,
   X,
 } from "lucide-react";
-import { ReportModal } from "@/components/safety/report-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -42,7 +39,7 @@ import { useCurrentUser } from "@/hooks/use-auth";
 import { useChatStomp } from "@/hooks/use-chat-stomp";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { startCall } from "@/lib/webrtc-call";
+import { startCall, useCallStore, type CallHistoryEntry } from "@/lib/webrtc-call";
 import {
   acceptMessageRequest,
   fetchConversationMessages,
@@ -58,7 +55,6 @@ import {
   type MessageViewDto,
 } from "@/services/chat";
 import { fetchFriends } from "@/services/friendship";
-import { blockUser } from "@/services/safety";
 import { useUiStore } from "@/store/ui-store";
 
 function formatShortTime(iso?: string | null): string {
@@ -260,8 +256,40 @@ function ChatMessageBubble({
   );
 }
 
+function CallHistoryBubble({ entry, isMine }: { entry: CallHistoryEntry; isMine: boolean }) {
+  const Icon = entry.mediaType === "VIDEO" ? Video : Phone;
+  const outcomeLabel =
+    entry.outcome === "ended"
+      ? entry.durationSeconds != null
+        ? `${Math.floor(entry.durationSeconds / 60)}:${String(entry.durationSeconds % 60).padStart(2, "0")}`
+        : "Call ended"
+      : entry.outcome === "declined"
+        ? isMine ? "Call declined" : "You declined"
+        : entry.outcome === "missed"
+          ? isMine ? "Missed call" : "Missed"
+          : isMine ? "No answer" : "Missed call";
+  const isMissed = entry.outcome !== "ended";
+  return (
+    <div className={cn("flex items-center justify-center py-1")}>
+      <div
+        className={cn(
+          "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium",
+          isMissed
+            ? "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
+            : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--muted-foreground)]"
+        )}
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        <span>{outcomeLabel}</span>
+        <span className="opacity-60">{formatShortTime(entry.timestamp)}</span>
+      </div>
+    </div>
+  );
+}
+
 function ChatsWorkspace() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const initialConversationId = searchParams.get("conversationId");
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
@@ -284,8 +312,6 @@ function ChatsWorkspace() {
   >({});
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const [reportUserOpen, setReportUserOpen] = useState(false);
-  const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageViewDto | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
@@ -321,7 +347,10 @@ function ChatsWorkspace() {
     setShowScrollToBottom(false);
     isNearBottomRef.current = true;
     prependAnchorRef.current = null;
-  }, []);
+    if (convId === null && searchParams.get("conversationId")) {
+      router.replace("/chats");
+    }
+  }, [router, searchParams]);
 
   const conversationsQuery = useQuery({
     queryKey: ["conversations"],
@@ -576,9 +605,15 @@ function ChatsWorkspace() {
           };
         });
       }
+      const isUnavailable =
+        errEvent.message?.toLowerCase().includes("no longer available") ||
+        errEvent.message?.toLowerCase().includes("unavailable") ||
+        errEvent.message?.toLowerCase().includes("blocked");
       pushToast({
-        title: "Message not sent",
-        description: errEvent.message || "Please try again.",
+        title: isUnavailable ? "Conversation unavailable" : "Message not sent",
+        description: isUnavailable
+          ? "This conversation is no longer available."
+          : (errEvent.message || "Please try again."),
         variant: "warning",
       });
     },
@@ -683,30 +718,13 @@ function ChatsWorkspace() {
     },
   });
 
-  const blockPeerMutation = useMutation({
-    mutationFn: (peerId: string) => blockUser(peerId),
-    onSuccess: async () => {
-      setConfirmBlockOpen(false);
-      selectConversation(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
-        queryClient.invalidateQueries({ queryKey: ["friends"] }),
-        queryClient.invalidateQueries({ queryKey: ["nearby-cards"] }),
-        queryClient.invalidateQueries({ queryKey: ["social-feed"] }),
-        queryClient.invalidateQueries({ queryKey: ["blocked-users"] }),
-      ]);
-      pushToast({ title: "User blocked", variant: "info" });
-    },
-    onError: (err) => {
-      pushToast({
-        title: "Could not block user",
-        description: err instanceof ApiError ? err.message : "Please try again.",
-        variant: "warning",
-      });
-    },
-  });
-
   const peerTyping = activeId ? Boolean(typingByConv[activeId]) : false;
+
+  const callHistory = useCallStore((s) => s.callHistory);
+  const activeCallHistory = useMemo(
+    () => (activeId ? callHistory.filter((e) => e.conversationId === activeId) : []),
+    [callHistory, activeId]
+  );
 
   const combinedMessages = useMemo(() => {
     const pagedNewestFirst = (messagesQuery.data?.pages ?? []).flatMap(
@@ -980,7 +998,7 @@ function ChatsWorkspace() {
                 {connected ? (
                   <>
                     <Wifi className="h-3 w-3" />
-                    Live
+                    Online
                   </>
                 ) : (
                   <>
@@ -992,7 +1010,7 @@ function ChatsWorkspace() {
             </div>
             <Button type="button" size="sm" onClick={() => setNewChatOpen(true)}>
               <MessageSquarePlus className="h-4 w-4" />
-              New Chat
+              Start Chat
             </Button>
           </div>
 
@@ -1237,26 +1255,7 @@ function ChatsWorkspace() {
                       />
                     </>
                   )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-9 w-9 rounded-xl p-0"
-                    aria-label="Block user"
-                    onClick={() => setConfirmBlockOpen(true)}
-                  >
-                    <ShieldAlert className="h-4 w-4 text-rose-600" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-9 w-9 rounded-xl p-0"
-                    aria-label="Report user"
-                    onClick={() => setReportUserOpen(true)}
-                  >
-                    <Flag className="h-4 w-4" />
-                  </Button>
+
                 </div>
               </div>
 
@@ -1298,17 +1297,26 @@ function ChatsWorkspace() {
                       No messages yet. Send a message below to start chatting.
                     </p>
                   ) : (
-                    combinedMessages.map((msg) => (
-                      <ChatMessageBubble
-                        key={msg.id}
-                        msg={msg}
-                        isMine={msg.senderId === currentUser?.id}
-                        peerDisplayName={activeConversation.peer.displayName}
-                        highlighted={highlightedMsgId === msg.id}
-                        onReply={handleReplySelect}
-                        onJumpToMessage={handleJumpToMessage}
-                      />
-                    ))
+                    <>
+                      {combinedMessages.map((msg) => (
+                        <ChatMessageBubble
+                          key={msg.id}
+                          msg={msg}
+                          isMine={msg.senderId === currentUser?.id}
+                          peerDisplayName={activeConversation.peer.displayName}
+                          highlighted={highlightedMsgId === msg.id}
+                          onReply={handleReplySelect}
+                          onJumpToMessage={handleJumpToMessage}
+                        />
+                      ))}
+                      {activeCallHistory.map((entry) => (
+                        <CallHistoryBubble
+                          key={entry.callId}
+                          entry={entry}
+                          isMine={entry.initiatedByMe}
+                        />
+                      ))}
+                    </>
                   )}
 
                   {peerTyping && (
@@ -1486,7 +1494,7 @@ function ChatsWorkspace() {
         open={newChatOpen}
         onClose={() => setNewChatOpen(false)}
         title="Start a Conversation"
-        description="Choose a friend to message directly."
+        description="Choose a friend to start chatting with."
       >
         <div className="max-h-72 space-y-2 overflow-y-auto">
           {friendsQuery.isLoading ? (
@@ -1528,46 +1536,7 @@ function ChatsWorkspace() {
         </div>
       </Modal>
 
-      {activeConversation && (
-        <>
-          <ReportModal
-            open={reportUserOpen}
-            onClose={() => setReportUserOpen(false)}
-            targetType="USER"
-            targetId={activeConversation.peer.userId}
-            title={`Report ${activeConversation.peer.displayName}`}
-          />
 
-          <Modal
-            open={confirmBlockOpen}
-            onClose={() => setConfirmBlockOpen(false)}
-            title={`Block ${activeConversation.peer.displayName}?`}
-            description="Blocking removes any friendship and hides you from each other across discovery, feed, requests, and chat."
-          >
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirmBlockOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={blockPeerMutation.isPending}
-                onClick={() =>
-                  blockPeerMutation.mutate(activeConversation.peer.userId)
-                }
-              >
-                Block User
-              </Button>
-            </div>
-          </Modal>
-        </>
-      )}
     </div>
   );
 }

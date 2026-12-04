@@ -23,6 +23,16 @@ export interface CallPeerInfo {
   avatarUrl?: string | null;
 }
 
+export interface CallHistoryEntry {
+  conversationId: string;
+  callId: string;
+  mediaType: CallMediaType;
+  outcome: "ended" | "declined" | "missed" | "no_answer";
+  durationSeconds: number | null;
+  initiatedByMe: boolean;
+  timestamp: string;
+}
+
 interface CallState {
   status: CallStatus;
   callId: string | null;
@@ -35,6 +45,7 @@ interface CallState {
   cameraOff: boolean;
   connectedAt: number | null;
   errorMessage: string | null;
+  callHistory: CallHistoryEntry[];
 }
 
 const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
@@ -59,6 +70,7 @@ export const useCallStore = create<CallState>(() => ({
   cameraOff: false,
   connectedAt: null,
   errorMessage: null,
+  callHistory: [],
 }));
 
 type StompSignalSender = (
@@ -155,6 +167,27 @@ function clearCallTimers(): void {
     disconnectGraceTimer = null;
   }
   stopRingtone();
+}
+
+function recordCallHistory(outcome: CallHistoryEntry["outcome"]): void {
+  const state = useCallStore.getState();
+  if (!state.conversationId || !state.callId) return;
+  const durationSeconds =
+    outcome === "ended" && state.connectedAt
+      ? Math.floor((Date.now() - state.connectedAt) / 1000)
+      : null;
+  const entry: CallHistoryEntry = {
+    conversationId: state.conversationId,
+    callId: state.callId,
+    mediaType: state.mediaType,
+    outcome,
+    durationSeconds,
+    initiatedByMe: state.status !== "incoming",
+    timestamp: new Date().toISOString(),
+  };
+  useCallStore.setState((prev) => ({
+    callHistory: [entry, ...prev.callHistory].slice(0, 50),
+  }));
 }
 
 function stopMediaStream(stream: MediaStream | null): void {
@@ -416,6 +449,7 @@ export async function startCall(params: {
           description: `${params.peer.displayName} did not answer.`,
           variant: "info",
         });
+        recordCallHistory("no_answer");
         void endCall();
       }
     }, 45000);
@@ -513,6 +547,7 @@ export async function declineIncomingCall(): Promise<void> {
     return;
   }
   const { callId, conversationId, mediaType } = state;
+  recordCallHistory("declined");
   cleanupCallResources();
   await emitSignal(conversationId, {
     callId,
@@ -524,6 +559,11 @@ export async function declineIncomingCall(): Promise<void> {
 export async function endCall(): Promise<void> {
   const state = useCallStore.getState();
   const { callId, conversationId, mediaType } = state;
+  const outcome: CallHistoryEntry["outcome"] =
+    state.status === "calling" || state.status === "ringing"
+      ? "no_answer"
+      : "ended";
+  recordCallHistory(outcome);
   cleanupCallResources();
   if (callId && conversationId) {
     await emitSignal(conversationId, {
@@ -650,6 +690,7 @@ export async function handleIncomingCallSignal(
         description: `${state.peer?.displayName ?? "Your friend"} declined the call.`,
         variant: "info",
       });
+      recordCallHistory("declined");
       cleanupCallResources();
       break;
     }
@@ -659,6 +700,7 @@ export async function handleIncomingCallSignal(
         description: `${state.peer?.displayName ?? "Your friend"} is on another call.`,
         variant: "info",
       });
+      recordCallHistory("missed");
       cleanupCallResources();
       break;
     }
@@ -667,6 +709,7 @@ export async function handleIncomingCallSignal(
         title: "Call ended",
         variant: "info",
       });
+      recordCallHistory("ended");
       cleanupCallResources();
       break;
     }

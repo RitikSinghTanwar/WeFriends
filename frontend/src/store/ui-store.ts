@@ -29,6 +29,8 @@ function applyThemeToDom(theme: AppTheme) {
 interface UiState {
   nearbySharingPreview: boolean;
   discoveryView: "map" | "cards";
+  discoveryRadiusKm: number;
+  discoverySelectedInterest: string;
   isNavDrawerOpen: boolean;
   isChatThreadOpen: boolean;
   activeChatConversationId: string | null;
@@ -37,6 +39,8 @@ interface UiState {
   toasts: ToastMessage[];
   setNearbySharingPreview: (enabled: boolean) => void;
   setDiscoveryView: (view: "map" | "cards") => void;
+  setDiscoveryRadiusKm: (km: number) => void;
+  setDiscoverySelectedInterest: (interest: string) => void;
   setNavDrawerOpen: (open: boolean) => void;
   setChatThreadOpen: (open: boolean) => void;
   setActiveChatConversationId: (conversationId: string | null) => void;
@@ -50,6 +54,8 @@ interface UiState {
 export const useUiStore = create<UiState>((set) => ({
   nearbySharingPreview: true,
   discoveryView: "map",
+  discoveryRadiusKm: 5,
+  discoverySelectedInterest: "All",
   isNavDrawerOpen: false,
   isChatThreadOpen: false,
   activeChatConversationId: null,
@@ -58,6 +64,8 @@ export const useUiStore = create<UiState>((set) => ({
   toasts: [],
   setNearbySharingPreview: (enabled) => set({ nearbySharingPreview: enabled }),
   setDiscoveryView: (view) => set({ discoveryView: view }),
+  setDiscoveryRadiusKm: (km) => set({ discoveryRadiusKm: km }),
+  setDiscoverySelectedInterest: (interest) => set({ discoverySelectedInterest: interest }),
   setNavDrawerOpen: (open) => set({ isNavDrawerOpen: open }),
   setChatThreadOpen: (open) => set({ isChatThreadOpen: open }),
   setActiveChatConversationId: (conversationId) =>

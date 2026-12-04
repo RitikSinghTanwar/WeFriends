@@ -2,23 +2,31 @@
 
 import { useState } from "react";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
+import { dicebearUrl } from "@/lib/dicebear";
 import { cn } from "@/lib/utils";
 
 export function Avatar({
   name,
   src,
+  gender,
   initials,
   className,
-  colorClass = "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200",
+  colorClass,
 }: {
   name: string;
   src?: string | null;
+  gender?: string | null;
   initials?: string;
   className?: string;
   colorClass?: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const resolvedSrc = src?.startsWith("http") ? src : resolveBackendMediaUrl(src);
+
+  // Resolve src: prefer explicit src, fall back to DiceBear
+  const effectiveSrc = src || dicebearUrl(name, gender ?? null);
+  const resolvedSrc = effectiveSrc.startsWith("http")
+    ? effectiveSrc
+    : resolveBackendMediaUrl(effectiveSrc);
   const showImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
 
   if (showImage && resolvedSrc) {
@@ -36,6 +44,7 @@ export function Avatar({
     );
   }
 
+  // Fallback: initials (only reached if DiceBear also fails)
   const computedInitials =
     initials ||
     name
@@ -52,7 +61,7 @@ export function Avatar({
       aria-label={name}
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-[var(--surface)] select-none",
-        colorClass,
+        colorClass ?? "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200",
         className
       )}
     >

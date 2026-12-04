@@ -12,6 +12,7 @@ export interface ProfileCardPerson {
   userId: string;
   displayName: string;
   age?: number | null;
+  gender?: string | null;
   distanceLabel: string;
   bio?: string | null;
   avatarUrl?: string | null;
@@ -39,6 +40,7 @@ export function ProfileCard({
         <Avatar
           src={person.avatarUrl}
           name={person.displayName}
+          gender={person.gender}
           className="h-14 w-14 text-base"
           colorClass={person.avatarColor}
         />

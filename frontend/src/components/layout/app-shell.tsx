@@ -165,6 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Avatar
                   src={myProfile?.avatarUrl}
                   name={currentUser?.fullName ?? "Me"}
+                  gender={myProfile?.gender}
                   initials={currentUser ? undefined : "ME"}
                   className="h-9 w-9 text-xs ring-1 ring-[var(--border)]"
                 />

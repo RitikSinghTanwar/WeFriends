@@ -266,6 +266,7 @@ export function UserProfileClient() {
             <Avatar
               src={profile.avatarUrl}
               name={profile.displayName}
+              gender={profile.gender}
               className="h-20 w-20 text-xl shadow-sm"
             />
 

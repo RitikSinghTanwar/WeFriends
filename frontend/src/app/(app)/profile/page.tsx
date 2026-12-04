@@ -29,7 +29,6 @@ import { CURRENT_USER_QUERY_KEY, useLogoutMutation } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
 import { useGsapReveal } from "@/lib/gsap-animations";
 import { cn } from "@/lib/utils";
-import { dicebearUrl } from "@/lib/dicebear";
 import {
   deleteMyProfilePhoto,
   fetchInterestsCatalog,
@@ -368,8 +367,9 @@ function ProfileContent() {
               <div className="flex items-center gap-4">
                 <div className="relative">
                   <Avatar
-                    src={profile.avatarUrl ?? dicebearUrl(profile.username || profile.userId, profile.gender)}
+                    src={profile.avatarUrl}
                     name={profile.displayName}
+                    gender={profile.gender}
                     className="h-20 w-20 text-xl shadow-sm"
                   />
                   <button
@@ -501,8 +501,9 @@ function ProfileContent() {
           {/* Photo section */}
           <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
             <Avatar
-              src={profile?.avatarUrl ?? dicebearUrl(profile?.username ?? profile?.userId?.toString() ?? "", profile?.gender)}
+              src={profile?.avatarUrl}
               name={profile?.displayName ?? ""}
+              gender={profile?.gender}
               className="h-14 w-14 shrink-0 text-lg shadow-sm"
             />
             <div className="flex flex-wrap gap-2">

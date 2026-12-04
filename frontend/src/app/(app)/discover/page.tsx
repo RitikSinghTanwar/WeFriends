@@ -305,7 +305,7 @@ export default function DiscoverPage() {
 
   const previewMarkers: NearbyMapMarkerDto[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
-    const interest = selectedInterest;
+    const interest = discoverySelectedInterest;
     const radius = debouncedRadius;
     return MOCK_NEARBY_PEOPLE.filter((p) => {
       if (radius > 0 && p.distanceKm > radius) return false;
@@ -331,11 +331,11 @@ export default function DiscoverPage() {
       avatarUrl: null,
       sharedInterests: p.interests.slice(0, 2),
     }));
-  }, [debouncedQuery, debouncedRadius, selectedInterest, fallbackCenter] as const);
+  }, [debouncedQuery, debouncedRadius, discoverySelectedInterest, fallbackCenter]);
 
   const previewStackItems: StackProfileCardItem[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
-    const interest = selectedInterest;
+    const interest = discoverySelectedInterest;
     const radius = debouncedRadius;
     return MOCK_NEARBY_PEOPLE.filter((p) => {
       if (radius > 0 && p.distanceKm > radius) return false;
@@ -369,7 +369,7 @@ export default function DiscoverPage() {
       avatarFallbackClass: p.avatarColor,
       profileHref: "/register",
     }));
-  }, [debouncedQuery, debouncedRadius, selectedInterest] as const);
+  }, [debouncedQuery, debouncedRadius, discoverySelectedInterest]);
 
   const liveStackItems: StackProfileCardItem[] = useMemo(() => {
     return (nearbyCardsQuery.data?.items ?? []).map((person) => ({
@@ -642,6 +642,7 @@ export default function DiscoverPage() {
                 <Avatar
                   src={myProfile?.avatarUrl}
                   name={currentUser?.fullName ?? "Me"}
+                  gender={myProfile?.gender}
                   initials={currentUser ? undefined : "ME"}
                   className="h-8 w-8 text-[11px]"
                 />

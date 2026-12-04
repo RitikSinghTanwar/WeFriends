@@ -337,6 +337,7 @@ export function ProfileCardStack({
                       <Avatar
                         name={person.displayName}
                         src={person.avatarUrl}
+                        gender={person.gender}
                         className={cn("h-20 w-20 text-2xl shadow-lg", person.avatarFallbackClass)}
                       />
                     </div>

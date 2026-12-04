@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   CameraOff,
-  FlipHorizontal,
   Mic,
   MicOff,
   Phone,
@@ -17,7 +16,6 @@ import {
   acceptIncomingCall,
   declineIncomingCall,
   endCall,
-  switchCallCamera,
   toggleCallCamera,
   toggleCallMic,
   useCallStore,
@@ -104,10 +102,6 @@ export function CallOverlay() {
       remoteStream.getVideoTracks().some((t) => t.readyState === "live")
   );
 
-  const hasMultipleCameras =
-    typeof navigator !== "undefined" &&
-    typeof navigator.mediaDevices?.enumerateDevices === "function";
-
   return (
     <div
       role="dialog"
@@ -117,6 +111,7 @@ export function CallOverlay() {
         "fixed inset-0 z-50 flex items-center justify-center",
         isVideo ? "bg-black" : "bg-black/80 p-3 backdrop-blur-md sm:p-6"
       )}
+      style={isVideo ? { height: "100dvh" } : undefined}
     >
       <div
         className={cn(
@@ -125,13 +120,14 @@ export function CallOverlay() {
             ? "h-full w-full flex-col overflow-hidden bg-zinc-950"
             : "w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/15 bg-zinc-950 shadow-2xl"
         )}
+        style={isVideo ? { height: "100dvh" } : undefined}
       >
         {mediaType === "AUDIO" && (
           <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
         )}
 
         {isVideo ? (
-          <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-zinc-900">
+          <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-zinc-900" style={{ minHeight: 0 }}>
 
             {/* Remote video — fills entire screen */}
             <video
@@ -196,7 +192,7 @@ export function CallOverlay() {
             </div>
 
             {/* Bottom control dock — always visible, no auto-hide */}
-            <div className="absolute inset-x-0 bottom-5 z-20 flex justify-center px-4">
+            <div className="absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 pb-[env(safe-area-inset-bottom)]">
               {status === "incoming" ? (
                 <div className="flex items-center justify-center gap-8 rounded-full border border-white/10 bg-black/65 px-7 py-3.5 backdrop-blur-xl">
                   <button
@@ -241,17 +237,6 @@ export function CallOverlay() {
                   >
                     {cameraOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
                   </button>
-
-                  {hasMultipleCameras && localStream && !cameraOff && (
-                    <button
-                      type="button"
-                      onClick={() => void switchCallCamera()}
-                      aria-label="Switch camera"
-                      className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 active:scale-95"
-                    >
-                      <FlipHorizontal className="h-5 w-5" />
-                    </button>
-                  )}
 
                   <button
                     type="button"

@@ -715,6 +715,7 @@ export default function DiscoverPage() {
                       <Avatar
                         src={displayedMarker.avatarUrl}
                         name={displayedMarker.displayName}
+                        gender={displayedMarker.gender}
                         className="h-12 w-12 shrink-0 text-sm ring-2 ring-violet-100"
                       />
                       <div className="min-w-0">

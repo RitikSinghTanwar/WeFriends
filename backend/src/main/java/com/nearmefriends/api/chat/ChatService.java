@@ -580,6 +580,7 @@ public class ChatService {
     ) {
         String displayName = profile != null ? profile.getDisplayName() : peer.getFullName();
         String avatarUrl = profile != null ? mediaStorageService.resolveMediaUrl(profile.getAvatarKey()) : null;
+        String gender = profile != null ? profile.getGender() : null;
         boolean showOnline = (peerPrivacy == null || peerPrivacy.isShowOnlineStatus())
             && presenceService.isOnline(peer.getId());
         String preview = lastMessage != null ? truncate(lastMessage.getBody(), 120) : null;
@@ -591,7 +592,7 @@ public class ChatService {
 
         return new ConversationSummary(
             conversation.getId(),
-            new ChatPeerSummary(peer.getId(), displayName, avatarUrl, showOnline),
+            new ChatPeerSummary(peer.getId(), displayName, avatarUrl, gender, showOnline),
             preview,
             lastAt,
             unreadCount,

@@ -1068,6 +1068,7 @@ function ChatsWorkspace() {
                       <Avatar
                         src={conv.peer.avatarUrl}
                         name={conv.peer.displayName}
+                        gender={conv.peer.gender}
                         className="h-11 w-11 ring-0"
                       />
                       {conv.peer.online && (
@@ -1162,6 +1163,7 @@ function ChatsWorkspace() {
                       <Avatar
                         src={activeConversation.peer.avatarUrl}
                         name={activeConversation.peer.displayName}
+                        gender={activeConversation.peer.gender}
                         className="h-9 w-9 text-xs ring-0"
                       />
                       {activeConversation.peer.online && (

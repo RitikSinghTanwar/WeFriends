@@ -43,6 +43,7 @@ public final class ChatDtos {
         UUID userId,
         String displayName,
         String avatarUrl,
+        String gender,
         boolean online
     ) {
     }

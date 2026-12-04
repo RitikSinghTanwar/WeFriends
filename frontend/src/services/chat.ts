@@ -11,6 +11,7 @@ export const chatPeerSummarySchema = z.object({
   userId: z.string(),
   displayName: z.string(),
   avatarUrl: z.string().nullable().optional(),
+  gender: z.string().nullable().optional(),
   online: z.boolean(),
 });
 

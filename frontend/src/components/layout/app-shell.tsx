@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: myProfile } = useQuery({
     queryKey: ["my-profile"],
     queryFn: fetchMyProfile,
-    enabled: isAuthenticated && !isDiscoverMap,
+    enabled: isAuthenticated,
     retry: false,
   });
 

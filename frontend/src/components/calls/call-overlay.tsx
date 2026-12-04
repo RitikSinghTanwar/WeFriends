@@ -17,6 +17,7 @@ import {
   acceptIncomingCall,
   declineIncomingCall,
   endCall,
+  switchCallCamera,
   toggleCallCamera,
   toggleCallMic,
   useCallStore,
@@ -27,36 +28,6 @@ function formatDuration(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-async function switchCamera(localStream: MediaStream): Promise<void> {
-  const videoTrack = localStream.getVideoTracks()[0];
-  if (!videoTrack) return;
-  try {
-    const settings = videoTrack.getSettings();
-    const nextFacing =
-      settings.facingMode === "environment" ? "user" : "environment";
-    const newStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: nextFacing },
-      audio: false,
-    });
-    const newVideoTrack = newStream.getVideoTracks()[0];
-    if (!newVideoTrack) return;
-    // Replace track in peer connection via sender
-    const senders = (window as unknown as { _rtcSenders?: RTCRtpSender[] })._rtcSenders;
-    if (senders) {
-      const videoSender = senders.find((s) => s.track?.kind === "video");
-      if (videoSender) await videoSender.replaceTrack(newVideoTrack);
-    }
-    // Replace track in local stream
-    localStream.removeTrack(videoTrack);
-    videoTrack.stop();
-    localStream.addTrack(newVideoTrack);
-    // Trigger re-render by updating store
-    useCallStore.setState((prev) => ({ ...prev }));
-  } catch {
-    // Camera switch not supported or permission denied — ignore silently
-  }
 }
 
 export function CallOverlay() {
@@ -124,12 +95,13 @@ export function CallOverlay() {
       : 0;
 
   // Keep srcObject in sync if localStream changes while element is already mounted
+  // Also re-attaches after camera switch (new track added to same stream object)
   useEffect(() => {
     const el = localVideoRef.current;
-    if (!el) return;
-    if (el.srcObject !== localStream) {
-      el.srcObject = localStream;
-    }
+    if (!el || !localStream) return;
+    // Always reassign to pick up new tracks after camera switch
+    el.srcObject = null;
+    el.srcObject = localStream;
   }, [localStream]);
 
   useEffect(() => {
@@ -228,8 +200,8 @@ export function CallOverlay() {
               </div>
             )}
 
-            {/* Top-right local PiP */}
-            {localStream && controlsVisible && (
+            {/* Top-right local PiP — always visible during video call */}
+            {localStream && (
               <div className="absolute right-4 top-4 z-10 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-zinc-900 shadow-xl sm:h-44 sm:w-32">
                 {cameraOff ? (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
@@ -310,7 +282,7 @@ export function CallOverlay() {
                   {hasMultipleCameras && localStream && !cameraOff && (
                     <button
                       type="button"
-                      onClick={() => void switchCamera(localStream)}
+                      onClick={() => void switchCallCamera()}
                       aria-label="Switch camera"
                       className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 active:scale-95"
                     >

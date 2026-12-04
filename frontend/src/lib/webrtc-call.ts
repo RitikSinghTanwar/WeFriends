@@ -594,6 +594,33 @@ export function toggleCallCamera(): void {
   useCallStore.setState({ cameraOff: nextOff });
 }
 
+export async function switchCallCamera(): Promise<void> {
+  const state = useCallStore.getState();
+  const localStream = state.localStream;
+  if (!localStream || !peerConnection) return;
+  const videoTrack = localStream.getVideoTracks()[0];
+  if (!videoTrack) return;
+  try {
+    const settings = videoTrack.getSettings();
+    const nextFacing = settings.facingMode === "environment" ? "user" : "environment";
+    const newStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: nextFacing },
+      audio: false,
+    });
+    const newVideoTrack = newStream.getVideoTracks()[0];
+    if (!newVideoTrack) return;
+    const videoSender = peerConnection.getSenders().find((s) => s.track?.kind === "video");
+    if (videoSender) await videoSender.replaceTrack(newVideoTrack);
+    localStream.removeTrack(videoTrack);
+    videoTrack.stop();
+    localStream.addTrack(newVideoTrack);
+    // Force re-render so localVideoCallbackRef re-attaches the new track
+    useCallStore.setState({ localStream: localStream });
+  } catch {
+    // Camera switch not supported or permission denied
+  }
+}
+
 export async function handleIncomingCallSignal(
   event: CallSignalEventDto
 ): Promise<void> {

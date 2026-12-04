@@ -331,7 +331,7 @@ export default function DiscoverPage() {
       avatarUrl: null,
       sharedInterests: p.interests.slice(0, 2),
     }));
-  }, [debouncedQuery, debouncedRadius, selectedInterest, fallbackCenter]);
+  }, [debouncedQuery, debouncedRadius, selectedInterest, fallbackCenter] as const);
 
   const previewStackItems: StackProfileCardItem[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
@@ -369,7 +369,7 @@ export default function DiscoverPage() {
       avatarFallbackClass: p.avatarColor,
       profileHref: "/register",
     }));
-  }, [debouncedQuery, debouncedRadius, selectedInterest]);
+  }, [debouncedQuery, debouncedRadius, selectedInterest] as const);
 
   const liveStackItems: StackProfileCardItem[] = useMemo(() => {
     return (nearbyCardsQuery.data?.items ?? []).map((person) => ({

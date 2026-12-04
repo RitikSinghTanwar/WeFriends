@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import {
@@ -96,10 +96,14 @@ export function ProfileCardStack({
   if (prevListKey !== profileListKey) {
     setPrevListKey(profileListKey);
     setCurrentIndex(0);
-    dragOffsetRef.current = { x: 0, y: 0 };
     setDragOffsetState({ x: 0, y: 0 });
     setAnimatingReaction(null);
   }
+
+  // Sync ref after state reset — cannot write ref during render
+  useEffect(() => {
+    dragOffsetRef.current = { x: 0, y: 0 };
+  }, [profileListKey]);
 
   const visibleStack = useMemo(
     () => profiles.slice(currentIndex, currentIndex + 3),

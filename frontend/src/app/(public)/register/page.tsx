@@ -16,7 +16,7 @@ import { registerSchema, type RegisterInput } from "@/features/auth/schemas";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
 import { useGsapReveal } from "@/lib/gsap-animations";
-import { loginAccount, registerAccount } from "@/services/auth";
+import { logoutAccount, loginAccount, registerAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
 export default function RegisterPage() {
@@ -52,6 +52,7 @@ export default function RegisterPage() {
       });
       if (res.requiresVerification === false) {
         try {
+          await logoutAccount().catch(() => {});
           const user = await loginAccount({
             email: values.email,
             password: values.password,
@@ -65,6 +66,7 @@ export default function RegisterPage() {
     },
     onSuccess: ({ res, user }) => {
       if (user) {
+        queryClient.clear();
         queryClient.setQueryData(CURRENT_USER_QUERY_KEY, user);
         pushToast({
           title: `Welcome, ${user.fullName}!`,

@@ -10,8 +10,10 @@ import com.nearmefriends.api.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -52,6 +55,12 @@ public class ProfileController {
         @Valid @RequestBody UpdatePrivacyRequest request
     ) {
         return profileService.updateMyPrivacy(principal.userId(), request);
+    }
+
+    @DeleteMapping("/me/profile-photo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteProfilePhoto(@AuthenticationPrincipal AuthenticatedUser principal) {
+        profileService.deleteProfilePhoto(principal.userId());
     }
 
     @PostMapping(value = "/me/profile-photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

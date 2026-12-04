@@ -90,8 +90,14 @@ public class AuthService {
             throw new ConflictException("An account with this email already exists");
         }
 
+        String normalizedUsername = request.username().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
+            throw new ConflictException("Username '" + request.username().trim() + "' is already taken. Please choose another.");
+        }
+
         User user = new User();
         user.setEmail(normalizedEmail);
+        user.setUsername(normalizedUsername);
         user.setFullName(request.fullName().trim());
         user.setCity(request.city() != null && !request.city().isBlank() ? request.city().trim() : null);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
@@ -348,6 +354,7 @@ public class AuthService {
         return new AuthUserResponse(
             user.getId(),
             user.getEmail(),
+            user.getUsername(),
             user.getFullName(),
             user.getCity(),
             user.getStatus(),

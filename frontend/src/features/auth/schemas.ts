@@ -19,7 +19,22 @@ export const registerSchema = z
       .trim()
       .min(2, "Full name must be at least 2 characters")
       .max(100, "Full name is too long"),
+    username: z
+      .string()
+      .trim()
+      .min(3, "Username must be at least 3 characters")
+      .max(30, "Username cannot exceed 30 characters")
+      .regex(/^[a-zA-Z0-9_]+$/, "Only letters, numbers, and underscores allowed"),
     email: z.string().email("Enter a valid email address"),
+    dateOfBirth: z
+      .string()
+      .min(1, "Date of birth is required")
+      .refine((val) => {
+        const dob = new Date(val);
+        if (isNaN(dob.getTime())) return false;
+        const age = Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+        return age >= 18;
+      }, "You must be at least 18 years old to register"),
     city: z.string().trim().max(100, "City name is too long").optional(),
     password: strongPasswordSchema,
     confirmPassword: z.string(),

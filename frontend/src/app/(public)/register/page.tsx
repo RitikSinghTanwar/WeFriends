@@ -41,9 +41,12 @@ export default function RegisterPage() {
     mutationFn: async (values: RegisterInput) => {
       const res = await registerAccount({
         fullName: values.fullName,
+        username: values.username,
         email: values.email,
         password: values.password,
+        dateOfBirth: values.dateOfBirth,
         city: values.city,
+        confirmAdult18Plus: true,
         acceptTerms: values.acceptPolicies,
         acceptPrivacy: values.acceptPolicies,
       });
@@ -122,10 +125,31 @@ export default function RegisterPage() {
               </div>
 
               <div>
+                <label className="mb-1.5 block text-xs font-medium">Username</label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[var(--muted-foreground)]">@</span>
+                  <Input placeholder="aarav_sharma" className="pl-7" {...register("username")} />
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">3–30 chars, letters/numbers/underscores only. Must be unique.</p>
+                {errors.username && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.username.message}</p>
+                )}
+              </div>
+
+              <div>
                 <label className="mb-1.5 block text-xs font-medium">Email address</label>
                 <Input type="email" placeholder="you@example.com" {...register("email")} />
                 {errors.email && (
                   <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium">Date of birth</label>
+                <Input type="date" {...register("dateOfBirth")} />
+                <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">You must be 18 or older. Your real age will be shown on your profile.</p>
+                {errors.dateOfBirth && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.dateOfBirth.message}</p>
                 )}
               </div>
 

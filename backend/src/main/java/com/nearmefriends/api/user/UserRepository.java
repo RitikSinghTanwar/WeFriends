@@ -13,6 +13,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    Optional<User> findByUsernameIgnoreCase(String username);
+
+    boolean existsByUsernameIgnoreCase(String username);
+
     long countByStatus(UserStatus status);
 
     @Query("""
@@ -23,6 +27,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             OR :query = ''
             OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :query, '%'))
             OR LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%'))
+            OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))
             OR LOWER(COALESCE(u.city, '')) LIKE LOWER(CONCAT('%', :query, '%'))
           )
         ORDER BY u.createdAt DESC

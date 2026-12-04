@@ -28,6 +28,9 @@ public class User {
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
 
+    @Column(nullable = false, length = 30, unique = true)
+    private String username;
+
     @Column(length = 100)
     private String city;
 
@@ -87,6 +90,14 @@ public class User {
 
     public void setFullName(String fullName) {
         this.fullName = fullName;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
     }
 
     public String getCity() {

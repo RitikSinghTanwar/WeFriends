@@ -35,6 +35,7 @@ public final class ProfileDtos {
     public record MyProfileResponse(
         UUID userId,
         String email,
+        String username,
         String fullName,
         String displayName,
         String bio,
@@ -57,6 +58,7 @@ public final class ProfileDtos {
         public MyProfileResponse(
             UUID userId,
             String email,
+            String username,
             String fullName,
             String displayName,
             String bio,
@@ -76,7 +78,7 @@ public final class ProfileDtos {
             Instant memberSince
         ) {
             this(
-                userId, email, fullName, displayName, bio, avatarUrl, coverUrl, age, showAge,
+                userId, email, username, fullName, displayName, bio, avatarUrl, coverUrl, age, showAge,
                 city, areaLabel, languages, profession, education, socialLinks, availabilityStatus,
                 interests, privacySettings, memberSince, null
             );

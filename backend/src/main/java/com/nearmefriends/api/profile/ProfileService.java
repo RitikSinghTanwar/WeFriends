@@ -102,6 +102,18 @@ public class ProfileService {
     }
 
     @Transactional
+    public void deleteProfilePhoto(UUID userId) {
+        User user = findActiveUserOrThrow(userId);
+        UserProfile profile = getOrCreateProfile(user);
+        String existingKey = profile.getAvatarKey();
+        if (existingKey != null) {
+            profile.setAvatarKey(null);
+            profileRepository.save(profile);
+            mediaStorageService.deleteMedia(existingKey);
+        }
+    }
+
+    @Transactional
     public PhotoUploadResponse updateProfilePhoto(UUID userId, MultipartFile file) {
         User user = findActiveUserOrThrow(userId);
         UserProfile profile = getOrCreateProfile(user);
@@ -261,6 +273,7 @@ public class ProfileService {
         return new MyProfileResponse(
             user.getId(),
             user.getEmail(),
+            user.getUsername(),
             user.getFullName(),
             profile.getDisplayName(),
             profile.getBio(),

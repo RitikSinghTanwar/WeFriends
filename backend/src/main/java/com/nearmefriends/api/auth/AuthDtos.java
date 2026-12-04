@@ -23,6 +23,14 @@ public final class AuthDtos {
         @Size(min = 2, max = 100, message = "Full name must be between 2 and 100 characters")
         String fullName,
 
+        @NotBlank(message = "Username is required")
+        @Size(min = 3, max = 30, message = "Username must be between 3 and 30 characters")
+        @Pattern(
+            regexp = "^[a-zA-Z0-9_]+$",
+            message = "Username may only contain letters, numbers, and underscores"
+        )
+        String username,
+
         @NotBlank(message = "Email is required")
         @Email(message = "Enter a valid email address")
         String email,
@@ -97,6 +105,7 @@ public final class AuthDtos {
     public record AuthUserResponse(
         UUID id,
         String email,
+        String username,
         String fullName,
         String city,
         UserStatus status,

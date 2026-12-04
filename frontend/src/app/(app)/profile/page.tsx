@@ -13,8 +13,10 @@ import {
   MapPin,
   Settings,
   Sparkles,
+  Trash2,
   User,
 } from "lucide-react";
+import { AvatarCropModal } from "@/components/profile/avatar-crop-modal";
 import { ProfileOnboardingWizard } from "@/components/profile/profile-onboarding-wizard";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +29,9 @@ import { CURRENT_USER_QUERY_KEY, useLogoutMutation } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
 import { useGsapReveal } from "@/lib/gsap-animations";
 import { cn } from "@/lib/utils";
+import { dicebearUrl } from "@/lib/dicebear";
 import {
+  deleteMyProfilePhoto,
   fetchInterestsCatalog,
   fetchMyProfile,
   replaceMyInterests,
@@ -51,6 +55,14 @@ function ProfileContent() {
   const logoutMutation = useLogoutMutation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Crop modal state
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  // Edit-modal pending photo (blob URL before upload)
+  const [editCropSrc, setEditCropSrc] = useState<string | null>(null);
+  const [editCropOpen, setEditCropOpen] = useState(false);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     data: profile,
@@ -172,6 +184,23 @@ function ProfileContent() {
     },
   });
 
+  const deletePhotoMutation = useMutation({
+    mutationFn: deleteMyProfilePhoto,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
+      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      pushToast({ title: "Profile photo removed" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not remove photo",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
   const updateInterestsMutation = useMutation({
     mutationFn: () => replaceMyInterests(selectedInterestIds),
     onSuccess: () => {
@@ -190,6 +219,7 @@ function ProfileContent() {
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       pushToast({
@@ -199,7 +229,47 @@ function ProfileContent() {
       });
       return;
     }
-    uploadPhotoMutation.mutate(file);
+    setCropSrc(URL.createObjectURL(file));
+    setCropOpen(true);
+  };
+
+  const handleCropDone = (blob: Blob) => {
+    setCropOpen(false);
+    if (cropSrc) URL.revokeObjectURL(cropSrc);
+    setCropSrc(null);
+    uploadPhotoMutation.mutate(new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+  };
+
+  const handleCropCancel = () => {
+    setCropOpen(false);
+    if (cropSrc) URL.revokeObjectURL(cropSrc);
+    setCropSrc(null);
+  };
+
+  // Edit modal photo handlers
+  const handleEditFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      pushToast({ title: "Image too large", description: "Please choose a PNG or JPEG under 5 MB.", variant: "warning" });
+      return;
+    }
+    setEditCropSrc(URL.createObjectURL(file));
+    setEditCropOpen(true);
+  };
+
+  const handleEditCropDone = (blob: Blob) => {
+    setEditCropOpen(false);
+    if (editCropSrc) URL.revokeObjectURL(editCropSrc);
+    setEditCropSrc(null);
+    uploadPhotoMutation.mutate(new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+  };
+
+  const handleEditCropCancel = () => {
+    setEditCropOpen(false);
+    if (editCropSrc) URL.revokeObjectURL(editCropSrc);
+    setEditCropSrc(null);
   };
 
   const toggleInterestId = (id: string) => {
@@ -214,6 +284,18 @@ function ProfileContent() {
 
   return (
     <div ref={containerRef} className="space-y-5">
+      <AvatarCropModal
+        open={cropOpen}
+        imageSrc={cropSrc}
+        onCancel={handleCropCancel}
+        onCrop={handleCropDone}
+      />
+      <AvatarCropModal
+        open={editCropOpen}
+        imageSrc={editCropSrc}
+        onCancel={handleEditCropCancel}
+        onCrop={handleEditCropDone}
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-[var(--foreground)]">
           My Profile
@@ -286,7 +368,7 @@ function ProfileContent() {
               <div className="flex items-center gap-4">
                 <div className="relative">
                   <Avatar
-                    src={profile.avatarUrl}
+                    src={profile.avatarUrl ?? dicebearUrl(profile.username || profile.userId, profile.gender)}
                     name={profile.displayName}
                     className="h-20 w-20 text-xl shadow-sm"
                   />
@@ -329,7 +411,7 @@ function ProfileContent() {
                     </p>
                   )}
                   <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    {profile.email}
+                    @{profile.username}
                   </p>
                 </div>
               </div>
@@ -416,6 +498,54 @@ function ProfileContent() {
           }}
           className="space-y-3"
         >
+          {/* Photo section */}
+          <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+            <Avatar
+              src={profile?.avatarUrl ?? dicebearUrl(profile?.username ?? profile?.userId?.toString() ?? "", profile?.gender)}
+              name={profile?.displayName ?? ""}
+              className="h-14 w-14 shrink-0 text-lg shadow-sm"
+            />
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={editFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg"
+                className="hidden"
+                onChange={handleEditFileChange}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploadPhotoMutation.isPending || deletePhotoMutation.isPending}
+                onClick={() => editFileInputRef.current?.click()}
+              >
+                {uploadPhotoMutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+                {profile?.avatarUrl ? "Change Photo" : "Upload Photo"}
+              </Button>
+              {profile?.avatarUrl && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={deletePhotoMutation.isPending || uploadPhotoMutation.isPending}
+                  onClick={() => deletePhotoMutation.mutate()}
+                  className="text-red-500 hover:text-red-600"
+                >
+                  {deletePhotoMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  Remove
+                </Button>
+              )}
+            </div>
+          </div>
           <div>
             <label className="mb-1 block text-xs font-medium">Display Name</label>
             <Input

@@ -18,7 +18,7 @@ export function Avatar({
   colorClass?: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const resolvedSrc = resolveBackendMediaUrl(src);
+  const resolvedSrc = src?.startsWith("http") ? src : resolveBackendMediaUrl(src);
   const showImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
 
   if (showImage && resolvedSrc) {

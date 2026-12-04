@@ -17,5 +17,7 @@ public interface MediaStorageService {
     StoredMedia loadMedia(String objectKey);
 
     String resolveMediaUrl(String objectKey);
+
+    void deleteMedia(String objectKey);
 }
 

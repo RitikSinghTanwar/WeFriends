@@ -20,6 +20,7 @@ export const privacySettingsSchema = z.object({
 export const myProfileSchema = z.object({
   userId: z.string(),
   email: z.string().email(),
+  username: z.string(),
   fullName: z.string(),
   displayName: z.string(),
   bio: z.string().nullable().optional(),
@@ -119,6 +120,10 @@ export async function uploadMyProfilePhoto(
     body: formData,
   });
   return z.object({ avatarUrl: z.string() }).parse(data);
+}
+
+export async function deleteMyProfilePhoto(): Promise<void> {
+  await apiFetch<void>("/api/v1/users/me/profile-photo", { method: "DELETE" });
 }
 
 export async function replaceMyInterests(

@@ -4,6 +4,7 @@ import { apiFetch } from "@/lib/api-client";
 export const authUserSchema = z.object({
   id: z.string(),
   email: z.string().email(),
+  username: z.string(),
   fullName: z.string(),
   city: z.string().nullable().optional(),
   status: z.enum([
@@ -28,6 +29,7 @@ export type MessageResponse = z.infer<typeof messageResponseSchema>;
 
 export interface RegisterPayload {
   fullName: string;
+  username: string;
   email: string;
   password: string;
   dateOfBirth?: string | null;

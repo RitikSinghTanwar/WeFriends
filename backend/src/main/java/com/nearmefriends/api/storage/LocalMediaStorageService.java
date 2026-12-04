@@ -61,16 +61,29 @@ public class LocalMediaStorageService implements MediaStorageService {
 
     @Override
     public String storeProfilePhoto(UUID userId, MultipartFile file) {
-        return storeSanitizedImage("avatar-", file, maxProfilePhotoBytes, "Profile photo");
+        return storeSanitizedImage("avatar-", file, maxProfilePhotoBytes, "Profile photo", 400);
     }
 
     @Override
     public String storePostMedia(UUID userId, MultipartFile file) {
         long limit = Math.max(maxProfilePhotoBytes, DEFAULT_MAX_POST_MEDIA_BYTES);
-        return storeSanitizedImage("post-" + userId + "-", file, limit, "Post image");
+        return storeSanitizedImage("post-" + userId + "-", file, limit, "Post image", 0);
     }
 
-    private String storeSanitizedImage(String prefix, MultipartFile file, long maxBytes, String label) {
+    @Override
+    public void deleteMedia(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) return;
+        if (storedMediaRepository != null) {
+            storedMediaRepository.deleteById(objectKey);
+        }
+        try {
+            Files.deleteIfExists(resolveSafePath(objectKey));
+        } catch (IOException ex) {
+            // best-effort
+        }
+    }
+
+    private String storeSanitizedImage(String prefix, MultipartFile file, long maxBytes, String label, int resizeTo) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException(label + " file is required");
         }
@@ -87,7 +100,7 @@ public class LocalMediaStorageService implements MediaStorageService {
         }
 
         String targetFormat = detectSupportedImageFormat(rawBytes);
-        byte[] sanitizedBytes = reencodeWithoutMetadata(rawBytes, targetFormat);
+        byte[] sanitizedBytes = reencodeWithoutMetadata(rawBytes, targetFormat, resizeTo);
 
         String objectKey = prefix + UUID.randomUUID() + "." + targetFormat;
         MediaType mediaType = "png".equals(targetFormat) ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
@@ -156,7 +169,7 @@ public class LocalMediaStorageService implements MediaStorageService {
         throw new BadRequestException("Unsupported image format. Please upload a valid PNG or JPEG image.");
     }
 
-    private byte[] reencodeWithoutMetadata(byte[] rawBytes, String format) {
+    private byte[] reencodeWithoutMetadata(byte[] rawBytes, String format, int resizeTo) {
         try {
             BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(rawBytes));
             if (decoded == null
@@ -167,12 +180,32 @@ public class LocalMediaStorageService implements MediaStorageService {
                 throw new BadRequestException("Invalid or oversized image dimensions");
             }
 
-            // Drawing into a fresh BufferedImage strips all EXIF, GPS, and embedded metadata.
+            // Resize to square if requested (crop center, then scale)
+            if (resizeTo > 0) {
+                int srcW = decoded.getWidth();
+                int srcH = decoded.getHeight();
+                int cropSize = Math.min(srcW, srcH);
+                int cropX = (srcW - cropSize) / 2;
+                int cropY = (srcH - cropSize) / 2;
+                BufferedImage cropped = decoded.getSubimage(cropX, cropY, cropSize, cropSize);
+                BufferedImage resized = new BufferedImage(resizeTo, resizeTo, BufferedImage.TYPE_INT_RGB);
+                Graphics2D rg = resized.createGraphics();
+                try {
+                    rg.setColor(Color.WHITE);
+                    rg.fillRect(0, 0, resizeTo, resizeTo);
+                    rg.drawImage(cropped, 0, 0, resizeTo, resizeTo, null);
+                } finally {
+                    rg.dispose();
+                }
+                decoded = resized;
+                format = "jpg"; // always JPEG for resized avatars
+            }
+
             int imageType = "png".equals(format) ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
             BufferedImage cleanImage = new BufferedImage(decoded.getWidth(), decoded.getHeight(), imageType);
             Graphics2D graphics = cleanImage.createGraphics();
             try {
-                if ("jpg".equals(format)) {
+                if (!"png".equals(format)) {
                     graphics.setColor(Color.WHITE);
                     graphics.fillRect(0, 0, decoded.getWidth(), decoded.getHeight());
                 }

@@ -174,8 +174,8 @@ export function CallOverlay() {
               {(!localStream || cameraOff) ? (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
                   <Avatar
-                    src={currentUser?.avatarUrl ?? null}
-                    name={currentUser?.displayName ?? "You"}
+                    src={null}
+                    name={currentUser?.fullName ?? "You"}
                     className="h-12 w-12 text-sm"
                   />
                   {cameraOff && <CameraOff className="h-4 w-4 mt-1" />}

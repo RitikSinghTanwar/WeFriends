@@ -166,6 +166,10 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
 
             if (!isViewingTargetChat) {
               let targetHref = "/notifications";
+              let toastTitle = notif.actorDisplayName
+                ? `${notif.actorDisplayName}: ${notif.title}`
+                : notif.title;
+              let toastDescription = notif.body ?? undefined;
               switch (notif.type) {
                 case "FRIEND_REQUEST":
                   targetHref = "/friends";
@@ -184,6 +188,10 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   targetHref = notif.referenceId
                     ? `/chats?conversationId=${notif.referenceId}`
                     : "/chats";
+                  toastTitle = notif.actorDisplayName
+                    ? `Message from ${notif.actorDisplayName}`
+                    : "New message";
+                  toastDescription = notif.body ?? undefined;
                   break;
                 case "POST_COMMENT":
                 case "POST_LIKE":
@@ -191,8 +199,8 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   break;
               }
               pushToast({
-                title: `${notif.actorDisplayName}: ${notif.title}`,
-                description: notif.body ?? undefined,
+                title: toastTitle,
+                description: toastDescription,
                 variant: "info",
                 href: targetHref,
               });

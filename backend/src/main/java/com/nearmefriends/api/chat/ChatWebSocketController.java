@@ -16,6 +16,7 @@ import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -26,9 +27,11 @@ import org.springframework.stereotype.Controller;
 public class ChatWebSocketController {
 
     private final ChatService chatService;
+    private final SimpMessagingTemplate messagingTemplate;
 
-    public ChatWebSocketController(ChatService chatService) {
+    public ChatWebSocketController(ChatService chatService, SimpMessagingTemplate messagingTemplate) {
         this.chatService = chatService;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @MessageMapping("/conversations/{conversationId}/send")
@@ -38,10 +41,23 @@ public class ChatWebSocketController {
         Principal principal
     ) {
         UUID userId = requireUserId(principal);
-        if (payload != null && payload.replyToMessageId() != null) {
-            chatService.sendMessage(userId, conversationId, payload.body(), payload.replyToMessageId());
-        } else {
-            chatService.sendMessage(userId, conversationId, payload != null ? payload.body() : null);
+        try {
+            if (payload != null && payload.replyToMessageId() != null) {
+                chatService.sendMessage(userId, conversationId, payload.body(), payload.replyToMessageId());
+            } else {
+                chatService.sendMessage(userId, conversationId, payload != null ? payload.body() : null);
+            }
+        } catch (ForbiddenException | BadRequestException | NotFoundException ex) {
+            String errorMessage = ex instanceof ForbiddenException
+                    && ex.getMessage() != null
+                    && ex.getMessage().contains("unavailable")
+                ? "This conversation is no longer available."
+                : ex.getMessage();
+            messagingTemplate.convertAndSendToUser(
+                principal.getName(),
+                "/queue/errors",
+                new ChatErrorEvent(conversationId, "CHAT_ERROR", errorMessage, Instant.now())
+            );
         }
     }
 

@@ -217,7 +217,7 @@ export function ProfileCardStack({
       </div>
 
       {/* Card stack — fixed height, no overflow scroll */}
-      <div className="relative h-[460px] w-full overflow-visible">
+      <div className="relative h-[340px] w-full overflow-visible">
         {visibleStack
           .slice()
           .reverse()
@@ -311,7 +311,7 @@ export function ProfileCardStack({
                 <div className={cn("absolute inset-0 bg-gradient-to-b to-transparent opacity-70", CARD_ACCENTS[accentIdx])} />
 
                 {/* Card content */}
-                <div className="relative flex flex-1 flex-col items-center justify-between px-5 py-5 text-center">
+                <div className="relative flex flex-1 flex-col items-center justify-between px-4 py-3 text-center">
                   {/* Reaction badge top-right */}
                   <div className="flex w-full justify-end min-h-[24px]">
                     {recordedReaction === "LIKE" && (
@@ -327,27 +327,27 @@ export function ProfileCardStack({
                   </div>
 
                   {/* Center: avatar + info */}
-                  <div className="flex flex-col items-center gap-3">
+                  <div className="flex flex-col items-center gap-2">
                     {/* Circular avatar with accent ring */}
                     <div className={cn("rounded-full p-1 ring-4", RING_ACCENTS[accentIdx])}>
                       <Avatar
                         name={person.displayName}
                         src={person.avatarUrl}
-                        className={cn("h-28 w-28 text-3xl shadow-lg", person.avatarFallbackClass)}
+                        className={cn("h-20 w-20 text-2xl shadow-lg", person.avatarFallbackClass)}
                       />
                     </div>
 
                     {/* Name + age */}
                     <div>
-                      <h2 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
+                      <h2 className="text-lg font-bold tracking-tight text-[var(--foreground)]">
                         {person.displayName}
                         {person.age != null && (
-                          <span className="ml-2 text-xl font-semibold text-[var(--muted-foreground)]">{person.age}</span>
+                          <span className="ml-2 text-base font-semibold text-[var(--muted-foreground)]">{person.age}</span>
                         )}
                       </h2>
-                      <p className="mt-1 flex items-center justify-center gap-1.5 text-sm text-[var(--muted-foreground)]">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                        <span className="truncate max-w-[220px]">
+                      <p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-[var(--muted-foreground)]">
+                        <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                        <span className="truncate max-w-[200px]">
                           {locationText ? `${locationText} · ${person.distanceLabel}` : person.distanceLabel}
                         </span>
                       </p>
@@ -363,15 +363,15 @@ export function ProfileCardStack({
 
                     {/* Bio */}
                     {person.bio && (
-                      <p className="line-clamp-2 max-w-[260px] text-sm leading-relaxed text-[var(--muted-foreground)]">
+                      <p className="line-clamp-1 max-w-[260px] text-xs leading-relaxed text-[var(--muted-foreground)]">
                         {person.bio}
                       </p>
                     )}
 
                     {/* Interest chips */}
                     {orderedInterests.length > 0 && (
-                      <div className="flex flex-wrap justify-center gap-1.5">
-                        {orderedInterests.map((interest) => {
+                      <div className="flex flex-wrap justify-center gap-1">
+                        {orderedInterests.slice(0, 4).map((interest) => {
                           const isShared = sharedSet.has(interest);
                           return (
                             <span

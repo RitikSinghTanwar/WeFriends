@@ -12,6 +12,7 @@ import {
   VideoOff,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { useCurrentUser } from "@/hooks/use-auth";
 import {
   acceptIncomingCall,
   declineIncomingCall,
@@ -68,9 +69,19 @@ export function CallOverlay() {
   const cameraOff = useCallStore((s) => s.cameraOff);
   const connectedAt = useCallStore((s) => s.connectedAt);
 
+  const { data: currentUser } = useCurrentUser();
+
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Ref callback — sets srcObject whenever the video element mounts or remounts
+  const localVideoCallbackRef = (el: HTMLVideoElement | null) => {
+    localVideoRef.current = el;
+    if (el && localStream) {
+      el.srcObject = localStream;
+    }
+  };
 
   const [nowMs, setNowMs] = useState<number>(0);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -112,11 +123,14 @@ export function CallOverlay() {
       ? Math.floor((nowMs - connectedAt) / 1000)
       : 0;
 
+  // Keep srcObject in sync if localStream changes while element is already mounted
   useEffect(() => {
     const el = localVideoRef.current;
     if (!el) return;
-    el.srcObject = localStream;
-  }, [localStream, status, mediaType, cameraOff]);
+    if (el.srcObject !== localStream) {
+      el.srcObject = localStream;
+    }
+  }, [localStream]);
 
   useEffect(() => {
     if (mediaType === "VIDEO" && remoteVideoRef.current) {
@@ -220,15 +234,15 @@ export function CallOverlay() {
                 {cameraOff ? (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
                     <Avatar
-                      src={null}
-                      name={peer.displayName}
-                      className="h-12 w-12 text-sm opacity-60"
+                      src={currentUser?.avatarUrl ?? null}
+                      name={currentUser?.displayName ?? "You"}
+                      className="h-12 w-12 text-sm"
                     />
                     <CameraOff className="h-4 w-4 mt-1" />
                   </div>
                 ) : (
                   <video
-                    ref={localVideoRef}
+                    ref={localVideoCallbackRef}
                     autoPlay
                     playsInline
                     muted

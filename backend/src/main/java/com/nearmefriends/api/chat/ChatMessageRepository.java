@@ -15,6 +15,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
 
     Page<ChatMessage> findByConversationIdOrderByCreatedAtDesc(UUID conversationId, Pageable pageable);
 
+    long countByConversationIdAndSenderId(UUID conversationId, UUID senderId);
+
     @Modifying
     @Query("""
         UPDATE ChatMessage m

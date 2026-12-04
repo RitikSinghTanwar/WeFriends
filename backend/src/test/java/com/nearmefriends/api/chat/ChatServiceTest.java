@@ -99,28 +99,41 @@ class ChatServiceTest {
         assertThrows(ForbiddenException.class, () -> chatService.startOrGetDirectConversation(alice, bob));
 
         when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        PrivacySettings nobody = new PrivacySettings();
+        nobody.setUserId(bob);
+        nobody.setMessagePolicy(MessagePolicy.NOBODY);
+        when(privacyRepository.findById(bob)).thenReturn(Optional.of(nobody));
+        assertThrows(ForbiddenException.class, () -> chatService.startOrGetDirectConversation(alice, bob));
+
         PrivacySettings friendsOnly = new PrivacySettings();
         friendsOnly.setUserId(bob);
         friendsOnly.setMessagePolicy(MessagePolicy.FRIENDS_ONLY);
         when(privacyRepository.findById(bob)).thenReturn(Optional.of(friendsOnly));
         when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(false);
-        assertThrows(ForbiddenException.class, () -> chatService.startOrGetDirectConversation(alice, bob));
-
-        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
         UUID convId = UUID.randomUUID();
         String pairKey = Conversation.directPairKey(alice, bob);
-        Conversation existing = new Conversation();
-        existing.setId(convId);
-        existing.setDirectPairKey(pairKey);
-        when(conversationRepository.findByDirectPairKey(pairKey)).thenReturn(Optional.of(existing));
+        Conversation pendingConv = new Conversation();
+        pendingConv.setId(convId);
+        pendingConv.setDirectPairKey(pairKey);
+        pendingConv.setRequestStatus(ConversationRequestStatus.PENDING);
+        pendingConv.setRequestedByUserId(alice);
+        when(conversationRepository.findByDirectPairKey(pairKey)).thenReturn(Optional.of(pendingConv));
         when(profileRepository.findById(bob)).thenReturn(Optional.empty());
         when(messageRepository.findLatestByConversationIds(List.of(convId))).thenReturn(List.of());
         when(messageRepository.countUnreadByConversationIds(List.of(convId), alice)).thenReturn(List.of());
         when(presenceService.isOnline(bob)).thenReturn(true);
 
+        var pendingSummary = chatService.startOrGetDirectConversation(alice, bob);
+        assertEquals(ConversationRequestStatus.PENDING, pendingSummary.requestStatus());
+        assertEquals(alice, pendingSummary.requestedByUserId());
+
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
+        when(conversationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
         friendsOnly.setShowOnlineStatus(false);
         var summary = chatService.startOrGetDirectConversation(alice, bob);
         assertEquals(convId, summary.id());
+        assertEquals(ConversationRequestStatus.ACCEPTED, summary.requestStatus());
         assertFalse(summary.peer().online());
 
         friendsOnly.setShowOnlineStatus(true);
@@ -147,6 +160,7 @@ class ChatServiceTest {
 
         when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
         when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
         when(privacyRepository.findById(bob)).thenReturn(Optional.empty());
 
         when(messageRepository.save(any())).thenAnswer(inv -> {
@@ -217,6 +231,7 @@ class ChatServiceTest {
         when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
         when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
         when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
         when(privacyRepository.findById(bob)).thenReturn(Optional.empty());
         when(messageRepository.findById(originalMsgId)).thenReturn(Optional.of(original));
         when(messageRepository.findById(otherConvMsg.getId())).thenReturn(Optional.of(otherConvMsg));
@@ -311,6 +326,109 @@ class ChatServiceTest {
         assertEquals(1, page.items().size());
         assertEquals("Hello without reply", page.items().get(0).body());
         assertEquals(null, page.items().get(0).replyTo());
+    }
+
+    @Test
+    void nonFriendPendingRequestAllowsOneMessageThenUnlocksAfterAccept() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setRequestStatus(ConversationRequestStatus.PENDING);
+        conv.setRequestedByUserId(alice);
+        ConversationMember m1 = member(convId, alice);
+        ConversationMember m2 = member(convId, bob);
+
+        PrivacySettings bobPrivacy = new PrivacySettings();
+        bobPrivacy.setUserId(bob);
+        bobPrivacy.setMessagePolicy(MessagePolicy.FRIENDS_ONLY);
+
+        PrivacySettings alicePrivacy = new PrivacySettings();
+        alicePrivacy.setUserId(alice);
+        alicePrivacy.setMessagePolicy(MessagePolicy.FRIENDS_ONLY);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(userRepository.findById(alice)).thenReturn(Optional.of(activeUser(alice, "Alice")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.isBlockedEitherWay(bob, alice)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(bob, alice)).thenReturn(false);
+        when(privacyRepository.findById(bob)).thenReturn(Optional.of(bobPrivacy));
+        when(privacyRepository.findById(alice)).thenReturn(Optional.of(alicePrivacy));
+        when(messageRepository.countByConversationIdAndSenderId(convId, alice)).thenReturn(0L, 1L);
+        when(messageRepository.save(any())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            m.setCreatedAt(Instant.now());
+            return m;
+        });
+        when(conversationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        // 1st intro message allowed
+        var first = chatService.sendMessage(alice, convId, "Hi Bob, saw your profile!");
+        assertEquals("Hi Bob, saw your profile!", first.body());
+
+        // 2nd message blocked while still PENDING
+        assertThrows(ForbiddenException.class, () -> chatService.sendMessage(alice, convId, "Second message"));
+
+        // Sender cannot accept own request
+        assertThrows(ForbiddenException.class, () -> chatService.acceptMessageRequest(alice, convId));
+
+        // Recipient replying directly before Accept is blocked
+        assertThrows(ForbiddenException.class, () -> chatService.sendMessage(bob, convId, "Reply before accept"));
+
+        // Recipient accepts messaging (without creating friendship)
+        when(profileRepository.findById(alice)).thenReturn(Optional.empty());
+        when(messageRepository.findLatestByConversationIds(List.of(convId))).thenReturn(List.of());
+        when(messageRepository.countUnreadByConversationIds(List.of(convId), bob)).thenReturn(List.of());
+        var accepted = chatService.acceptMessageRequest(bob, convId);
+        assertEquals(ConversationRequestStatus.ACCEPTED, accepted.requestStatus());
+
+        // Now sender can send freely while still non-friends
+        var second = chatService.sendMessage(alice, convId, "Thanks for accepting!");
+        assertEquals("Thanks for accepting!", second.body());
+    }
+
+    @Test
+    void rejectedMessageRequestBlocksSenderAndHidesFromRecipient() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setRequestStatus(ConversationRequestStatus.PENDING);
+        conv.setRequestedByUserId(alice);
+        ConversationMember m1 = member(convId, alice);
+        ConversationMember m2 = member(convId, bob);
+
+        PrivacySettings bobPrivacy = new PrivacySettings();
+        bobPrivacy.setUserId(bob);
+        bobPrivacy.setMessagePolicy(MessagePolicy.FRIENDS_ONLY);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(m1, m2));
+        when(userRepository.findById(alice)).thenReturn(Optional.of(activeUser(alice, "Alice")));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(bob, alice)).thenReturn(false);
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(bob, alice)).thenReturn(false);
+        when(privacyRepository.findById(bob)).thenReturn(Optional.of(bobPrivacy));
+
+        chatService.rejectMessageRequest(bob, convId);
+        assertEquals(ConversationRequestStatus.REJECTED, conv.getRequestStatus());
+
+        assertThrows(ForbiddenException.class, () -> chatService.sendMessage(alice, convId, "Please?"));
+
+        when(conversationRepository.findAllForUserOrderByActivityDesc(bob)).thenReturn(List.of(conv));
+        when(memberRepository.findByIdConversationIdIn(List.of(convId))).thenReturn(List.of(m1, m2));
+        when(userRepository.findAllById(List.of(alice))).thenReturn(List.of(activeUser(alice, "Alice")));
+        assertTrue(chatService.listConversations(bob).isEmpty());
     }
 
     private static ConversationMember member(UUID convId, UUID userId) {

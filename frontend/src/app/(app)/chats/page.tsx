@@ -44,12 +44,15 @@ import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { startCall } from "@/lib/webrtc-call";
 import {
+  acceptMessageRequest,
   fetchConversationMessages,
   fetchConversations,
   markConversationRead,
+  rejectMessageRequest,
   sendRestMessage,
   sendTypingSignal,
   startOrGetConversation,
+  type ChatErrorEventDto,
   type ChatStreamEventDto,
   type MessagePageResponseDto,
   type MessageViewDto,
@@ -273,6 +276,7 @@ function ChatsWorkspace() {
   const [selectedConvId, setSelectedConvId] = useState<string | null>(
     initialConversationId
   );
+  const [inboxTab, setInboxTab] = useState<"chats" | "requests">("chats");
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [liveMessagesByConv, setLiveMessagesByConv] = useState<
@@ -496,6 +500,12 @@ function ChatsWorkspace() {
         void queryClient.invalidateQueries({
           queryKey: ["conversation-messages", event.conversationId],
         });
+      } else if (
+        event.eventType === "REQUEST_ACCEPTED" ||
+        event.eventType === "REQUEST_REJECTED"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
       }
     },
     [
@@ -529,6 +539,12 @@ function ChatsWorkspace() {
         event.eventType === "DELIVERED"
       ) {
         applyDeliveryStatus(event.conversationId, event.eventType);
+      } else if (
+        event.eventType === "REQUEST_ACCEPTED" ||
+        event.eventType === "REQUEST_REJECTED"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
       }
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
@@ -543,11 +559,80 @@ function ChatsWorkspace() {
     ]
   );
 
+  const handleStompError = useCallback(
+    (errEvent: ChatErrorEventDto) => {
+      const targetConv = errEvent.conversationId ?? activeId;
+      if (targetConv) {
+        setLiveMessagesByConv((prev) => {
+          const list = prev[targetConv] ?? [];
+          const lastTempIdx = [...list]
+            .reverse()
+            .findIndex((m) => m.id.startsWith("temp-"));
+          if (lastTempIdx === -1) return prev;
+          const idxToRemove = list.length - 1 - lastTempIdx;
+          return {
+            ...prev,
+            [targetConv]: list.filter((_, idx) => idx !== idxToRemove),
+          };
+        });
+      }
+      pushToast({
+        title: "Message not sent",
+        description: errEvent.message || "Please try again.",
+        variant: "warning",
+      });
+    },
+    [activeId, pushToast]
+  );
+
   const { connected, sendMessage: sendStompMessage, sendTyping } = useChatStomp({
     enabled: isAuthenticated,
     activeConversationId: activeId,
     onConversationEvent: handleConversationEvent,
     onInboxEvent: handleInboxEvent,
+    onErrorEvent: handleStompError,
+  });
+
+  const acceptRequestMutation = useMutation({
+    mutationFn: acceptMessageRequest,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+        queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] }),
+      ]);
+      setInboxTab("chats");
+      pushToast({
+        title: "Messaging accepted",
+        description: "You can now chat freely without adding each other as friends.",
+        variant: "info",
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not accept request",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const rejectRequestMutation = useMutation({
+    mutationFn: rejectMessageRequest,
+    onSuccess: async () => {
+      selectConversation(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+        queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] }),
+      ]);
+      pushToast({ title: "Message request declined", variant: "info" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not decline request",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
   });
 
   useEffect(() => {
@@ -584,7 +669,12 @@ function ChatsWorkspace() {
       appendLiveMessage(msg);
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     },
-    onError: (err) => {
+    onError: (err, vars) => {
+      setLiveMessagesByConv((prev) => {
+        const list = prev[vars.convId] ?? [];
+        const next = list.filter((m) => !m.id.startsWith("temp-"));
+        return next.length === list.length ? prev : { ...prev, [vars.convId]: next };
+      });
       pushToast({
         title: "Message failed",
         description: err instanceof ApiError ? err.message : "Please try again.",
@@ -700,16 +790,56 @@ function ChatsWorkspace() {
     }
   }, [combinedMessages, peerTyping, activeId, messagesQuery.isFetchingNextPage]);
 
+  const incomingRequests = useMemo(() => {
+    return (conversationsQuery.data ?? []).filter(
+      (c) =>
+        c.requestStatus === "PENDING" &&
+        Boolean(c.requestedByUserId) &&
+        c.requestedByUserId !== currentUser?.id
+    );
+  }, [conversationsQuery.data, currentUser?.id]);
+
+  const primaryConversations = useMemo(() => {
+    return (conversationsQuery.data ?? []).filter(
+      (c) =>
+        !(
+          c.requestStatus === "PENDING" &&
+          Boolean(c.requestedByUserId) &&
+          c.requestedByUserId !== currentUser?.id
+        )
+    );
+  }, [conversationsQuery.data, currentUser?.id]);
+
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const items = conversationsQuery.data ?? [];
+    const items =
+      inboxTab === "requests" ? incomingRequests : primaryConversations;
     if (!q) return items;
     return items.filter(
       (c) =>
         c.peer.displayName.toLowerCase().includes(q) ||
         (c.lastMessagePreview?.toLowerCase().includes(q) ?? false)
     );
-  }, [conversationsQuery.data, searchQuery]);
+  }, [inboxTab, incomingRequests, primaryConversations, searchQuery]);
+
+  const activeRequestStatus = activeConversation?.requestStatus ?? "ACCEPTED";
+  const isIncomingPendingRequest =
+    activeRequestStatus === "PENDING" &&
+    Boolean(activeConversation?.requestedByUserId) &&
+    activeConversation?.requestedByUserId !== currentUser?.id;
+  const isOutgoingPendingRequest =
+    activeRequestStatus === "PENDING" &&
+    activeConversation?.requestedByUserId === currentUser?.id;
+  const isRejectedRequest = activeRequestStatus === "REJECTED";
+  const senderSentCount = useMemo(
+    () =>
+      combinedMessages.filter((msg) => msg.senderId === currentUser?.id).length,
+    [combinedMessages, currentUser?.id]
+  );
+  const isInitiatorLimitReached =
+    isOutgoingPendingRequest && senderSentCount >= 1;
+  const canSendInThread =
+    !isIncomingPendingRequest && !isRejectedRequest && !isInitiatorLimitReached;
 
   const emitTyping = useCallback(
     (conversationId: string, typing: boolean) => {
@@ -763,7 +893,7 @@ function ChatsWorkspace() {
 
   const handleSend = () => {
     const trimmed = draft.trim();
-    if (!trimmed || !activeId) return;
+    if (!trimmed || !activeId || !canSendInThread) return;
     const replyTarget = replyingTo;
     const replyToMessageId = replyTarget?.id ?? null;
 
@@ -876,6 +1006,40 @@ function ChatsWorkspace() {
             />
           </div>
 
+          <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-1">
+            <button
+              type="button"
+              onClick={() => setInboxTab("chats")}
+              data-testid="inbox-tab-chats"
+              className={cn(
+                "rounded-lg px-2.5 py-1.5 text-xs font-semibold transition",
+                inboxTab === "chats"
+                  ? "bg-[var(--surface)] text-[var(--foreground)] shadow-xs"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              )}
+            >
+              Chats
+            </button>
+            <button
+              type="button"
+              onClick={() => setInboxTab("requests")}
+              data-testid="inbox-tab-requests"
+              className={cn(
+                "inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition",
+                inboxTab === "requests"
+                  ? "bg-[var(--surface)] text-[var(--foreground)] shadow-xs"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              )}
+            >
+              <span>Requests</span>
+              {incomingRequests.length > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-white">
+                  {incomingRequests.length}
+                </span>
+              )}
+            </button>
+          </div>
+
           {conversationsQuery.isLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-16" />
@@ -884,8 +1048,16 @@ function ChatsWorkspace() {
           ) : filteredConversations.length === 0 ? (
             <EmptyState
               icon={MessageCircle}
-              title="No conversations yet"
-              description="Start a chat with one of your friends."
+              title={
+                inboxTab === "requests"
+                  ? "No message requests"
+                  : "No conversations yet"
+              }
+              description={
+                inboxTab === "requests"
+                  ? "Incoming messages from people not in your friends list appear here."
+                  : "Start a chat with someone from Discover or Friends."
+              }
             />
           ) : (
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain">
@@ -919,9 +1091,21 @@ function ChatsWorkspace() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-sm font-semibold">
-                          {conv.peer.displayName}
-                        </p>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <p className="truncate text-sm font-semibold">
+                            {conv.peer.displayName}
+                          </p>
+                          {conv.requestStatus === "PENDING" && (
+                            <Badge variant="neutral" className="px-1.5 py-0 text-[9px]">
+                              Request
+                            </Badge>
+                          )}
+                          {conv.requestStatus === "REJECTED" && (
+                            <Badge variant="warning" className="px-1.5 py-0 text-[9px]">
+                              Declined
+                            </Badge>
+                          )}
+                        </div>
                         {conv.lastMessageAt && (
                           <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">
                             {formatShortTime(conv.lastMessageAt)}
@@ -1152,66 +1336,146 @@ function ChatsWorkspace() {
                 )}
               </div>
 
-              {/* Composer */}
+              {/* Composer or Message Request Gate */}
               <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)]">
-                {replyingTo && (
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--surface-muted)]/60 px-3.5 py-2">
-                    <div className="min-w-0 flex-1 border-l-2 border-[var(--primary)] pl-2.5">
-                      <p className="text-[11px] font-semibold text-[var(--primary)]">
-                        Replying to{" "}
-                        {replyingTo.senderId === currentUser?.id
-                          ? "Yourself"
-                          : activeConversation.peer.displayName}
+                {isIncomingPendingRequest ? (
+                  <div
+                    data-testid="message-request-banner"
+                    className="flex flex-col gap-3 bg-[var(--surface-muted)]/60 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[var(--foreground)]">
+                        Message request from {activeConversation.peer.displayName}
                       </p>
-                      <p className="truncate text-xs text-[var(--muted-foreground)]">
-                        {replyingTo.body}
+                      <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                        Accept messaging to continue chatting without adding as a friend, or reject to decline.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      aria-label="Cancel reply"
-                      onClick={() => setReplyingTo(null)}
-                      className="shrink-0 rounded-full p-1 text-[var(--muted-foreground)] transition hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="reject-message-request-btn"
+                        disabled={
+                          acceptRequestMutation.isPending ||
+                          rejectRequestMutation.isPending
+                        }
+                        onClick={() =>
+                          rejectRequestMutation.mutate(activeConversation.id)
+                        }
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Reject
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid="accept-message-request-btn"
+                        disabled={
+                          acceptRequestMutation.isPending ||
+                          rejectRequestMutation.isPending
+                        }
+                        onClick={() =>
+                          acceptRequestMutation.mutate(activeConversation.id)
+                        }
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Accept Messaging
+                      </Button>
+                    </div>
                   </div>
-                )}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleSend();
-                  }}
-                  className="flex items-center gap-2 p-3"
-                >
-                  <Input
-                    ref={composerInputRef}
-                    value={draft}
-                    onChange={(e) => handleDraftChange(e.target.value)}
-                    onBlur={() => {
-                      if (activeId) emitTyping(activeId, false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape" && replyingTo) {
-                        setReplyingTo(null);
-                      }
-                    }}
-                    placeholder={
-                      replyingTo
-                        ? "Write a reply..."
-                        : "Write a message... (swipe right on any message to reply)"
-                    }
-                    maxLength={2000}
-                    className="h-10 rounded-full"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!draft.trim() || restSendMutation.isPending}
+                ) : isRejectedRequest ? (
+                  <div
+                    data-testid="message-request-declined-banner"
+                    className="px-4 py-3 text-center text-xs text-[var(--muted-foreground)]"
                   >
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </form>
+                    Your message request was declined.
+                  </div>
+                ) : isInitiatorLimitReached ? (
+                  <div
+                    data-testid="message-request-limit-banner"
+                    className="px-4 py-3 text-center text-xs text-[var(--muted-foreground)]"
+                  >
+                    1 intro message sent — waiting for{" "}
+                    <strong className="text-[var(--foreground)]">
+                      {activeConversation.peer.displayName}
+                    </strong>{" "}
+                    to accept messaging before you can send more.
+                  </div>
+                ) : (
+                  <>
+                    {isOutgoingPendingRequest && (
+                      <div className="border-b border-[var(--border)]/70 bg-[var(--surface-muted)]/50 px-3.5 py-1.5 text-[11px] text-[var(--muted-foreground)]">
+                        You aren&apos;t friends yet — you can send{" "}
+                        <strong className="text-[var(--foreground)]">
+                          1 message
+                        </strong>{" "}
+                        as a request. Once they accept, you can chat freely.
+                      </div>
+                    )}
+                    {replyingTo && (
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--surface-muted)]/60 px-3.5 py-2">
+                        <div className="min-w-0 flex-1 border-l-2 border-[var(--primary)] pl-2.5">
+                          <p className="text-[11px] font-semibold text-[var(--primary)]">
+                            Replying to{" "}
+                            {replyingTo.senderId === currentUser?.id
+                              ? "Yourself"
+                              : activeConversation.peer.displayName}
+                          </p>
+                          <p className="truncate text-xs text-[var(--muted-foreground)]">
+                            {replyingTo.body}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Cancel reply"
+                          onClick={() => setReplyingTo(null)}
+                          className="shrink-0 rounded-full p-1 text-[var(--muted-foreground)] transition hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSend();
+                      }}
+                      className="flex items-center gap-2 p-3"
+                    >
+                      <Input
+                        ref={composerInputRef}
+                        value={draft}
+                        onChange={(e) => handleDraftChange(e.target.value)}
+                        onBlur={() => {
+                          if (activeId) emitTyping(activeId, false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape" && replyingTo) {
+                            setReplyingTo(null);
+                          }
+                        }}
+                        placeholder={
+                          replyingTo
+                            ? "Write a reply..."
+                            : isOutgoingPendingRequest
+                              ? "Write your 1st message request..."
+                              : "Write a message... (swipe right on any message to reply)"
+                        }
+                        maxLength={2000}
+                        className="h-10 rounded-full"
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={!draft.trim() || restSendMutation.isPending}
+                      >
+                        <Send className="h-4 w-4" />
+                      </Button>
+                    </form>
+                  </>
+                )}
               </div>
             </>
           )}

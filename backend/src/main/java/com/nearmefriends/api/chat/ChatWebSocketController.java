@@ -1,15 +1,22 @@
 package com.nearmefriends.api.chat;
 
 import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
+import com.nearmefriends.api.chat.ChatDtos.ChatErrorEvent;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.TypingSignalRequest;
+import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
+import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
+import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -74,6 +81,18 @@ public class ChatWebSocketController {
     ) {
         UUID userId = requireUserId(principal);
         chatService.sendCallSignal(userId, conversationId, payload);
+    }
+
+    @MessageExceptionHandler({
+        ForbiddenException.class,
+        BadRequestException.class,
+        NotFoundException.class,
+        IllegalArgumentException.class,
+        AccessDeniedException.class
+    })
+    @SendToUser("/queue/errors")
+    public ChatErrorEvent handleMessagingException(Exception ex) {
+        return new ChatErrorEvent(null, "CHAT_ERROR", ex.getMessage(), Instant.now());
     }
 
     private UUID requireUserId(Principal principal) {

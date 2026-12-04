@@ -358,6 +358,16 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   queryKey: ["chat-unread-count"],
                 });
               }
+            } else if (
+              event.eventType === "REQUEST_ACCEPTED" ||
+              event.eventType === "REQUEST_REJECTED"
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ["conversations"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["chat-unread-count"],
+              });
             }
           } catch {
             // Ignore malformed conversation event frame

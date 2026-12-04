@@ -15,6 +15,7 @@ import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
+import com.nearmefriends.api.chat.ConversationRequestStatus;
 import com.nearmefriends.api.config.SecurityConfig;
 import com.nearmefriends.api.security.CookieService;
 import com.nearmefriends.api.security.JwtAuthenticationFilter;
@@ -152,5 +153,32 @@ class ChatControllerTest {
             )
             .andExpect(status().isNoContent());
         verify(chatService).sendCallSignal(eq(userId), eq(convId), any());
+
+        ConversationSummary acceptedSummary = new ConversationSummary(
+            convId,
+            new ChatPeerSummary(peerId, "Diya", null, true),
+            "Hey!",
+            Instant.now(),
+            0,
+            ConversationRequestStatus.ACCEPTED,
+            peerId
+        );
+        when(chatService.acceptMessageRequest(userId, convId)).thenReturn(acceptedSummary);
+
+        mockMvc.perform(
+                post("/api/v1/conversations/" + convId + "/accept")
+                    .with(csrf())
+                    .cookie(new Cookie(CookieService.ACCESS_COOKIE, jwt))
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.requestStatus").value("ACCEPTED"));
+
+        mockMvc.perform(
+                post("/api/v1/conversations/" + convId + "/reject")
+                    .with(csrf())
+                    .cookie(new Cookie(CookieService.ACCESS_COOKIE, jwt))
+            )
+            .andExpect(status().isNoContent());
+        verify(chatService).rejectMessageRequest(userId, convId);
     }
 }

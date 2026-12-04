@@ -32,12 +32,20 @@ export const messageViewSchema = z.object({
   replyTo: replyPreviewSchema.nullable().optional(),
 });
 
+export const conversationRequestStatusSchema = z.enum([
+  "ACCEPTED",
+  "PENDING",
+  "REJECTED",
+]);
+
 export const conversationSummarySchema = z.object({
   id: z.string(),
   peer: chatPeerSummarySchema,
   lastMessagePreview: z.string().nullable().optional(),
   lastMessageAt: z.string().nullable().optional(),
   unreadCount: z.number(),
+  requestStatus: conversationRequestStatusSchema.default("ACCEPTED"),
+  requestedByUserId: z.string().nullable().optional(),
 });
 
 export const messagePageResponseSchema = z.object({
@@ -48,11 +56,25 @@ export const messagePageResponseSchema = z.object({
 });
 
 export const chatStreamEventSchema = z.object({
-  eventType: z.enum(["MESSAGE", "TYPING", "DELIVERED", "READ"]),
+  eventType: z.enum([
+    "MESSAGE",
+    "TYPING",
+    "DELIVERED",
+    "READ",
+    "REQUEST_ACCEPTED",
+    "REQUEST_REJECTED",
+  ]),
   conversationId: z.string(),
   actorId: z.string(),
   message: messageViewSchema.nullable().optional(),
   typing: z.boolean().nullable().optional(),
+  timestamp: z.string(),
+});
+
+export const chatErrorEventSchema = z.object({
+  conversationId: z.string().nullable().optional(),
+  code: z.string(),
+  message: z.string(),
   timestamp: z.string(),
 });
 
@@ -94,9 +116,13 @@ export type MessageStatus = z.infer<typeof messageStatusSchema>;
 export type ChatPeerSummaryDto = z.infer<typeof chatPeerSummarySchema>;
 export type ReplyPreviewDto = z.infer<typeof replyPreviewSchema>;
 export type MessageViewDto = z.infer<typeof messageViewSchema>;
+export type ConversationRequestStatus = z.infer<
+  typeof conversationRequestStatusSchema
+>;
 export type ConversationSummaryDto = z.infer<typeof conversationSummarySchema>;
 export type MessagePageResponseDto = z.infer<typeof messagePageResponseSchema>;
 export type ChatStreamEventDto = z.infer<typeof chatStreamEventSchema>;
+export type ChatErrorEventDto = z.infer<typeof chatErrorEventSchema>;
 export type CallMediaType = z.infer<typeof callMediaTypeSchema>;
 export type CallSignalType = z.infer<typeof callSignalTypeSchema>;
 export type CallSignalEventDto = z.infer<typeof callSignalEventSchema>;
@@ -173,6 +199,26 @@ export async function markConversationRead(
   conversationId: string
 ): Promise<void> {
   await apiFetch<void>(`/api/v1/conversations/${conversationId}/read`, {
+    method: "POST",
+  });
+}
+
+export async function acceptMessageRequest(
+  conversationId: string
+): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/accept`,
+    {
+      method: "POST",
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function rejectMessageRequest(
+  conversationId: string
+): Promise<void> {
+  await apiFetch<void>(`/api/v1/conversations/${conversationId}/reject`, {
     method: "POST",
   });
 }

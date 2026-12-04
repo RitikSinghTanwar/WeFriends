@@ -98,17 +98,36 @@ public class ChatService {
         enforceCanMessage(actorId, targetUserId);
 
         String pairKey = Conversation.directPairKey(actorId, targetUserId);
+        boolean friends = relationshipAccessLookup.areFriends(actorId, targetUserId);
+        PrivacySettings targetPrivacy = privacyRepository.findById(targetUserId).orElse(null);
+        MessagePolicy targetPolicy = targetPrivacy != null
+            ? targetPrivacy.getMessagePolicy()
+            : MessagePolicy.FRIENDS_ONLY;
+        boolean requiresRequest = !friends && targetPolicy == MessagePolicy.FRIENDS_ONLY;
+
         Conversation conversation = conversationRepository.findByDirectPairKey(pairKey)
-            .orElseGet(() -> createDirectConversation(actorId, targetUserId, pairKey));
+            .orElseGet(() -> createDirectConversation(actorId, targetUserId, pairKey, requiresRequest));
+
+        if (friends && conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED) {
+            conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+            conversation.setRequestedByUserId(null);
+            conversation = conversationRepository.save(conversation);
+        } else if (requiresRequest
+            && conversation.getLastMessageAt() == null
+            && conversation.getRequestStatus() == ConversationRequestStatus.ACCEPTED
+            && conversation.getRequestedByUserId() == null) {
+            conversation.setRequestStatus(ConversationRequestStatus.PENDING);
+            conversation.setRequestedByUserId(actorId);
+            conversation = conversationRepository.save(conversation);
+        }
 
         UserProfile targetProfile = profileRepository.findById(targetUserId).orElse(null);
-        PrivacySettings targetPrivacy = privacyRepository.findById(targetUserId).orElse(null);
         List<ChatMessage> latest = messageRepository.findLatestByConversationIds(List.of(conversation.getId()));
         ChatMessage lastMsg = latest.isEmpty() ? null : latest.get(0);
         long unread = unreadMapForConversations(List.of(conversation.getId()), actorId)
             .getOrDefault(conversation.getId(), 0L);
 
-        return toConversationSummary(conversation, target, targetProfile, targetPrivacy, lastMsg, unread);
+        return toConversationSummary(conversation, target, targetProfile, targetPrivacy, lastMsg, unread, friends);
     }
 
     @Transactional(readOnly = true)
@@ -147,19 +166,26 @@ public class ChatService {
                 UUID peerId = peerByConv.get(conv.getId());
                 if (peerId == null) return false;
                 User peer = users.get(peerId);
-                return peer != null
-                    && peer.getStatus() == UserStatus.ACTIVE
-                    && !relationshipAccessLookup.isBlockedEitherWay(viewerId, peerId);
+                if (peer == null || peer.getStatus() != UserStatus.ACTIVE
+                    || relationshipAccessLookup.isBlockedEitherWay(viewerId, peerId)) {
+                    return false;
+                }
+                boolean friends = relationshipAccessLookup.areFriends(viewerId, peerId);
+                return friends
+                    || conv.getRequestStatus() != ConversationRequestStatus.REJECTED
+                    || viewerId.equals(conv.getRequestedByUserId());
             })
             .map(conv -> {
                 UUID peerId = peerByConv.get(conv.getId());
+                boolean friends = relationshipAccessLookup.areFriends(viewerId, peerId);
                 return toConversationSummary(
                     conv,
                     users.get(peerId),
                     profiles.get(peerId),
                     privacies.get(peerId),
                     latestByConv.get(conv.getId()),
-                    unreadByConv.getOrDefault(conv.getId(), 0L)
+                    unreadByConv.getOrDefault(conv.getId(), 0L),
+                    friends
                 );
             })
             .toList();
@@ -168,6 +194,7 @@ public class ChatService {
     @Transactional(readOnly = true)
     public UnreadCountResponse getTotalUnreadCount(UUID viewerId) {
         long total = listConversations(viewerId).stream()
+            .filter(summary -> summary.requestStatus() == ConversationRequestStatus.ACCEPTED)
             .mapToLong(ConversationSummary::unreadCount)
             .sum();
         return new UnreadCountResponse(total);
@@ -210,7 +237,46 @@ public class ChatService {
     @Transactional
     public MessageView sendMessage(UUID actorId, UUID conversationId, String rawBody, UUID replyToMessageId) {
         ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
-        enforceCanMessage(actorId, access.peerId());
+        enforceNotBlockedOrNobody(actorId, access.peerId());
+
+        Conversation conversation = access.conversation();
+        UUID peerId = access.peerId();
+        boolean friends = relationshipAccessLookup.areFriends(actorId, peerId);
+        PrivacySettings peerPrivacy = privacyRepository.findById(peerId).orElse(null);
+        MessagePolicy peerPolicy = peerPrivacy != null
+            ? peerPrivacy.getMessagePolicy()
+            : MessagePolicy.FRIENDS_ONLY;
+
+        if (friends) {
+            if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED) {
+                conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+                conversation.setRequestedByUserId(null);
+            }
+        } else if (peerPolicy == MessagePolicy.FRIENDS_ONLY) {
+            if (conversation.getRequestStatus() == ConversationRequestStatus.REJECTED) {
+                throw new ForbiddenException("Your message request was declined");
+            }
+            if (conversation.getRequestStatus() == ConversationRequestStatus.ACCEPTED
+                && conversation.getRequestedByUserId() == null) {
+                conversation.setRequestStatus(ConversationRequestStatus.PENDING);
+                conversation.setRequestedByUserId(actorId);
+            }
+            if (conversation.getRequestStatus() == ConversationRequestStatus.PENDING) {
+                if (conversation.getRequestedByUserId() == null) {
+                    conversation.setRequestedByUserId(actorId);
+                }
+                if (actorId.equals(conversation.getRequestedByUserId())) {
+                    long sentCount = messageRepository.countByConversationIdAndSenderId(conversationId, actorId);
+                    if (sentCount >= 1) {
+                        throw new ForbiddenException(
+                            "You can send only 1 message until they accept your message request"
+                        );
+                    }
+                } else {
+                    throw new ForbiddenException("Accept this message request before replying");
+                }
+            }
+        }
 
         String trimmed = rawBody != null ? rawBody.trim() : "";
         if (trimmed.isEmpty()) {
@@ -372,10 +438,67 @@ public class ChatService {
         });
     }
 
-    private Conversation createDirectConversation(UUID actorId, UUID targetUserId, String pairKey) {
+    @Transactional
+    public ConversationSummary acceptMessageRequest(UUID actorId, UUID conversationId) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        Conversation conversation = access.conversation();
+        if (actorId.equals(conversation.getRequestedByUserId())) {
+            throw new ForbiddenException("Only the recipient can accept a message request");
+        }
+        if (conversation.getRequestStatus() == ConversationRequestStatus.REJECTED) {
+            throw new BadRequestException("This message request was already declined");
+        }
+        if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED) {
+            conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+            conversation = conversationRepository.save(conversation);
+            broadcastConversationEvent(
+                conversationId,
+                access.peerId(),
+                new ChatStreamEvent("REQUEST_ACCEPTED", conversationId, actorId, null, null, Instant.now())
+            );
+        }
+        User peer = findActiveUserOrThrow(access.peerId());
+        UserProfile peerProfile = profileRepository.findById(access.peerId()).orElse(null);
+        PrivacySettings peerPrivacy = privacyRepository.findById(access.peerId()).orElse(null);
+        List<ChatMessage> latest = messageRepository.findLatestByConversationIds(List.of(conversationId));
+        ChatMessage lastMsg = latest.isEmpty() ? null : latest.get(0);
+        long unread = unreadMapForConversations(List.of(conversationId), actorId)
+            .getOrDefault(conversationId, 0L);
+        boolean friends = relationshipAccessLookup.areFriends(actorId, access.peerId());
+        return toConversationSummary(conversation, peer, peerProfile, peerPrivacy, lastMsg, unread, friends);
+    }
+
+    @Transactional
+    public void rejectMessageRequest(UUID actorId, UUID conversationId) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        Conversation conversation = access.conversation();
+        if (actorId.equals(conversation.getRequestedByUserId())) {
+            throw new ForbiddenException("Only the recipient can reject a message request");
+        }
+        if (conversation.getRequestStatus() != ConversationRequestStatus.REJECTED) {
+            conversation.setRequestStatus(ConversationRequestStatus.REJECTED);
+            conversationRepository.save(conversation);
+            broadcastConversationEvent(
+                conversationId,
+                access.peerId(),
+                new ChatStreamEvent("REQUEST_REJECTED", conversationId, actorId, null, null, Instant.now())
+            );
+        }
+    }
+
+    private Conversation createDirectConversation(
+        UUID actorId,
+        UUID targetUserId,
+        String pairKey,
+        boolean pendingRequest
+    ) {
         Conversation conversation = new Conversation();
         conversation.setType(ConversationType.DIRECT);
         conversation.setDirectPairKey(pairKey);
+        conversation.setRequestStatus(
+            pendingRequest ? ConversationRequestStatus.PENDING : ConversationRequestStatus.ACCEPTED
+        );
+        conversation.setRequestedByUserId(pendingRequest ? actorId : null);
         try {
             Conversation saved = conversationRepository.save(conversation);
             ConversationMember m1 = new ConversationMember();
@@ -416,18 +539,16 @@ public class ChatService {
     }
 
     private void enforceCanMessage(UUID senderId, UUID recipientId) {
+        enforceNotBlockedOrNobody(senderId, recipientId);
+    }
+
+    private void enforceNotBlockedOrNobody(UUID senderId, UUID recipientId) {
         if (relationshipAccessLookup.isBlockedEitherWay(senderId, recipientId)) {
             throw new ForbiddenException("Cannot message this user");
         }
         PrivacySettings privacy = privacyRepository.findById(recipientId).orElse(null);
-        if (privacy != null) {
-            if (privacy.getMessagePolicy() == MessagePolicy.NOBODY) {
-                throw new ForbiddenException("This user is not accepting messages");
-            }
-            if (privacy.getMessagePolicy() == MessagePolicy.FRIENDS_ONLY
-                && !relationshipAccessLookup.areFriends(senderId, recipientId)) {
-                throw new ForbiddenException("This user only accepts messages from friends");
-            }
+        if (privacy != null && privacy.getMessagePolicy() == MessagePolicy.NOBODY) {
+            throw new ForbiddenException("This user is not accepting messages");
         }
     }
 
@@ -454,7 +575,8 @@ public class ChatService {
         UserProfile profile,
         PrivacySettings peerPrivacy,
         ChatMessage lastMessage,
-        long unreadCount
+        long unreadCount,
+        boolean areFriends
     ) {
         String displayName = profile != null ? profile.getDisplayName() : peer.getFullName();
         String avatarUrl = profile != null ? mediaStorageService.resolveMediaUrl(profile.getAvatarKey()) : null;
@@ -462,13 +584,19 @@ public class ChatService {
             && presenceService.isOnline(peer.getId());
         String preview = lastMessage != null ? truncate(lastMessage.getBody(), 120) : null;
         Instant lastAt = lastMessage != null ? lastMessage.getCreatedAt() : conversation.getLastMessageAt();
+        ConversationRequestStatus effectiveStatus = areFriends
+            ? ConversationRequestStatus.ACCEPTED
+            : conversation.getRequestStatus();
+        UUID requesterId = areFriends ? null : conversation.getRequestedByUserId();
 
         return new ConversationSummary(
             conversation.getId(),
             new ChatPeerSummary(peer.getId(), displayName, avatarUrl, showOnline),
             preview,
             lastAt,
-            unreadCount
+            unreadCount,
+            effectiveStatus,
+            requesterId
         );
     }
 

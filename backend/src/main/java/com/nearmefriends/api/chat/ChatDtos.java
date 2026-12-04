@@ -77,8 +77,27 @@ public final class ChatDtos {
         ChatPeerSummary peer,
         String lastMessagePreview,
         Instant lastMessageAt,
-        long unreadCount
+        long unreadCount,
+        ConversationRequestStatus requestStatus,
+        UUID requestedByUserId
     ) {
+        public ConversationSummary(
+            UUID id,
+            ChatPeerSummary peer,
+            String lastMessagePreview,
+            Instant lastMessageAt,
+            long unreadCount
+        ) {
+            this(
+                id,
+                peer,
+                lastMessagePreview,
+                lastMessageAt,
+                unreadCount,
+                ConversationRequestStatus.ACCEPTED,
+                null
+            );
+        }
     }
 
     public record MessagePageResponse(
@@ -141,6 +160,14 @@ public final class ChatDtos {
         CallMediaType mediaType,
         String sdp,
         String candidate,
+        Instant timestamp
+    ) {
+    }
+
+    public record ChatErrorEvent(
+        UUID conversationId,
+        String code,
+        String message,
         Instant timestamp
     ) {
     }

@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Client, type StompSubscription } from "@stomp/stompjs";
 import { ensureFreshAccessToken } from "@/lib/api-client";
 import {
+  chatErrorEventSchema,
   chatStreamEventSchema,
   getChatWebSocketUrl,
+  type ChatErrorEventDto,
   type ChatStreamEventDto,
 } from "@/services/chat";
 
@@ -14,16 +16,19 @@ export function useChatStomp({
   activeConversationId,
   onConversationEvent,
   onInboxEvent,
+  onErrorEvent,
 }: {
   enabled: boolean;
   activeConversationId: string | null;
   onConversationEvent: (event: ChatStreamEventDto) => void;
   onInboxEvent: (event: ChatStreamEventDto) => void;
+  onErrorEvent?: (event: ChatErrorEventDto) => void;
 }) {
   const clientRef = useRef<Client | null>(null);
   const convSubRef = useRef<StompSubscription | null>(null);
   const onConversationEventRef = useRef(onConversationEvent);
   const onInboxEventRef = useRef(onInboxEvent);
+  const onErrorEventRef = useRef(onErrorEvent);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -33,6 +38,10 @@ export function useChatStomp({
   useEffect(() => {
     onInboxEventRef.current = onInboxEvent;
   }, [onInboxEvent]);
+
+  useEffect(() => {
+    onErrorEventRef.current = onErrorEvent;
+  }, [onErrorEvent]);
 
   useEffect(() => {
     if (!enabled) {
@@ -60,10 +69,29 @@ export function useChatStomp({
             // Ignore malformed event frame
           }
         });
+        client.subscribe("/user/queue/errors", (frame) => {
+          try {
+            const parsed = chatErrorEventSchema.parse(JSON.parse(frame.body));
+            onErrorEventRef.current?.(parsed);
+          } catch {
+            // Ignore malformed error frame
+          }
+        });
       },
       onDisconnect: () => setConnected(false),
       onWebSocketClose: () => setConnected(false),
-      onStompError: () => setConnected(false),
+      onStompError: (frame) => {
+        setConnected(false);
+        const message = frame.headers?.message?.trim();
+        if (message) {
+          onErrorEventRef.current?.({
+            conversationId: null,
+            code: "STOMP_ERROR",
+            message,
+            timestamp: new Date().toISOString(),
+          });
+        }
+      },
     });
 
     client.activate();

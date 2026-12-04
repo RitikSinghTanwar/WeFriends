@@ -110,6 +110,23 @@ public class ChatController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{conversationId}/accept")
+    public ConversationSummary acceptMessageRequest(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId
+    ) {
+        return chatService.acceptMessageRequest(principal.userId(), conversationId);
+    }
+
+    @PostMapping("/{conversationId}/reject")
+    public ResponseEntity<Void> rejectMessageRequest(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId
+    ) {
+        chatService.rejectMessageRequest(principal.userId(), conversationId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{conversationId}/typing")
     public ResponseEntity<Void> sendTyping(
         @AuthenticationPrincipal AuthenticatedUser principal,

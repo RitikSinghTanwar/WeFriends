@@ -31,6 +31,13 @@ public class Conversation {
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "request_status", nullable = false, length = 24)
+    private ConversationRequestStatus requestStatus = ConversationRequestStatus.ACCEPTED;
+
+    @Column(name = "requested_by_user_id")
+    private UUID requestedByUserId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -83,6 +90,22 @@ public class Conversation {
 
     public void setLastMessageAt(Instant lastMessageAt) {
         this.lastMessageAt = lastMessageAt;
+    }
+
+    public ConversationRequestStatus getRequestStatus() {
+        return requestStatus;
+    }
+
+    public void setRequestStatus(ConversationRequestStatus requestStatus) {
+        this.requestStatus = requestStatus;
+    }
+
+    public UUID getRequestedByUserId() {
+        return requestedByUserId;
+    }
+
+    public void setRequestedByUserId(UUID requestedByUserId) {
+        this.requestedByUserId = requestedByUserId;
     }
 
     public Instant getCreatedAt() {

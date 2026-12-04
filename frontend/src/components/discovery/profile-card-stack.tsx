@@ -74,7 +74,13 @@ export function ProfileCardStack({
   onExpandToAllOver,
 }: ProfileCardStackProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const dragOffsetRef = useRef({ x: 0, y: 0 });
+  const [dragOffset, setDragOffsetState] = useState({ x: 0, y: 0 });
+
+  const setDragOffset = (v: { x: number; y: number }) => {
+    dragOffsetRef.current = v;
+    setDragOffsetState(v);
+  };
   const [isDragging, setIsDragging] = useState(false);
   const [animatingReaction, setAnimatingReaction] = useState<ProfileReactionType | null>(null);
   const [localReactions, setLocalReactions] = useState<Record<string, ProfileReactionType>>({});
@@ -90,7 +96,8 @@ export function ProfileCardStack({
   if (prevListKey !== profileListKey) {
     setPrevListKey(profileListKey);
     setCurrentIndex(0);
-    setDragOffset({ x: 0, y: 0 });
+    dragOffsetRef.current = { x: 0, y: 0 };
+    setDragOffsetState({ x: 0, y: 0 });
     setAnimatingReaction(null);
   }
 
@@ -157,8 +164,10 @@ export function ProfileCardStack({
     dragStartRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     setIsDragging(false);
-    if (dragOffset.x >= SWIPE_THRESHOLD_PX) commitSwipe("LIKE");
-    else if (dragOffset.x <= -SWIPE_THRESHOLD_PX) commitSwipe("DISLIKE");
+    // Read from ref — never stale
+    const offset = dragOffsetRef.current;
+    if (offset.x >= SWIPE_THRESHOLD_PX) commitSwipe("LIKE");
+    else if (offset.x <= -SWIPE_THRESHOLD_PX) commitSwipe("DISLIKE");
     else setDragOffset({ x: 0, y: 0 });
   };
 
@@ -229,6 +238,7 @@ export function ProfileCardStack({
               transition: isDragging ? "none" : "transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)",
               zIndex: 30,
               willChange: "transform",
+              touchAction: "none",
             };
             const backStyle: React.CSSProperties = {
               transform: `translate3d(0, ${depth * 10}px, 0) scale(${1 - depth * 0.035})`,

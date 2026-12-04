@@ -64,21 +64,21 @@ export function CallOverlay() {
     return () => clearInterval(timer);
   }, [connectedAt, status]);
 
-  // Auto-hide controls after 4s in video call when connected
+  // Auto-hide controls only when VIDEO + connected
   useEffect(() => {
     if (mediaType !== "VIDEO" || status !== "connected") {
       setControlsVisible(true);
+      if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
       return;
     }
     if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
     controlsTimerRef.current = setTimeout(() => setControlsVisible(false), 4000);
-    return () => {
-      if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
-    };
+    return () => { if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current); };
   }, [mediaType, status]);
 
+  // Tap anywhere on video to toggle controls — only when connected
   const handleVideoTap = () => {
-    if (mediaType !== "VIDEO") return;
+    if (mediaType !== "VIDEO" || status !== "connected") return;
     setControlsVisible((v) => {
       const next = !v;
       if (next) {
@@ -141,12 +141,17 @@ export function CallOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label={`${isVideo ? "Video" : "Audio"} call with ${peer.displayName}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-6"
+      className={cn(
+        "fixed inset-0 z-50 flex items-center justify-center",
+        isVideo ? "bg-black" : "bg-black/80 p-3 backdrop-blur-md sm:p-6"
+      )}
     >
       <div
         className={cn(
-          "relative flex w-full flex-col overflow-hidden rounded-3xl border border-white/15 bg-zinc-950 text-white shadow-2xl",
-          isVideo ? "h-[82dvh] max-h-[760px] max-w-4xl" : "max-w-md"
+          "relative flex text-white",
+          isVideo
+            ? "h-full w-full flex-col overflow-hidden bg-zinc-950"
+            : "w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/15 bg-zinc-950 shadow-2xl"
         )}
       >
         {mediaType === "AUDIO" && (
@@ -200,42 +205,40 @@ export function CallOverlay() {
               </div>
             )}
 
-            {/* Top-right local PiP — always visible during video call */}
-            {localStream && (
-              <div className="absolute right-4 top-4 z-10 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-zinc-900 shadow-xl sm:h-44 sm:w-32">
-                {cameraOff ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
-                    <Avatar
-                      src={currentUser?.avatarUrl ?? null}
-                      name={currentUser?.displayName ?? "You"}
-                      className="h-12 w-12 text-sm"
-                    />
-                    <CameraOff className="h-4 w-4 mt-1" />
-                  </div>
-                ) : (
-                  <video
-                    ref={localVideoCallbackRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className="h-full w-full -scale-x-100 object-cover"
+            {/* Top-right local PiP — always visible, no controlsVisible gate */}
+            <div className="absolute right-4 top-4 z-10 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-zinc-900 shadow-xl sm:h-44 sm:w-32">
+              {(!localStream || cameraOff) ? (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
+                  <Avatar
+                    src={currentUser?.avatarUrl ?? null}
+                    name={currentUser?.displayName ?? "You"}
+                    className="h-12 w-12 text-sm"
                   />
-                )}
-              </div>
-            )}
+                  {cameraOff && <CameraOff className="h-4 w-4 mt-1" />}
+                </div>
+              ) : (
+                <video
+                  ref={localVideoCallbackRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="h-full w-full -scale-x-100 object-cover"
+                />
+              )}
+            </div>
 
-            {/* Bottom control dock */}
+            {/* Bottom control dock — stopPropagation here so taps on buttons never trigger handleVideoTap */}
             <div
               className={cn(
-                "absolute inset-x-0 bottom-5 z-10 flex justify-center px-4 transition-opacity duration-300",
+                "absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 transition-opacity duration-300",
                 controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none"
               )}
-            >
+              onClick={(e) => e.stopPropagation()}
               {status === "incoming" ? (
-                <div className="flex items-center justify-center gap-8 rounded-full border border-white/10 bg-black/65 px-7 py-3.5 backdrop-blur-xl">
+              <div className="flex items-center justify-center gap-8 rounded-full border border-white/10 bg-black/65 px-7 py-3.5 backdrop-blur-xl">
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); void declineIncomingCall(); }}
+                    onClick={() => void declineIncomingCall()}
                     aria-label="Decline call"
                     className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
                   >
@@ -243,7 +246,7 @@ export function CallOverlay() {
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); void acceptIncomingCall(); }}
+                    onClick={() => void acceptIncomingCall()}
                     aria-label="Accept video call"
                     className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition hover:bg-emerald-500 active:scale-95"
                   >
@@ -251,10 +254,7 @@ export function CallOverlay() {
                   </button>
                 </div>
               ) : (
-                <div
-                  className="flex items-center justify-center gap-4 rounded-full border border-white/10 bg-black/65 px-6 py-3 backdrop-blur-xl"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <div className="flex items-center justify-center gap-4 rounded-full border border-white/10 bg-black/65 px-6 py-3 backdrop-blur-xl">
                   <button
                     type="button"
                     onClick={toggleCallMic}

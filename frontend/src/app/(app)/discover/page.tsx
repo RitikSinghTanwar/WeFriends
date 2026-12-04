@@ -272,13 +272,6 @@ export default function DiscoverPage() {
       void queryClient.invalidateQueries({
         queryKey: ["public-profile", res.targetUserId],
       });
-      if (vars.reaction === "LIKE") {
-        pushToast({
-          title: `Liked ${vars.displayName}`,
-          description: "They received a notification about your like.",
-          variant: "info",
-        });
-      }
     },
     onError: (err) => {
       pushToast({
@@ -909,16 +902,8 @@ export default function DiscoverPage() {
           isPreviewMode
           isGlobalScope={isGlobalScope}
           onExpandToAllOver={() => setRadiusKm(0)}
-          onReact={(profile, reaction) => {
-            pushToast({
-              title:
-                reaction === "LIKE"
-                  ? `Liked ${profile.displayName} (preview)`
-                  : `Passed on ${profile.displayName}`,
-              description: "Sign in so your likes notify real users directly.",
-              variant: "info",
-              href: "/login",
-            });
+          onReact={() => {
+            // preview mode — no toast on swipe
           }}
         />
       )}

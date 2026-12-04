@@ -46,17 +46,7 @@ export function CallOverlay() {
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Ref callback — sets srcObject whenever the video element mounts or remounts
-  const localVideoCallbackRef = (el: HTMLVideoElement | null) => {
-    localVideoRef.current = el;
-    if (el && localStream) {
-      el.srcObject = localStream;
-    }
-  };
-
   const [nowMs, setNowMs] = useState<number>(0);
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const controlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (status !== "connected" || !connectedAt) return;
@@ -64,42 +54,18 @@ export function CallOverlay() {
     return () => clearInterval(timer);
   }, [connectedAt, status]);
 
-  // Auto-hide controls only when VIDEO + connected
-  useEffect(() => {
-    if (mediaType !== "VIDEO" || status !== "connected") {
-      setControlsVisible(true);
-      if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
-      return;
+  // Ref callback — sets srcObject the moment the video element mounts
+  const localVideoCallbackRef = (el: HTMLVideoElement | null) => {
+    localVideoRef.current = el;
+    if (el && localStream) {
+      el.srcObject = localStream;
     }
-    if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
-    controlsTimerRef.current = setTimeout(() => setControlsVisible(false), 4000);
-    return () => { if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current); };
-  }, [mediaType, status]);
-
-  // Tap anywhere on video to toggle controls — only when connected
-  const handleVideoTap = () => {
-    if (mediaType !== "VIDEO" || status !== "connected") return;
-    setControlsVisible((v) => {
-      const next = !v;
-      if (next) {
-        if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
-        controlsTimerRef.current = setTimeout(() => setControlsVisible(false), 4000);
-      }
-      return next;
-    });
   };
 
-  const elapsedSeconds =
-    status === "connected" && connectedAt && nowMs >= connectedAt
-      ? Math.floor((nowMs - connectedAt) / 1000)
-      : 0;
-
-  // Keep srcObject in sync if localStream changes while element is already mounted
-  // Also re-attaches after camera switch (new track added to same stream object)
+  // Re-attach srcObject when localStream changes (e.g. after camera switch)
   useEffect(() => {
     const el = localVideoRef.current;
     if (!el || !localStream) return;
-    // Always reassign to pick up new tracks after camera switch
     el.srcObject = null;
     el.srcObject = localStream;
   }, [localStream]);
@@ -115,6 +81,12 @@ export function CallOverlay() {
   if (status === "idle" || !peer) return null;
 
   const isVideo = mediaType === "VIDEO";
+
+  const elapsedSeconds =
+    status === "connected" && connectedAt && nowMs >= connectedAt
+      ? Math.floor((nowMs - connectedAt) / 1000)
+      : 0;
+
   const statusLabel =
     status === "incoming"
       ? isVideo ? "Incoming Video Call" : "Incoming Audio Call"
@@ -159,22 +131,20 @@ export function CallOverlay() {
         )}
 
         {isVideo ? (
-          <div
-            className="relative flex flex-1 items-center justify-center overflow-hidden bg-zinc-900"
-            onClick={handleVideoTap}
-          >
-            {/* Remote video */}
+          <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-zinc-900">
+
+            {/* Remote video — fills entire screen */}
             <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
               className={cn(
-                "h-full w-full object-cover transition-opacity duration-300",
+                "h-full w-full object-cover",
                 hasRemoteVideoTrack ? "opacity-100" : "opacity-0"
               )}
             />
 
-            {/* Remote avatar fallback when no video */}
+            {/* Remote avatar fallback when no remote video yet */}
             {!hasRemoteVideoTrack && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
                 <div className="relative flex items-center justify-center">
@@ -194,18 +164,16 @@ export function CallOverlay() {
               </div>
             )}
 
-            {/* Top-left peer status pill */}
-            {controlsVisible && (
-              <div className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full border border-white/10 bg-black/55 px-3.5 py-1.5 backdrop-blur-md">
-                <Avatar src={peer.avatarUrl} name={peer.displayName} className="h-7 w-7 text-[10px]" />
-                <div className="min-w-0">
-                  <p className="max-w-[160px] truncate text-xs font-semibold text-white">{peer.displayName}</p>
-                  <p className="text-[11px] font-medium text-emerald-300">{statusLabel}</p>
-                </div>
+            {/* Top-left peer pill — always visible */}
+            <div className="absolute left-4 top-4 z-10 flex items-center gap-2.5 rounded-full border border-white/10 bg-black/55 px-3.5 py-1.5 backdrop-blur-md">
+              <Avatar src={peer.avatarUrl} name={peer.displayName} className="h-7 w-7 text-[10px]" />
+              <div className="min-w-0">
+                <p className="max-w-[160px] truncate text-xs font-semibold text-white">{peer.displayName}</p>
+                <p className="text-[11px] font-medium text-emerald-300">{statusLabel}</p>
               </div>
-            )}
+            </div>
 
-            {/* Top-right local PiP — always visible, no controlsVisible gate */}
+            {/* Top-right local PiP — always visible */}
             <div className="absolute right-4 top-4 z-10 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-zinc-900 shadow-xl sm:h-44 sm:w-32">
               {(!localStream || cameraOff) ? (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-800 text-zinc-400">
@@ -227,15 +195,10 @@ export function CallOverlay() {
               )}
             </div>
 
-            {/* Bottom control dock — stopPropagation here so taps on buttons never trigger handleVideoTap */}
-            <div
-              className={cn(
-                "absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 transition-opacity duration-300",
-                controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none"
-              )}
-              onClick={(e) => e.stopPropagation()}
+            {/* Bottom control dock — always visible, no auto-hide */}
+            <div className="absolute inset-x-0 bottom-5 z-20 flex justify-center px-4">
               {status === "incoming" ? (
-              <div className="flex items-center justify-center gap-8 rounded-full border border-white/10 bg-black/65 px-7 py-3.5 backdrop-blur-xl">
+                <div className="flex items-center justify-center gap-8 rounded-full border border-white/10 bg-black/65 px-7 py-3.5 backdrop-blur-xl">
                   <button
                     type="button"
                     onClick={() => void declineIncomingCall()}

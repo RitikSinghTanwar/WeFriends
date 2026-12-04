@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CameraOff,
   Mic,
@@ -52,29 +52,37 @@ export function CallOverlay() {
     return () => clearInterval(timer);
   }, [connectedAt, status]);
 
-  // Ref callback — sets srcObject the moment the video element mounts
-  const localVideoCallbackRef = (el: HTMLVideoElement | null) => {
+  // Stable ref callback — only called when the element mounts/unmounts, not on every render
+  const localVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
     localVideoRef.current = el;
     if (el && localStream) {
       el.srcObject = localStream;
     }
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Re-attach srcObject when localStream changes (e.g. after camera switch)
+  // Re-attach srcObject when localStream changes (e.g. camera toggle)
   useEffect(() => {
     const el = localVideoRef.current;
-    if (!el || !localStream) return;
-    el.srcObject = null;
-    el.srcObject = localStream;
+    if (!el) return;
+    el.srcObject = localStream ?? null;
   }, [localStream]);
+
+  const remoteVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
+    remoteVideoRef.current = el;
+    if (el && remoteStream) {
+      el.srcObject = remoteStream;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (mediaType === "VIDEO" && remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.srcObject = remoteStream ?? null;
     } else if (mediaType === "AUDIO" && remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = remoteStream;
+      remoteAudioRef.current.srcObject = remoteStream ?? null;
     }
-  }, [remoteStream, mediaType, status]);
+  }, [remoteStream, mediaType]);
 
   if (status === "idle" || !peer) return null;
 
@@ -131,7 +139,7 @@ export function CallOverlay() {
 
             {/* Remote video — fills entire screen */}
             <video
-              ref={remoteVideoRef}
+              ref={remoteVideoCallbackRef}
               autoPlay
               playsInline
               className={cn(

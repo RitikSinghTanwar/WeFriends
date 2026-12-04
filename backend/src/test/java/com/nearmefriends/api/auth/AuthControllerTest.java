@@ -145,6 +145,7 @@ class AuthControllerTest {
         AuthUserResponse userDto = new AuthUserResponse(
             userId,
             "aarav@example.com",
+            "aarav_sharma",
             "Aarav Sharma",
             "Bengaluru",
             UserStatus.ACTIVE,
@@ -184,6 +185,7 @@ class AuthControllerTest {
             new AuthUserResponse(
                 userId,
                 "aarav@example.com",
+                "aarav_sharma",
                 "Aarav Sharma",
                 "Bengaluru",
                 UserStatus.ACTIVE,

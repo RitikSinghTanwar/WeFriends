@@ -75,6 +75,7 @@ class ProfileControllerTest {
         MyProfileResponse response = new MyProfileResponse(
             userId,
             "aarav@example.com",
+            "aarav_sharma",
             "Aarav Sharma",
             "Aarav",
             "Coffee & code",
@@ -133,6 +134,7 @@ class ProfileControllerTest {
         MyProfileResponse response = new MyProfileResponse(
             userId,
             "aarav@example.com",
+            "aarav_sharma",
             "Aarav Sharma",
             "Aarav",
             null,

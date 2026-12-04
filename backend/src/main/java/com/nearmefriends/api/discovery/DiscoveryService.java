@@ -380,6 +380,7 @@ public class DiscoveryService {
             safePoint.longitude(),
             LocationPrivacyHelper.formatApproximateDistance(coarsenedMeters),
             mediaStorageService.resolveMediaUrl(candidate.avatarKey()),
+            candidate.gender(),
             shared
         );
     }

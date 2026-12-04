@@ -56,6 +56,7 @@ public final class DiscoveryDtos {
         double approximateLongitude,
         String distanceLabel,
         String avatarUrl,
+        String gender,
         List<String> sharedInterests
     ) {
     }

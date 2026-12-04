@@ -30,6 +30,7 @@ export const nearbyMapMarkerSchema = z.object({
   approximateLongitude: z.number(),
   distanceLabel: z.string(),
   avatarUrl: z.string().nullable().optional(),
+  gender: z.string().nullable().optional(),
   sharedInterests: z.array(z.string()),
 });
 

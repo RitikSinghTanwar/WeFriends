@@ -8,6 +8,7 @@ import {
   createCartoBasemapStyle,
   getProtomapsStyleUrl,
 } from "@/components/discovery/carto-map-style";
+import { dicebearUrl } from "@/lib/dicebear";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
 import type { NearbyMapMarkerDto } from "@/services/discovery";
 import { type AppTheme, useUiStore } from "@/store/ui-store";
@@ -145,18 +146,19 @@ function createPersonPinElement(
   btn.className = "group relative flex flex-col items-center cursor-pointer focus:outline-none";
 
   const accent = PIN_RING_PALETTE[hashColorIndex(marker.userId)];
-  const avatarSrc = resolveBackendMediaUrl(marker.avatarUrl);
-  const initials = escapeHtml(getInitials(marker.displayName));
+  const resolvedAvatar = marker.avatarUrl
+    ? resolveBackendMediaUrl(marker.avatarUrl)
+    : dicebearUrl(marker.displayName, marker.gender);
   const labelName = escapeHtml(marker.displayName.split(" ")[0] ?? marker.displayName);
 
   const haloHtml = isSelected
     ? `<span class="absolute -inset-2 rounded-full border-2 border-[#7c5dfa]/65 bg-[#7c5dfa]/15 shadow-lg transition-transform duration-150"></span>`
     : `<span class="absolute -inset-1 rounded-full bg-white/40 opacity-0 transition group-hover:opacity-100"></span>`;
 
+  // Always show image (real photo or DiceBear SVG); initials only if both fail
+  const initials = escapeHtml(getInitials(marker.displayName));
   const fallbackHtml = `<span class="flex h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`;
-  const innerHtml = avatarSrc
-    ? `<img src="${escapeHtml(avatarSrc)}" alt="${labelName}" class="h-full w-full rounded-full object-cover" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex'" /><span class="hidden h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`
-    : fallbackHtml;
+  const innerHtml = `<img src="${escapeHtml(resolvedAvatar ?? "")}" alt="${labelName}" class="h-full w-full rounded-full object-cover" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex'" /><span class="hidden h-full w-full items-center justify-center rounded-full text-xs font-bold text-white" style="background: linear-gradient(135deg, ${accent}, #7c5dfa)">${initials}</span>`;
 
   btn.innerHTML = `
     <div class="relative flex h-10 w-10 items-center justify-center transition-transform duration-150 ${

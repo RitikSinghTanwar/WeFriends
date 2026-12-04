@@ -254,7 +254,7 @@ export default function DiscoverPage() {
       displayName: string;
       reaction: ProfileReactionType;
     }) => reactToProfile(targetUserId, reaction),
-    onSuccess: (res, vars) => {
+    onSuccess: (res) => {
       queryClient.setQueryData<NearbySearchResponse>(
         ["nearby-cards", debouncedRadius, selectedInterest, debouncedQuery],
         (prev) => {
@@ -305,11 +305,13 @@ export default function DiscoverPage() {
 
   const previewMarkers: NearbyMapMarkerDto[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
+    const interest = selectedInterest;
+    const radius = debouncedRadius;
     return MOCK_NEARBY_PEOPLE.filter((p) => {
-      if (debouncedRadius > 0 && p.distanceKm > debouncedRadius) return false;
+      if (radius > 0 && p.distanceKm > radius) return false;
       if (
-        selectedInterest !== "All" &&
-        !p.interests.some((i) => i.toLowerCase() === selectedInterest.toLowerCase())
+        interest !== "All" &&
+        !p.interests.some((i) => i.toLowerCase() === interest.toLowerCase())
       ) {
         return false;
       }
@@ -323,9 +325,9 @@ export default function DiscoverPage() {
       userId: p.id,
       displayName: p.displayName,
       age: p.age,
-      approximateLatitude: fallbackCenter.latitude + (idx - 2.3) * (debouncedRadius === 0 ? 1.8 : 0.0055),
-      approximateLongitude: fallbackCenter.longitude + ((idx % 3) - 1) * (debouncedRadius === 0 ? 2.4 : 0.0075),
-      distanceLabel: debouncedRadius === 0 && p.city ? `${p.city}, India` : p.distanceLabel,
+      approximateLatitude: fallbackCenter.latitude + (idx - 2.3) * (radius === 0 ? 1.8 : 0.0055),
+      approximateLongitude: fallbackCenter.longitude + ((idx % 3) - 1) * (radius === 0 ? 2.4 : 0.0075),
+      distanceLabel: radius === 0 && p.city ? `${p.city}, India` : p.distanceLabel,
       avatarUrl: null,
       sharedInterests: p.interests.slice(0, 2),
     }));
@@ -333,11 +335,13 @@ export default function DiscoverPage() {
 
   const previewStackItems: StackProfileCardItem[] = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
+    const interest = selectedInterest;
+    const radius = debouncedRadius;
     return MOCK_NEARBY_PEOPLE.filter((p) => {
-      if (debouncedRadius > 0 && p.distanceKm > debouncedRadius) return false;
+      if (radius > 0 && p.distanceKm > radius) return false;
       if (
-        selectedInterest !== "All" &&
-        !p.interests.some((i) => i.toLowerCase() === selectedInterest.toLowerCase())
+        interest !== "All" &&
+        !p.interests.some((i) => i.toLowerCase() === interest.toLowerCase())
       ) {
         return false;
       }

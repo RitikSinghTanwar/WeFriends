@@ -70,35 +70,40 @@ export function CallOverlay() {
     el.srcObject = localStream ?? null;
   }, [localStream]);
 
-  // Track remote video track live/mute state in stable state (no inline getVideoTracks() on render)
+  // Track remote video track live/mute state — only via event callbacks, never synchronously
   useEffect(() => {
     if (!remoteStream) {
-      setHasRemoteVideo(false);
-      setRemoteVideoMuted(false);
-      return;
+      // Use a microtask so we're not calling setState synchronously in the effect body
+      const id = setTimeout(() => {
+        setHasRemoteVideo(false);
+        setRemoteVideoMuted(false);
+      }, 0);
+      return () => clearTimeout(id);
     }
     const tracks = remoteStream.getVideoTracks();
     if (tracks.length === 0) {
-      setHasRemoteVideo(false);
-      return;
+      const id = setTimeout(() => setHasRemoteVideo(false), 0);
+      return () => clearTimeout(id);
     }
     const update = () => {
-      const live = tracks.some((t) => t.readyState === "live");
-      const muted = tracks.some((t) => t.muted || !t.enabled);
-      setHasRemoteVideo(live);
-      setRemoteVideoMuted(muted);
+      setHasRemoteVideo(tracks.some((t) => t.readyState === "live"));
+      setRemoteVideoMuted(tracks.some((t) => t.muted || !t.enabled));
     };
-    update();
+    // Schedule initial read after paint so it's not synchronous in the effect
+    const id = setTimeout(update, 0);
     tracks.forEach((t) => {
       t.addEventListener("mute", update);
       t.addEventListener("unmute", update);
       t.addEventListener("ended", update);
     });
-    return () => tracks.forEach((t) => {
-      t.removeEventListener("mute", update);
-      t.removeEventListener("unmute", update);
-      t.removeEventListener("ended", update);
-    });
+    return () => {
+      clearTimeout(id);
+      tracks.forEach((t) => {
+        t.removeEventListener("mute", update);
+        t.removeEventListener("unmute", update);
+        t.removeEventListener("ended", update);
+      });
+    };
   }, [remoteStream]);
 
   const remoteVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {

@@ -35,6 +35,7 @@ export function Avatar({
       <img
         src={resolvedSrc}
         alt={name}
+        referrerPolicy="no-referrer"
         onError={() => setFailedSrc(resolvedSrc)}
         className={cn(
           "inline-block shrink-0 rounded-full object-cover ring-2 ring-[var(--surface)]",

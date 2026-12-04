@@ -13,8 +13,8 @@ export function dicebearUrl(
   gender: string | null | undefined
 ): string {
   const style = styleForGender(gender);
-  const params = new URLSearchParams({ seed });
+  const params = new URLSearchParams({ seed, size: "128" });
   if (style === "adventurer") params.set("gender[]", "male");
   if (style === "lorelei") params.set("gender[]", "female");
-  return `${DICEBEAR_BASE}/${style}/svg?${params.toString()}`;
+  return `${DICEBEAR_BASE}/${style}/png?${params.toString()}`;
 }

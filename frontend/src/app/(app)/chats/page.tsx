@@ -17,14 +17,11 @@ import {
   CheckCheck,
   Loader2,
   MessageCircle,
-  MessageSquarePlus,
   Phone,
   Reply,
   Search,
   Send,
   Video,
-  Wifi,
-  WifiOff,
   X,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -311,7 +308,6 @@ function ChatsWorkspace() {
     Record<string, MessageViewDto[]>
   >({});
   const [typingByConv, setTypingByConv] = useState<Record<string, boolean>>({});
-  const [newChatOpen, setNewChatOpen] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageViewDto | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
@@ -674,22 +670,6 @@ function ChatsWorkspace() {
     wsConnectedRef.current = connected;
   }, [connected]);
 
-  const startConversationMutation = useMutation({
-    mutationFn: startOrGetConversation,
-    onSuccess: async (summary) => {
-      setNewChatOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      selectConversation(summary.id);
-    },
-    onError: (err) => {
-      pushToast({
-        title: "Cannot start chat",
-        description: err instanceof ApiError ? err.message : "Please try again.",
-        variant: "warning",
-      });
-    },
-  });
-
   const restSendMutation = useMutation({
     mutationFn: ({
       convId,
@@ -994,24 +974,15 @@ function ChatsWorkspace() {
           <div className="flex shrink-0 items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold text-[var(--foreground)]">Chats</h1>
-              <Badge variant={connected ? "success" : "neutral"} className="px-2 py-0.5 text-[10px]">
-                {connected ? (
-                  <>
-                    <Wifi className="h-3 w-3" />
-                    Online
-                  </>
-                ) : (
-                  <>
-                    <WifiOff className="h-3 w-3" />
-                    REST
-                  </>
+<span
+                aria-label={connected ? "Connected" : "Offline"}
+                title={connected ? "Connected" : "Reconnecting…"}
+                className={cn(
+                  "h-2.5 w-2.5 rounded-full",
+                  connected ? "bg-emerald-500" : "bg-slate-400"
                 )}
-              </Badge>
+              />
             </div>
-            <Button type="button" size="sm" onClick={() => setNewChatOpen(true)}>
-              <MessageSquarePlus className="h-4 w-4" />
-              Start Chat
-            </Button>
           </div>
 
           <div className="relative shrink-0">
@@ -1097,12 +1068,12 @@ function ChatsWorkspace() {
                       <Avatar
                         src={conv.peer.avatarUrl}
                         name={conv.peer.displayName}
-                        className="h-11 w-11"
+                        className="h-11 w-11 ring-0"
                       />
                       {conv.peer.online && (
                         <span
                           aria-label="Online"
-                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
+                          className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
                         />
                       )}
                     </div>
@@ -1187,27 +1158,31 @@ function ChatsWorkspace() {
                     href={userProfileHref(activeConversation.peer.userId)}
                     className="flex min-w-0 items-center gap-2.5"
                   >
-                    <Avatar
-                      src={activeConversation.peer.avatarUrl}
-                      name={activeConversation.peer.displayName}
-                      className="h-9 w-9 shrink-0 text-xs"
-                    />
+                    <div className="relative shrink-0">
+                      <Avatar
+                        src={activeConversation.peer.avatarUrl}
+                        name={activeConversation.peer.displayName}
+                        className="h-9 w-9 text-xs ring-0"
+                      />
+                      {activeConversation.peer.online && (
+                        <span
+                          aria-label="Online"
+                          className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
+                        />
+                      )}
+                    </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[var(--foreground)]">
                         {activeConversation.peer.displayName}
                       </p>
-                      <p className="text-[11px] text-[var(--muted-foreground)]">
-                        {peerTyping ? (
+                      {peerTyping && (
+                        <p className="text-[11px] text-[var(--muted-foreground)]">
                           <span className="inline-flex items-center gap-1 font-medium text-[var(--primary)]">
                             <span>typing</span>
                             <TypingDots size="sm" />
                           </span>
-                        ) : activeConversation.peer.online ? (
-                          "Online"
-                        ) : (
-                          "Offline"
-                        )}
-                      </p>
+                        </p>
+                      )}
                     </div>
                   </Link>
                 </div>
@@ -1489,53 +1464,6 @@ function ChatsWorkspace() {
           )}
         </Card>
       </div>
-
-      <Modal
-        open={newChatOpen}
-        onClose={() => setNewChatOpen(false)}
-        title="Start a Conversation"
-        description="Choose a friend to start chatting with."
-      >
-        <div className="max-h-72 space-y-2 overflow-y-auto">
-          {friendsQuery.isLoading ? (
-            <Skeleton className="h-20" />
-          ) : (friendsQuery.data?.length ?? 0) === 0 ? (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              Connect with people in Discover or Friends first to message them.
-            </p>
-          ) : (
-            friendsQuery.data?.map((friend) => (
-              <button
-                key={friend.userId}
-                type="button"
-                disabled={startConversationMutation.isPending}
-                onClick={() => startConversationMutation.mutate(friend.userId)}
-                className="flex w-full items-center justify-between rounded-2xl border border-[var(--border)] p-3 text-left transition hover:bg-[var(--surface-muted)]"
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar
-                    src={friend.avatarUrl}
-                    name={friend.displayName}
-                    className="h-9 w-9 text-xs"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-[var(--foreground)]">
-                      {friend.displayName}
-                    </p>
-                    {friend.city && (
-                      <p className="text-xs text-[var(--muted-foreground)]">
-                        {friend.city}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <MessageCircle className="h-4 w-4 text-[var(--primary)]" />
-              </button>
-            ))
-          )}
-        </div>
-      </Modal>
-
 
     </div>
   );

@@ -663,7 +663,7 @@ export default function DiscoverPage() {
 
         {/* Authenticated but Location Off Prompt Pill (hidden in All over mode) */}
         {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && (
-          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
+          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-[var(--foreground)]">
@@ -702,7 +702,7 @@ export default function DiscoverPage() {
 
         {/* Bottom-Left Selected User Card matching reference UI */}
         {displayedMarker && (!isAuthenticated || canLoadDiscoveryData) && (
-          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
+          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
             {(() => {
               const connect = renderConnectState(displayedMarker);
               return (

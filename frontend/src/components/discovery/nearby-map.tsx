@@ -599,8 +599,8 @@ export function NearbyMap({
     >
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Bottom-Right Floating Controls matching reference UI */}
-      <div className="pointer-events-auto absolute bottom-24 right-3 z-20 flex flex-col gap-2 sm:bottom-6 sm:right-5">
+      {/* Bottom-Right Floating Controls */}
+      <div className="pointer-events-auto absolute bottom-20 right-3 z-20 flex flex-col gap-2 sm:bottom-6 sm:right-5">
         <button
           type="button"
           onClick={handleLocateClick}

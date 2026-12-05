@@ -131,6 +131,7 @@ export default function ForgotPasswordPage() {
       verifyResetOtpAccount({ username: submittedUsername, code }),
     onSuccess: (res) => {
       setResetToken(res.resetToken);
+      step3Form.setValue("token", res.resetToken);
       setStep("password");
     },
   });
@@ -151,12 +152,12 @@ export default function ForgotPasswordPage() {
   // ── Step 3 form ─────────────────────────────────────────────────────────────
   const step3Form = useForm<ResetPasswordInput>({
     resolver: zodResolver(resetPasswordSchema),
-    defaultValues: { token: "" },
+    defaultValues: { token: "", newPassword: "", confirmNewPassword: "" },
   });
 
   const step3Mutation = useMutation({
     mutationFn: (values: ResetPasswordInput) =>
-      resetPasswordAccount({ token: resetToken, newPassword: values.newPassword }),
+      resetPasswordAccount({ token: values.token, newPassword: values.newPassword }),
     onSuccess: (res) => {
       pushToast({ title: "Password updated", description: res.message });
       setStep("done");
@@ -348,6 +349,9 @@ export default function ForgotPasswordPage() {
                   className="space-y-4"
                   noValidate
                 >
+                  {/* hidden token field — populated from step 2 OTP verification */}
+                  <input type="hidden" {...step3Form.register("token")} />
+
                   <ApiErrorBanner error={step3Mutation.error} />
 
                   <div>

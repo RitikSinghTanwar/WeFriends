@@ -71,6 +71,7 @@ app:
   mail:
     from: ${APP_MAIL_FROM:${SPRING_MAIL_USERNAME:}}
     resend-api-key: ${RESEND_API_KEY:}
+    brevo-api-key: ${BREVO_API_KEY:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:${CORS_ALLOWED_ORIGIN:http://localhost:3000}}
   auth:

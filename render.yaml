@@ -52,10 +52,13 @@ services:
         value: https://ritiksinghtanwar.github.io/WeFriends
       - key: MEDIA_STORAGE_DIR
         value: /tmp/wefriends-media
-      # Resend API key for transactional email — set this in the Render dashboard
+      # Brevo API key for transactional email — set this in the Render dashboard
+      # Free tier: 300 emails/day, sends to any address, no domain needed
+      - key: BREVO_API_KEY
+        sync: false
+      # Resend API key (fallback if Brevo not configured)
       - key: RESEND_API_KEY
         sync: false
-      # Sender address — must be a verified domain in your Resend account
-      # Use onboarding@resend.dev for testing without domain setup
+      # Sender display name and address
       - key: APP_MAIL_FROM
         value: "Doodle <onboarding@resend.dev>"

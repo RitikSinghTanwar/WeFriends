@@ -1,5 +1,7 @@
 package com.nearmefriends.api.auth;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +18,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 @Configuration
 public class AuthEmailConfiguration {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthEmailConfiguration.class);
+
     @Bean
     public AuthEmailSender authEmailSender(
         ObjectProvider<JavaMailSender> javaMailSenderProvider,
@@ -31,6 +35,7 @@ public class AuthEmailConfiguration {
             String effectiveFrom = (fromAddress != null && !fromAddress.isBlank())
                 ? fromAddress
                 : "Doodle <no-reply@doodle.app>";
+            log.info("[Email] Using Brevo HTTP API sender (from={})", effectiveFrom);
             return new BrevoAuthEmailSender(brevoApiKey, effectiveFrom, frontendUrl);
         }
 
@@ -39,6 +44,7 @@ public class AuthEmailConfiguration {
             String effectiveFrom = (fromAddress != null && !fromAddress.isBlank())
                 ? fromAddress
                 : "Doodle <onboarding@resend.dev>";
+            log.info("[Email] Using Resend HTTP API sender (from={})", effectiveFrom);
             return new ResendAuthEmailSender(resendApiKey, effectiveFrom, frontendUrl);
         }
 
@@ -50,10 +56,12 @@ public class AuthEmailConfiguration {
                 : (mailUsername != null && !mailUsername.isBlank()
                     ? mailUsername
                     : "Doodle <no-reply@doodle.app>");
+            log.warn("[Email] Using SMTP sender — NOTE: port 587/465 is blocked on Render free tier (from={})", effectiveFrom);
             return new SmtpAuthEmailSender(mailSender, effectiveFrom, frontendUrl);
         }
 
         // 4. Dev/test fallback — logs OTP to console
+        log.warn("[Email] No email provider configured — using logging fallback. Set BREVO_API_KEY to send real emails.");
         return new LoggingAuthEmailSender(!autoVerifyInDev);
     }
 }

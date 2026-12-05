@@ -26,22 +26,20 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  # SMTP only activates when SPRING_MAIL_HOST is explicitly set
+  # Brevo or Resend HTTP API is preferred on Render free tier (port 443)
   mail:
-    host: ${SPRING_MAIL_HOST:}
+    host: ${SPRING_MAIL_HOST:#{null}}
     port: ${SPRING_MAIL_PORT:587}
     username: ${SPRING_MAIL_USERNAME:}
     password: ${SPRING_MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
-          auth: ${SPRING_MAIL_AUTH:true}
+          auth: true
           starttls:
             enable: ${SPRING_MAIL_STARTTLS_ENABLE:true}
-        transport:
-          protocol: smtp
       mail.smtp.ssl.enable: ${SPRING_MAIL_SSL_ENABLE:false}
-      mail.smtp.socketFactory.port: ${SPRING_MAIL_PORT:587}
-      mail.smtp.socketFactory.fallback: false
 
 server:
   port: ${PORT:${SERVER_PORT:8080}}

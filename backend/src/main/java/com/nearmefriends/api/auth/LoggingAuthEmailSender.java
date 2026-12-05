@@ -22,27 +22,27 @@ public class LoggingAuthEmailSender implements AuthEmailSender {
     @Override
     public void sendVerificationEmail(String recipientEmail, String fullName, String otpCode) {
         if (devMode) {
-            log.info("[DEV] Verification OTP for {} <{}>: {}", fullName, recipientEmail, otpCode);
+            log.info("[DEV EMAIL] Verification OTP for {} <{}>: {}", fullName, recipientEmail, otpCode);
         } else {
-            log.info("Verification email queued for domain={}", maskDomain(recipientEmail));
+            log.warn("[EMAIL FALLBACK] Verification email NOT sent — no provider configured. domain={}", maskDomain(recipientEmail));
         }
     }
 
     @Override
     public void sendPasswordResetOtpEmail(String recipientEmail, String fullName, String otpCode) {
         if (devMode) {
-            log.info("[DEV] Password-reset OTP for {} <{}>: {}", fullName, recipientEmail, otpCode);
+            log.info("[DEV EMAIL] Password-reset OTP for {} <{}>: {}", fullName, recipientEmail, otpCode);
         } else {
-            log.info("Password reset email queued for domain={}", maskDomain(recipientEmail));
+            log.warn("[EMAIL FALLBACK] Password reset email NOT sent — no provider configured. domain={}", maskDomain(recipientEmail));
         }
     }
 
     @Override
     public void sendUsernameRecoveryEmail(String recipientEmail, String fullName, List<String> usernames) {
         if (devMode) {
-            log.info("[DEV] Username recovery for <{}>: {}", recipientEmail, usernames);
+            log.info("[DEV EMAIL] Username recovery for <{}>: {}", recipientEmail, usernames);
         } else {
-            log.info("Username recovery email queued for domain={}", maskDomain(recipientEmail));
+            log.warn("[EMAIL FALLBACK] Username recovery email NOT sent — no provider configured. domain={}", maskDomain(recipientEmail));
         }
     }
 

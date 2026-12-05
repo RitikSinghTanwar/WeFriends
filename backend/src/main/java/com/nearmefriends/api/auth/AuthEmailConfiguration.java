@@ -61,7 +61,10 @@ public class AuthEmailConfiguration {
         }
 
         // 4. Dev/test fallback — logs OTP to console
-        log.warn("[Email] No email provider configured — using logging fallback. Set BREVO_API_KEY to send real emails.");
+        log.warn("[Email] *** NO EMAIL PROVIDER CONFIGURED *** Set BREVO_API_KEY env var to send real emails. brevoApiKey blank={} resendApiKey blank={} smtpHost blank={}",
+            (brevoApiKey == null || brevoApiKey.isBlank()),
+            (resendApiKey == null || resendApiKey.isBlank()),
+            javaMailSenderProvider.getIfAvailable() == null);
         return new LoggingAuthEmailSender(!autoVerifyInDev);
     }
 }

@@ -40,12 +40,6 @@ export function PublicHeader({ centered }: { centered?: boolean }) {
           <ThemeToggle />
           <span className="h-4 w-px bg-[var(--border)]" aria-hidden="true" />
           <Link
-            href="/discover"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Discover
-          </Link>
-          <Link
             href="/login"
             className={buttonVariants({
               variant: pathname === "/login" ? "primary" : "outline",
@@ -76,12 +70,6 @@ export function PublicHeader({ centered }: { centered?: boolean }) {
 
       <nav className="flex items-center gap-1.5 sm:gap-3">
         <ThemeToggle />
-        <Link
-          href="/discover"
-          className={buttonVariants({ variant: "ghost", size: "sm" })}
-        >
-          Discover
-        </Link>
         <Link
           href="/login"
           className={buttonVariants({ variant: "outline", size: "sm" })}

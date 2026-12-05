@@ -122,19 +122,6 @@ function LoginContent() {
               "Sign in"
             )}
           </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            size="md"
-            disabled={loginMutation.isPending}
-            onClick={() =>
-              loginMutation.mutate({ identifier: "demo_user", password: "Demo@12345" })
-            }
-          >
-            Try Demo Account
-          </Button>
         </form>
 
         <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4 text-center text-xs text-[var(--muted-foreground)]">

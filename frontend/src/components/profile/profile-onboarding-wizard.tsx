@@ -436,7 +436,7 @@ export function ProfileOnboardingWizard({
                   onClick={() => { pushToast({ title: "Profile setup complete!" }); finishWizard(true); }}
                 >
                   <Check className="h-3.5 w-3.5" />
-                  {hasRealPhoto ? "Finish & Discover" : "Looks good, continue"}
+                  {hasRealPhoto ? "Finish" : "Looks good, continue"}
                 </Button>
               )}
             </div>

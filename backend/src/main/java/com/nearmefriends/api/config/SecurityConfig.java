@@ -76,7 +76,9 @@ public class SecurityConfig {
                     "/api/v1/auth/login",
                     "/api/v1/auth/verify-email",
                     "/api/v1/auth/forgot-password",
+                    "/api/v1/auth/verify-reset-otp",
                     "/api/v1/auth/reset-password",
+                    "/api/v1/auth/forgot-username",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout"
                 )
@@ -99,7 +101,9 @@ public class SecurityConfig {
                         "/api/v1/auth/login",
                         "/api/v1/auth/refresh",
                         "/api/v1/auth/forgot-password",
-                        "/api/v1/auth/reset-password"
+                        "/api/v1/auth/verify-reset-otp",
+                        "/api/v1/auth/reset-password",
+                        "/api/v1/auth/forgot-username"
                     ).permitAll()
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 if (environment.acceptsProfiles(Profiles.of("dev-no-db"))) {

@@ -14,6 +14,7 @@ import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ConflictException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.UnauthorizedException;
+import com.nearmefriends.api.common.TransactionAfterCommit;
 import com.nearmefriends.api.config.AuthProperties;
 import com.nearmefriends.api.security.JwtService;
 import com.nearmefriends.api.security.TokenHashService;
@@ -29,6 +30,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile("!dev-no-db")
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private static final String POLICY_VERSION = "2026.1";
     private static final LocalDate DEFAULT_DATE_OF_BIRTH = LocalDate.of(2000, 1, 1);
@@ -140,7 +145,21 @@ public class AuthService {
             verification.setTokenHash(tokenHashService.sha256Hex(otp));
             verification.setExpiresAt(Instant.now().plus(OTP_TTL_MINUTES, ChronoUnit.MINUTES));
             emailVerificationRepository.save(verification);
-            emailSender.sendVerificationEmail(saved.getEmail(), saved.getFullName(), otp);
+
+            // Store OTP details outside transaction scope so user save is committed
+            // before we attempt the email call — email failure must not roll back the account
+            final String emailAddress = saved.getEmail();
+            final String fullName = saved.getFullName();
+            final String otpToSend = otp;
+            TransactionAfterCommit.run(() -> {
+                try {
+                    emailSender.sendVerificationEmail(emailAddress, fullName, otpToSend);
+                } catch (Exception ex) {
+                    log.warn("Verification email could not be delivered to domain={}: {}",
+                        maskDomain(emailAddress), ex.getMessage());
+                }
+            });
+
             return new MessageResponse("Registration successful. We've sent a 6-digit verification code to your email address.", true);
         }
 
@@ -252,7 +271,16 @@ public class AuthService {
                 resetOtp.setOtpHash(tokenHashService.sha256Hex(otp));
                 resetOtp.setExpiresAt(Instant.now().plus(OTP_TTL_MINUTES, ChronoUnit.MINUTES));
                 passwordResetOtpRepository.save(resetOtp);
-                emailSender.sendPasswordResetOtpEmail(user.getEmail(), user.getFullName(), otp);
+                final String emailAddress = user.getEmail();
+                final String fullName = user.getFullName();
+                TransactionAfterCommit.run(() -> {
+                    try {
+                        emailSender.sendPasswordResetOtpEmail(emailAddress, fullName, otp);
+                    } catch (Exception ex) {
+                        log.warn("Password reset email could not be delivered to domain={}: {}",
+                            maskDomain(emailAddress), ex.getMessage());
+                    }
+                });
             });
 
         return new MessageResponse(
@@ -351,9 +379,15 @@ public class AuthService {
 
         if (!users.isEmpty()) {
             List<String> usernames = users.stream().map(User::getUsername).toList();
-            // Use first user's full name as greeting
             String fullName = users.get(0).getFullName();
-            emailSender.sendUsernameRecoveryEmail(normalizedEmail, fullName, usernames);
+            TransactionAfterCommit.run(() -> {
+                try {
+                    emailSender.sendUsernameRecoveryEmail(normalizedEmail, fullName, usernames);
+                } catch (Exception ex) {
+                    log.warn("Username recovery email could not be delivered to domain={}: {}",
+                        maskDomain(normalizedEmail), ex.getMessage());
+                }
+            });
         }
 
         return new MessageResponse(
@@ -466,5 +500,10 @@ public class AuthService {
             roles,
             user.getEmailVerifiedAt()
         );
+    }
+
+    private static String maskDomain(String email) {
+        int at = email != null ? email.indexOf('@') : -1;
+        return at >= 0 ? email.substring(at + 1) : "unknown";
     }
 }

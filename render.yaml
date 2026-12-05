@@ -56,5 +56,6 @@ services:
       - key: RESEND_API_KEY
         sync: false
       # Sender address — must be a verified domain in your Resend account
+      # Use onboarding@resend.dev for testing without domain setup
       - key: APP_MAIL_FROM
-        value: "Doodle <no-reply@doodle.app>"
+        value: "Doodle <onboarding@resend.dev>"

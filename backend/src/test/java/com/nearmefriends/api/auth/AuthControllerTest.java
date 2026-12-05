@@ -125,6 +125,7 @@ class AuthControllerTest {
                     .content("""
                         {
                           "fullName": "Aarav Sharma",
+                          "username": "aarav_sharma",
                           "email": "aarav@example.com",
                           "password": "StrongPassword123",
                           "dateOfBirth": "2000-05-15",
@@ -161,7 +162,7 @@ class AuthControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {
-                          "email": "aarav@example.com",
+                          "identifier": "aarav_sharma",
                           "password": "StrongPassword123"
                         }
                         """)
@@ -207,7 +208,7 @@ class AuthControllerTest {
 
         String payload = """
             {
-              "email": "rate@example.com",
+              "identifier": "rate_user",
               "password": "WrongPassword123"
             }
             """;

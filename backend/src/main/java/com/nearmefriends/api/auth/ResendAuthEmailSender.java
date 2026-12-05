@@ -2,11 +2,9 @@ package com.nearmefriends.api.auth;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -15,8 +13,9 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * HTTPS Resend email sender (port 443) for environments like Render Free Tier where outbound SMTP is blocked.
- * Activated via AuthEmailConfiguration when app.mail.resend-api-key (RESEND_API_KEY) is non-blank.
+ * HTTPS Resend email sender (port 443) for environments where outbound SMTP is blocked (e.g. Render free tier).
+ * Activated via AuthEmailConfiguration when RESEND_API_KEY is non-blank.
+ * All messages are sent from a do-not-reply address.
  */
 public class ResendAuthEmailSender implements AuthEmailSender {
 
@@ -29,14 +28,10 @@ public class ResendAuthEmailSender implements AuthEmailSender {
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
-    public ResendAuthEmailSender(
-        String apiKey,
-        String fromAddress,
-        String frontendUrl
-    ) {
+    public ResendAuthEmailSender(String apiKey, String fromAddress, String frontendUrl) {
         this.apiKey = apiKey.trim();
         this.fromAddress = (fromAddress == null || fromAddress.isBlank())
-            ? "Doodle <onboarding@resend.dev>"
+            ? "Doodle <no-reply@doodle.app>"
             : fromAddress.trim();
         this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/$", "") : "http://localhost:3000";
         this.httpClient = HttpClient.newBuilder()
@@ -51,24 +46,64 @@ public class ResendAuthEmailSender implements AuthEmailSender {
     }
 
     @Override
-    public void sendVerificationEmail(String recipientEmail, String fullName, String rawToken) {
-        String encodedToken = URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
-        String body = "Hi " + fullName + ",\n\n"
-            + "Your verification code is:\n" + rawToken + "\n\n"
-            + "Verify your account at: " + frontendUrl + "/verify-email?token=" + encodedToken + "\n\n"
-            + "This code expires in 24 hours.";
-        sendViaResend(recipientEmail, "Verify your Doodle account", body);
+    public void sendVerificationEmail(String recipientEmail, String fullName, String otpCode) {
+        sendViaResend(recipientEmail, "Your Doodle verification code", buildVerificationBody(fullName, otpCode));
     }
 
     @Override
-    public void sendPasswordResetEmail(String recipientEmail, String fullName, String rawToken) {
-        String encodedToken = URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
-        String body = "Hi " + fullName + ",\n\n"
-            + "Your password reset code is:\n" + rawToken + "\n\n"
-            + "Reset your password at: " + frontendUrl + "/reset-password?token=" + encodedToken + "\n\n"
-            + "If you didn't request this, you can ignore this email.";
-        sendViaResend(recipientEmail, "Reset your Doodle password", body);
+    public void sendPasswordResetOtpEmail(String recipientEmail, String fullName, String otpCode) {
+        sendViaResend(recipientEmail, "Your Doodle password reset code", buildPasswordResetBody(fullName, otpCode));
     }
+
+    @Override
+    public void sendUsernameRecoveryEmail(String recipientEmail, String fullName, List<String> usernames) {
+        sendViaResend(recipientEmail, "Your Doodle username(s)", buildUsernameRecoveryBody(fullName, usernames));
+    }
+
+    // ── email body builders ──────────────────────────────────────────────────
+
+    private String buildVerificationBody(String fullName, String otpCode) {
+        return "Hi " + fullName + ",\n\n"
+            + "Your Doodle verification code is:\n\n"
+            + "    " + otpCode + "\n\n"
+            + "Enter this code on the verification page to activate your account.\n"
+            + "This code expires in 15 minutes.\n\n"
+            + "If you did not create a Doodle account, you can safely ignore this email.\n\n"
+            + "— The Doodle Team\n\n"
+            + "Do not reply to this email. This mailbox is not monitored.\n"
+            + frontendUrl + "/verify-email";
+    }
+
+    private String buildPasswordResetBody(String fullName, String otpCode) {
+        return "Hi " + fullName + ",\n\n"
+            + "Your Doodle password reset code is:\n\n"
+            + "    " + otpCode + "\n\n"
+            + "Enter this code on the password reset page to continue.\n"
+            + "This code expires in 15 minutes.\n\n"
+            + "If you did not request a password reset, you can safely ignore this email.\n\n"
+            + "— The Doodle Team\n\n"
+            + "Do not reply to this email. This mailbox is not monitored.\n"
+            + frontendUrl + "/forgot-password";
+    }
+
+    private String buildUsernameRecoveryBody(String fullName, List<String> usernames) {
+        String usernameList = usernames.stream()
+            .map(u -> "    @" + u)
+            .reduce((a, b) -> a + "\n" + b)
+            .orElse("    (none found)");
+
+        String plural = usernames.size() == 1 ? "username" : "usernames";
+        return "Hi " + fullName + ",\n\n"
+            + "Here " + (usernames.size() == 1 ? "is" : "are") + " the " + plural
+            + " registered to this email address:\n\n"
+            + usernameList + "\n\n"
+            + "You can sign in at: " + frontendUrl + "/login\n\n"
+            + "If you did not request this, you can safely ignore this email.\n\n"
+            + "— The Doodle Team\n\n"
+            + "Do not reply to this email. This mailbox is not monitored.";
+    }
+
+    // ── HTTP transport ───────────────────────────────────────────────────────
 
     private void sendViaResend(String to, String subject, String text) {
         try {
@@ -86,8 +121,9 @@ public class ResendAuthEmailSender implements AuthEmailSender {
                 .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                log.warn("Resend API returned status {} while sending email: {}", response.statusCode(), response.body());
-                throw new IllegalStateException("Failed to deliver email via Resend API");
+                log.warn("Resend API returned status {} sending to domain={}: {}",
+                    response.statusCode(), maskDomain(to), response.body());
+                throw new IllegalStateException("Failed to deliver email via Resend API (status " + response.statusCode() + ")");
             }
         } catch (IOException | InterruptedException ex) {
             if (ex instanceof InterruptedException) {
@@ -95,5 +131,10 @@ public class ResendAuthEmailSender implements AuthEmailSender {
             }
             throw new IllegalStateException("Failed to call Resend API", ex);
         }
+    }
+
+    private String maskDomain(String email) {
+        int at = email != null ? email.indexOf('@') : -1;
+        return at >= 0 ? email.substring(at + 1) : "unknown";
     }
 }

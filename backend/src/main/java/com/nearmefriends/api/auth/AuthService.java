@@ -2,11 +2,14 @@ package com.nearmefriends.api.auth;
 
 import com.nearmefriends.api.auth.AuthDtos.AuthUserResponse;
 import com.nearmefriends.api.auth.AuthDtos.ForgotPasswordRequest;
+import com.nearmefriends.api.auth.AuthDtos.ForgotUsernameRequest;
 import com.nearmefriends.api.auth.AuthDtos.LoginRequest;
 import com.nearmefriends.api.auth.AuthDtos.MessageResponse;
 import com.nearmefriends.api.auth.AuthDtos.RegisterRequest;
 import com.nearmefriends.api.auth.AuthDtos.ResetPasswordRequest;
 import com.nearmefriends.api.auth.AuthDtos.VerifyEmailRequest;
+import com.nearmefriends.api.auth.AuthDtos.VerifyResetOtpRequest;
+import com.nearmefriends.api.auth.AuthDtos.VerifyResetOtpResponse;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ConflictException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
@@ -37,11 +40,16 @@ public class AuthService {
 
     private static final String POLICY_VERSION = "2026.1";
     private static final LocalDate DEFAULT_DATE_OF_BIRTH = LocalDate.of(2000, 1, 1);
+    /** Maximum wrong-OTP attempts before an OTP is invalidated. */
+    private static final int MAX_OTP_ATTEMPTS = 5;
+    /** TTL for both registration and password-reset OTPs. */
+    private static final long OTP_TTL_MINUTES = 15;
 
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final EmailVerificationRepository emailVerificationRepository;
+    private final PasswordResetOtpRepository passwordResetOtpRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final ConsentRepository consentRepository;
     private final PasswordEncoder passwordEncoder;
@@ -62,6 +70,7 @@ public class AuthService {
         UserRoleRepository userRoleRepository,
         RefreshTokenRepository refreshTokenRepository,
         EmailVerificationRepository emailVerificationRepository,
+        PasswordResetOtpRepository passwordResetOtpRepository,
         PasswordResetTokenRepository passwordResetTokenRepository,
         ConsentRepository consentRepository,
         PasswordEncoder passwordEncoder,
@@ -74,6 +83,7 @@ public class AuthService {
         this.userRoleRepository = userRoleRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.emailVerificationRepository = emailVerificationRepository;
+        this.passwordResetOtpRepository = passwordResetOtpRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.consentRepository = consentRepository;
         this.passwordEncoder = passwordEncoder;
@@ -83,13 +93,13 @@ public class AuthService {
         this.authProperties = authProperties;
     }
 
+    // ── Registration ─────────────────────────────────────────────────────────
+
     @Transactional
     public MessageResponse register(RegisterRequest request, String ipAddress) {
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new ConflictException("An account with this email already exists");
-        }
 
+        // Username must be globally unique; email is now allowed to be shared across multiple accounts
         String normalizedUsername = request.username().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByUsernameIgnoreCase(normalizedUsername)) {
             throw new ConflictException("Username '" + request.username().trim() + "' is already taken. Please choose another.");
@@ -124,32 +134,34 @@ public class AuthService {
         }
 
         if (!authProperties.autoVerifyInDev()) {
-            String rawToken = tokenHashService.generateOpaqueToken();
+            String otp = tokenHashService.generateOtpCode();
             EmailVerification verification = new EmailVerification();
             verification.setUserId(saved.getId());
-            verification.setTokenHash(tokenHashService.sha256Hex(rawToken));
-            verification.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
+            verification.setTokenHash(tokenHashService.sha256Hex(otp));
+            verification.setExpiresAt(Instant.now().plus(OTP_TTL_MINUTES, ChronoUnit.MINUTES));
             emailVerificationRepository.save(verification);
-            emailSender.sendVerificationEmail(saved.getEmail(), saved.getFullName(), rawToken);
-            return new MessageResponse("Registration successful. Please verify your email before logging in.", true);
+            emailSender.sendVerificationEmail(saved.getEmail(), saved.getFullName(), otp);
+            return new MessageResponse("Registration successful. We've sent a 6-digit verification code to your email address.", true);
         }
 
         return new MessageResponse("Registration successful. Your account is active — you may now sign in.", false);
     }
 
+    // ── Email Verification ────────────────────────────────────────────────────
+
     @Transactional
     public MessageResponse verifyEmail(VerifyEmailRequest request) {
-        String tokenHash = tokenHashService.sha256Hex(request.token().trim());
-        EmailVerification verification = emailVerificationRepository.findByTokenHash(tokenHash)
-            .orElseThrow(() -> new BadRequestException("Invalid or expired verification token"));
+        String otpHash = tokenHashService.sha256Hex(request.code().trim());
+        EmailVerification verification = emailVerificationRepository.findByTokenHash(otpHash)
+            .orElseThrow(() -> new BadRequestException("Invalid or expired verification code"));
 
         Instant now = Instant.now();
         if (verification.getVerifiedAt() != null || verification.getExpiresAt().isBefore(now)) {
-            throw new BadRequestException("Invalid or expired verification token");
+            throw new BadRequestException("This verification code has already been used or has expired");
         }
 
         User user = userRepository.findById(verification.getUserId())
-            .orElseThrow(() -> new BadRequestException("Invalid verification token"));
+            .orElseThrow(() -> new BadRequestException("Invalid verification code"));
 
         verification.setVerifiedAt(now);
         emailVerificationRepository.save(verification);
@@ -163,19 +175,23 @@ public class AuthService {
         return new MessageResponse("Email verified successfully. You may now sign in.");
     }
 
+    // ── Login ─────────────────────────────────────────────────────────────────
+
     @Transactional
     public AuthSessionResult login(LoginRequest request, String ipAddress, String userAgent) {
-        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-            .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
+        String normalizedIdentifier = request.identifier().trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByUsernameIgnoreCase(normalizedIdentifier)
+            .orElseThrow(() -> new UnauthorizedException("Invalid username or password"));
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new UnauthorizedException("Invalid email or password");
+            throw new UnauthorizedException("Invalid username or password");
         }
 
         ensureCanSignIn(user);
         return issueSession(user, UUID.randomUUID(), ipAddress, userAgent);
     }
+
+    // ── Token refresh / logout ────────────────────────────────────────────────
 
     @Transactional
     public AuthSessionResult refresh(String rawRefreshToken, String ipAddress, String userAgent) {
@@ -189,7 +205,6 @@ public class AuthService {
 
         Instant now = Instant.now();
         if (existing.getRevokedAt() != null) {
-            // Token reuse detected: revoke the entire token family immediately.
             refreshTokenRepository.revokeFamilyTokens(existing.getFamilyId(), now);
             throw new UnauthorizedException("Session revoked due to token reuse");
         }
@@ -213,32 +228,89 @@ public class AuthService {
 
     @Transactional
     public void logout(String rawRefreshToken) {
-        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
-            return;
-        }
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) return;
         String tokenHash = tokenHashService.sha256Hex(rawRefreshToken);
         refreshTokenRepository.findByTokenHash(tokenHash)
             .ifPresent(token -> refreshTokenRepository.revokeFamilyTokens(token.getFamilyId(), Instant.now()));
     }
 
+    // ── Forgot password (3-step OTP flow) ────────────────────────────────────
+
+    /**
+     * Step 1 — user supplies their username.
+     * We find their email, send a 6-digit OTP. Generic message returned (no email leaked).
+     */
     @Transactional
     public MessageResponse forgotPassword(ForgotPasswordRequest request) {
-        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-        userRepository.findByEmailIgnoreCase(normalizedEmail)
-            .filter(user -> user.getStatus() == UserStatus.ACTIVE)
+        String normalizedUsername = request.username().trim().toLowerCase(Locale.ROOT);
+        userRepository.findByUsernameIgnoreCase(normalizedUsername)
+            .filter(u -> u.getStatus() == UserStatus.ACTIVE)
             .ifPresent(user -> {
-                String rawToken = tokenHashService.generateOpaqueToken();
-                PasswordResetToken resetToken = new PasswordResetToken();
-                resetToken.setUserId(user.getId());
-                resetToken.setTokenHash(tokenHashService.sha256Hex(rawToken));
-                resetToken.setExpiresAt(Instant.now().plus(30, ChronoUnit.MINUTES));
-                passwordResetTokenRepository.save(resetToken);
-                emailSender.sendPasswordResetEmail(user.getEmail(), user.getFullName(), rawToken);
+                String otp = tokenHashService.generateOtpCode();
+                PasswordResetOtp resetOtp = new PasswordResetOtp();
+                resetOtp.setUserId(user.getId());
+                resetOtp.setOtpHash(tokenHashService.sha256Hex(otp));
+                resetOtp.setExpiresAt(Instant.now().plus(OTP_TTL_MINUTES, ChronoUnit.MINUTES));
+                passwordResetOtpRepository.save(resetOtp);
+                emailSender.sendPasswordResetOtpEmail(user.getEmail(), user.getFullName(), otp);
             });
 
-        return new MessageResponse("If an eligible account exists, password reset instructions have been sent.");
+        return new MessageResponse(
+            "If an account with that username exists, a 6-digit reset code has been sent to its registered email."
+        );
     }
 
+    /**
+     * Step 2 — user submits their username + the 6-digit OTP from their email.
+     * Returns a strong single-use reset token for step 3.
+     */
+    @Transactional
+    public VerifyResetOtpResponse verifyResetOtp(VerifyResetOtpRequest request) {
+        String normalizedUsername = request.username().trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByUsernameIgnoreCase(normalizedUsername)
+            .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+            .orElseThrow(() -> new BadRequestException("Invalid username or code"));
+
+        String otpHash = tokenHashService.sha256Hex(request.code().trim());
+        PasswordResetOtp otp = passwordResetOtpRepository.findByOtpHash(otpHash)
+            .orElseThrow(() -> new BadRequestException("Invalid or expired reset code"));
+
+        Instant now = Instant.now();
+
+        // Wrong OTP for this user (hash matched but user_id differs — extremely unlikely, treat as invalid)
+        if (!otp.getUserId().equals(user.getId())) {
+            throw new BadRequestException("Invalid or expired reset code");
+        }
+
+        if (otp.getUsedAt() != null) {
+            throw new BadRequestException("This reset code has already been used");
+        }
+        if (otp.getExpiresAt().isBefore(now)) {
+            throw new BadRequestException("This reset code has expired. Please request a new one.");
+        }
+        if (otp.getAttemptCount() >= MAX_OTP_ATTEMPTS) {
+            throw new BadRequestException("Too many incorrect attempts. Please request a new reset code.");
+        }
+
+        // Mark OTP as used
+        otp.setUsedAt(now);
+        passwordResetOtpRepository.save(otp);
+
+        // Issue a full-strength single-use reset token for step 3
+        String rawResetToken = tokenHashService.generateOpaqueToken();
+        PasswordResetToken resetToken = new PasswordResetToken();
+        resetToken.setUserId(user.getId());
+        resetToken.setTokenHash(tokenHashService.sha256Hex(rawResetToken));
+        // Reset token is valid for 10 minutes once OTP is verified
+        resetToken.setExpiresAt(now.plus(10, ChronoUnit.MINUTES));
+        passwordResetTokenRepository.save(resetToken);
+
+        return new VerifyResetOtpResponse(rawResetToken, "Code verified. You may now set a new password.");
+    }
+
+    /**
+     * Step 3 — user submits the strong reset token + new password.
+     */
     @Transactional
     public MessageResponse resetPassword(ResetPasswordRequest request) {
         String tokenHash = tokenHashService.sha256Hex(request.token().trim());
@@ -260,8 +332,36 @@ public class AuthService {
         passwordResetTokenRepository.save(resetToken);
 
         refreshTokenRepository.revokeAllUserTokens(user.getId(), now);
-        return new MessageResponse("Password has been reset successfully. Please log in again.");
+        return new MessageResponse("Password has been reset successfully. Please sign in with your new password.");
     }
+
+    // ── Forgot username ───────────────────────────────────────────────────────
+
+    /**
+     * User supplies their email address.
+     * All active usernames registered to that email are sent in one email.
+     */
+    @Transactional
+    public MessageResponse forgotUsername(ForgotUsernameRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
+        List<User> users = userRepository.findAllByEmailIgnoreCase(normalizedEmail)
+            .stream()
+            .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+            .toList();
+
+        if (!users.isEmpty()) {
+            List<String> usernames = users.stream().map(User::getUsername).toList();
+            // Use first user's full name as greeting
+            String fullName = users.get(0).getFullName();
+            emailSender.sendUsernameRecoveryEmail(normalizedEmail, fullName, usernames);
+        }
+
+        return new MessageResponse(
+            "If any active accounts are registered to that email, their usernames have been sent."
+        );
+    }
+
+    // ── Current user & account management ────────────────────────────────────
 
     @Transactional(readOnly = true)
     public AuthUserResponse getCurrentUser(UUID userId) {
@@ -296,6 +396,8 @@ public class AuthService {
         return new MessageResponse("Account deleted.");
     }
 
+    // ── Private helpers ───────────────────────────────────────────────────────
+
     private User verifyPasswordForAccountAction(UUID userId, String password) {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new UnauthorizedException("User account not found"));
@@ -312,8 +414,10 @@ public class AuthService {
                 user.setStatus(UserStatus.ACTIVE);
                 userRepository.save(user);
             }
-            case PENDING_VERIFICATION -> throw new ForbiddenException("Please verify your email before logging in");
-            case SUSPENDED, BANNED, DELETED -> throw new ForbiddenException("This account is not permitted to sign in");
+            case PENDING_VERIFICATION ->
+                throw new ForbiddenException("Please verify your email before signing in");
+            case SUSPENDED, BANNED, DELETED ->
+                throw new ForbiddenException("This account is not permitted to sign in");
         }
     }
 
@@ -328,7 +432,8 @@ public class AuthService {
         refreshToken.setFamilyId(familyId);
         refreshToken.setExpiresAt(Instant.now().plus(authProperties.refreshTokenTtlDays(), ChronoUnit.DAYS));
         refreshToken.setIpAddress(ipAddress);
-        refreshToken.setUserAgent(userAgent != null && userAgent.length() > 512 ? userAgent.substring(0, 512) : userAgent);
+        refreshToken.setUserAgent(userAgent != null && userAgent.length() > 512
+            ? userAgent.substring(0, 512) : userAgent);
         refreshTokenRepository.save(refreshToken);
 
         return new AuthSessionResult(toAuthUserResponse(user, roles), accessToken, rawRefreshToken);
@@ -363,4 +468,3 @@ public class AuthService {
         );
     }
 }
-

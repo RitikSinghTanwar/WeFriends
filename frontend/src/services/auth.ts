@@ -24,8 +24,14 @@ export const messageResponseSchema = z.object({
   requiresVerification: z.boolean().nullable().optional(),
 });
 
+export const verifyResetOtpResponseSchema = z.object({
+  resetToken: z.string(),
+  message: z.string(),
+});
+
 export type AuthUser = z.infer<typeof authUserSchema>;
 export type MessageResponse = z.infer<typeof messageResponseSchema>;
+export type VerifyResetOtpResponse = z.infer<typeof verifyResetOtpResponseSchema>;
 
 export interface RegisterPayload {
   fullName: string;
@@ -39,9 +45,7 @@ export interface RegisterPayload {
   acceptPrivacy: boolean;
 }
 
-export async function registerAccount(
-  payload: RegisterPayload
-): Promise<MessageResponse> {
+export async function registerAccount(payload: RegisterPayload): Promise<MessageResponse> {
   const data = await apiFetch<unknown>("/api/v1/auth/register", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -49,18 +53,18 @@ export async function registerAccount(
   return messageResponseSchema.parse(data);
 }
 
-export async function verifyEmailAccount(
-  token: string
-): Promise<MessageResponse> {
+/** Verify email with the 6-digit OTP code sent on registration. */
+export async function verifyEmailAccount(code: string): Promise<MessageResponse> {
   const data = await apiFetch<unknown>("/api/v1/auth/verify-email", {
     method: "POST",
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ code }),
   });
   return messageResponseSchema.parse(data);
 }
 
+/** Login by username + password. */
 export async function loginAccount(payload: {
-  email: string;
+  identifier: string;
   password: string;
 }): Promise<AuthUser> {
   const data = await apiFetch<unknown>("/api/v1/auth/login", {
@@ -71,22 +75,32 @@ export async function loginAccount(payload: {
 }
 
 export async function logoutAccount(): Promise<MessageResponse> {
-  const data = await apiFetch<unknown>("/api/v1/auth/logout", {
-    method: "POST",
-  });
+  const data = await apiFetch<unknown>("/api/v1/auth/logout", { method: "POST" });
   return messageResponseSchema.parse(data);
 }
 
-export async function forgotPasswordAccount(
-  email: string
-): Promise<MessageResponse> {
+/** Step 1: submit username → OTP sent by email. */
+export async function forgotPasswordAccount(username: string): Promise<MessageResponse> {
   const data = await apiFetch<unknown>("/api/v1/auth/forgot-password", {
     method: "POST",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ username }),
   });
   return messageResponseSchema.parse(data);
 }
 
+/** Step 2: submit username + OTP → returns a strong reset token. */
+export async function verifyResetOtpAccount(payload: {
+  username: string;
+  code: string;
+}): Promise<VerifyResetOtpResponse> {
+  const data = await apiFetch<unknown>("/api/v1/auth/verify-reset-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return verifyResetOtpResponseSchema.parse(data);
+}
+
+/** Step 3: submit reset token + new password. */
 export async function resetPasswordAccount(payload: {
   token: string;
   newPassword: string;
@@ -98,16 +112,21 @@ export async function resetPasswordAccount(payload: {
   return messageResponseSchema.parse(data);
 }
 
-export async function fetchCurrentUser(): Promise<AuthUser> {
-  const data = await apiFetch<unknown>("/api/v1/auth/me", {
-    cache: "no-store",
+/** Forgot username: submit email → all registered usernames emailed. */
+export async function forgotUsernameAccount(email: string): Promise<MessageResponse> {
+  const data = await apiFetch<unknown>("/api/v1/auth/forgot-username", {
+    method: "POST",
+    body: JSON.stringify({ email }),
   });
+  return messageResponseSchema.parse(data);
+}
+
+export async function fetchCurrentUser(): Promise<AuthUser> {
+  const data = await apiFetch<unknown>("/api/v1/auth/me", { cache: "no-store" });
   return authUserSchema.parse(data);
 }
 
-export async function deactivateAccount(
-  password: string
-): Promise<MessageResponse> {
+export async function deactivateAccount(password: string): Promise<MessageResponse> {
   const data = await apiFetch<unknown>("/api/v1/auth/deactivate", {
     method: "POST",
     body: JSON.stringify({ password }),
@@ -115,13 +134,10 @@ export async function deactivateAccount(
   return messageResponseSchema.parse(data);
 }
 
-export async function deleteAccount(
-  password: string
-): Promise<MessageResponse> {
+export async function deleteAccount(password: string): Promise<MessageResponse> {
   const data = await apiFetch<unknown>("/api/v1/auth/account", {
     method: "DELETE",
     body: JSON.stringify({ password }),
   });
   return messageResponseSchema.parse(data);
 }
-

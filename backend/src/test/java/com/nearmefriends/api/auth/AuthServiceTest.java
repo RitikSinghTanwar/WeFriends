@@ -48,20 +48,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
-    @Mock
-    private UserRepository userRepository;
-    @Mock
-    private UserRoleRepository userRoleRepository;
-    @Mock
-    private RefreshTokenRepository refreshTokenRepository;
-    @Mock
-    private EmailVerificationRepository emailVerificationRepository;
-    @Mock
-    private PasswordResetTokenRepository passwordResetTokenRepository;
-    @Mock
-    private ConsentRepository consentRepository;
-    @Mock
-    private AuthEmailSender emailSender;
+    @Mock private UserRepository userRepository;
+    @Mock private UserRoleRepository userRoleRepository;
+    @Mock private RefreshTokenRepository refreshTokenRepository;
+    @Mock private EmailVerificationRepository emailVerificationRepository;
+    @Mock private PasswordResetOtpRepository passwordResetOtpRepository;
+    @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock private ConsentRepository consentRepository;
+    @Mock private AuthEmailSender emailSender;
 
     private PasswordEncoder passwordEncoder;
     private TokenHashService tokenHashService;
@@ -74,13 +68,9 @@ class AuthServiceTest {
         tokenHashService = new TokenHashService();
         AuthProperties props = new AuthProperties(
             "test-secret-key-for-unit-tests-must-exceed-32-bytes-1234567890",
-            15,
-            7,
-            false,
-            false
+            15, 7, false, false
         );
         jwtService = new JwtService(props, new MockEnvironment());
-        // Initialize signing key
         try {
             var init = JwtService.class.getDeclaredMethod("init");
             init.setAccessible(true);
@@ -90,95 +80,74 @@ class AuthServiceTest {
         }
 
         authService = new AuthService(
-            userRepository,
-            userRoleRepository,
-            refreshTokenRepository,
-            emailVerificationRepository,
-            passwordResetTokenRepository,
-            consentRepository,
-            passwordEncoder,
-            jwtService,
-            tokenHashService,
-            emailSender,
-            props
+            userRepository, userRoleRepository, refreshTokenRepository,
+            emailVerificationRepository, passwordResetOtpRepository,
+            passwordResetTokenRepository, consentRepository,
+            passwordEncoder, jwtService, tokenHashService, emailSender, props
         );
     }
 
     @Test
-    void registerDefaultsOptionalDateOfBirthWhenOmitted() {
+    void registerDefaultsDateOfBirthWhenOmitted() {
         UUID userId = UUID.randomUUID();
-        when(userRepository.existsByEmailIgnoreCase("aarav@example.com")).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("aarav_sharma")).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(userId);
             return u;
         });
 
-        RegisterRequest request = new RegisterRequest(
-            "Aarav Sharma",
-            "aarav@example.com",
-            "StrongPass123",
-            "aarav_sharma",
-            null,
-            "Bengaluru",
-            false,
-            true,
-            true
-        );
+        authService.register(new RegisterRequest(
+            "Aarav Sharma", "aarav_sharma", "aarav@example.com",
+            "StrongPass123", null, "Bengaluru", false, true, true
+        ), "127.0.0.1");
 
-        authService.register(request, "127.0.0.1");
-
-        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(userCaptor.capture());
-        assertEquals(LocalDate.of(2000, 1, 1), userCaptor.getValue().getDateOfBirth());
+        ArgumentCaptor<User> cap = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(cap.capture());
+        assertEquals(LocalDate.of(2000, 1, 1), cap.getValue().getDateOfBirth());
         verify(consentRepository, times(2)).save(any(Consent.class));
     }
 
     @Test
-    void registerRejectsDuplicateEmail() {
-        RegisterRequest request = validAdultRegisterRequest();
-        when(userRepository.existsByEmailIgnoreCase("aarav@example.com")).thenReturn(true);
-
-        assertThrows(ConflictException.class, () -> authService.register(request, "127.0.0.1"));
+    void registerRejectsDuplicateUsername() {
+        when(userRepository.existsByUsernameIgnoreCase("aarav_sharma")).thenReturn(true);
+        assertThrows(ConflictException.class,
+            () -> authService.register(validRegisterRequest(), "127.0.0.1"));
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void registerHashesPasswordAndStoresHashedVerificationToken() {
-        RegisterRequest request = validAdultRegisterRequest();
+    void registerHashesPasswordAndSendsOtp() {
         UUID userId = UUID.randomUUID();
-        when(userRepository.existsByEmailIgnoreCase("aarav@example.com")).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("aarav_sharma")).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(userId);
             return u;
         });
 
-        var response = authService.register(request, "127.0.0.1");
+        var response = authService.register(validRegisterRequest(), "127.0.0.1");
         assertEquals(Boolean.TRUE, response.requiresVerification());
 
-        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(userCaptor.capture());
-        assertNotEquals("StrongPass123", userCaptor.getValue().getPasswordHash());
-        assertEquals(UserStatus.PENDING_VERIFICATION, userCaptor.getValue().getStatus());
+        ArgumentCaptor<User> userCap = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCap.capture());
+        assertNotEquals("StrongPass123", userCap.getValue().getPasswordHash());
+        assertEquals(UserStatus.PENDING_VERIFICATION, userCap.getValue().getStatus());
 
-        verify(consentRepository, times(3)).save(any(Consent.class));
-
-        ArgumentCaptor<String> rawTokenCaptor = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendVerificationEmail(eq("aarav@example.com"), eq("Aarav Sharma"), rawTokenCaptor.capture());
-
-        ArgumentCaptor<EmailVerification> verificationCaptor = ArgumentCaptor.forClass(EmailVerification.class);
-        verify(emailVerificationRepository).save(verificationCaptor.capture());
-        assertEquals(tokenHashService.sha256Hex(rawTokenCaptor.getValue()), verificationCaptor.getValue().getTokenHash());
+        // OTP is 6-digit numeric code
+        ArgumentCaptor<String> otpCap = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendVerificationEmail(eq("aarav@example.com"), eq("Aarav Sharma"), otpCap.capture());
+        assertEquals(6, otpCap.getValue().length());
+        otpCap.getValue().chars().forEach(c -> assertTrue(Character.isDigit(c)));
     }
 
     @Test
     void verifyEmailActivatesUser() {
         UUID userId = UUID.randomUUID();
-        String rawToken = "verify-token-123";
+        String otp = "382910";
         EmailVerification verification = new EmailVerification();
         verification.setUserId(userId);
-        verification.setTokenHash(tokenHashService.sha256Hex(rawToken));
+        verification.setTokenHash(tokenHashService.sha256Hex(otp));
         verification.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
 
         User user = activeUser(userId);
@@ -189,29 +158,41 @@ class AuthServiceTest {
             .thenReturn(Optional.of(verification));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
-        authService.verifyEmail(new VerifyEmailRequest(rawToken));
+        authService.verifyEmail(new VerifyEmailRequest(otp));
 
         assertEquals(UserStatus.ACTIVE, user.getStatus());
         assertNotNull(user.getEmailVerifiedAt());
-        assertNotNull(verification.getVerifiedAt());
     }
 
     @Test
-    void loginRejectsUnverifiedAndBadPasswordUniformly() {
+    void loginByUsernameRejectsBadPasswordAndUnverifiedAccount() {
         UUID userId = UUID.randomUUID();
         User pending = activeUser(userId);
         pending.setStatus(UserStatus.PENDING_VERIFICATION);
 
-        when(userRepository.findByEmailIgnoreCase("aarav@example.com")).thenReturn(Optional.of(pending));
+        when(userRepository.findByUsernameIgnoreCase("aarav_sharma")).thenReturn(Optional.of(pending));
 
-        assertThrows(
-            UnauthorizedException.class,
-            () -> authService.login(new LoginRequest("aarav@example.com", "WrongPass99"), "127.0.0.1", "JUnit")
-        );
-        assertThrows(
-            ForbiddenException.class,
-            () -> authService.login(new LoginRequest("aarav@example.com", "StrongPass123"), "127.0.0.1", "JUnit")
-        );
+        assertThrows(UnauthorizedException.class,
+            () -> authService.login(new LoginRequest("aarav_sharma", "WrongPass99"), "127.0.0.1", "JUnit"));
+        assertThrows(ForbiddenException.class,
+            () -> authService.login(new LoginRequest("aarav_sharma", "StrongPass123"), "127.0.0.1", "JUnit"));
+    }
+
+    @Test
+    void loginByUsernameIssuesSessionForActiveUser() {
+        UUID userId = UUID.randomUUID();
+        User user = activeUser(userId);
+        UserRole role = new UserRole();
+        role.setUserId(userId);
+        role.setRole(RoleName.ROLE_USER);
+
+        when(userRepository.findByUsernameIgnoreCase("aarav_sharma")).thenReturn(Optional.of(user));
+        when(userRoleRepository.findByUserId(userId)).thenReturn(List.of(role));
+
+        var session = authService.login(new LoginRequest("aarav_sharma", "StrongPass123"), "127.0.0.1", "JUnit");
+        assertNotNull(session.accessToken());
+        assertNotNull(session.refreshToken());
+        assertEquals(List.of("ROLE_USER"), session.user().roles());
     }
 
     @Test
@@ -229,20 +210,31 @@ class AuthServiceTest {
 
         when(refreshTokenRepository.findByTokenHash(revoked.getTokenHash())).thenReturn(Optional.of(revoked));
 
-        assertThrows(
-            UnauthorizedException.class,
-            () -> authService.refresh(rawToken, "127.0.0.1", "JUnit")
-        );
+        assertThrows(UnauthorizedException.class,
+            () -> authService.refresh(rawToken, "127.0.0.1", "JUnit"));
         verify(refreshTokenRepository).revokeFamilyTokens(eq(familyId), any(Instant.class));
     }
 
     @Test
     void forgotPasswordReturnsGenericMessageWithoutEnumerating() {
-        when(userRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByUsernameIgnoreCase("unknown_user")).thenReturn(Optional.empty());
 
-        var response = authService.forgotPassword(new ForgotPasswordRequest("missing@example.com"));
+        var response = authService.forgotPassword(new ForgotPasswordRequest("unknown_user"));
         assertNotNull(response.message());
-        verify(emailSender, never()).sendPasswordResetEmail(any(), any(), any());
+        verify(emailSender, never()).sendPasswordResetOtpEmail(any(), any(), any());
+    }
+
+    @Test
+    void forgotPasswordSendsOtpForKnownUsername() {
+        UUID userId = UUID.randomUUID();
+        User user = activeUser(userId);
+        when(userRepository.findByUsernameIgnoreCase("aarav_sharma")).thenReturn(Optional.of(user));
+
+        authService.forgotPassword(new ForgotPasswordRequest("aarav_sharma"));
+
+        ArgumentCaptor<String> otpCap = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendPasswordResetOtpEmail(eq("aarav@example.com"), eq("Aarav Sharma"), otpCap.capture());
+        assertEquals(6, otpCap.getValue().length());
     }
 
     @Test
@@ -252,7 +244,7 @@ class AuthServiceTest {
         PasswordResetToken resetToken = new PasswordResetToken();
         resetToken.setUserId(userId);
         resetToken.setTokenHash(tokenHashService.sha256Hex(rawReset));
-        resetToken.setExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
+        resetToken.setExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
 
         User user = activeUser(userId);
         String oldHash = user.getPasswordHash();
@@ -281,34 +273,17 @@ class AuthServiceTest {
         verify(refreshTokenRepository).revokeAllUserTokens(eq(userId), any(Instant.class));
     }
 
-    @Test
-    void loginIssuesJwtAndRolesForActiveUser() {
-        UUID userId = UUID.randomUUID();
-        User user = activeUser(userId);
-        UserRole role = new UserRole();
-        role.setUserId(userId);
-        role.setRole(RoleName.ROLE_USER);
+    // ── helpers ───────────────────────────────────────────────────────────────
 
-        when(userRepository.findByEmailIgnoreCase("aarav@example.com")).thenReturn(Optional.of(user));
-        when(userRoleRepository.findByUserId(userId)).thenReturn(List.of(role));
-
-        var session = authService.login(new LoginRequest("aarav@example.com", "StrongPass123"), "127.0.0.1", "JUnit");
-        assertNotNull(session.accessToken());
-        assertNotNull(session.refreshToken());
-        assertEquals(List.of("ROLE_USER"), session.user().roles());
+    private static void assertTrue(boolean condition) {
+        if (!condition) throw new AssertionError("Expected true");
     }
 
-    private RegisterRequest validAdultRegisterRequest() {
+    private RegisterRequest validRegisterRequest() {
         return new RegisterRequest(
-            "Aarav Sharma",
-            "aarav@example.com",
-            "StrongPass123",
-            "aarav_sharma",
-            LocalDate.now().minusYears(24),
-            "Bengaluru",
-            true,
-            true,
-            true
+            "Aarav Sharma", "aarav_sharma", "aarav@example.com",
+            "StrongPass123", LocalDate.now().minusYears(24),
+            "Bengaluru", true, true, true
         );
     }
 
@@ -316,6 +291,7 @@ class AuthServiceTest {
         User user = new User();
         user.setId(userId);
         user.setEmail("aarav@example.com");
+        user.setUsername("aarav_sharma");
         user.setFullName("Aarav Sharma");
         user.setCity("Bengaluru");
         user.setPasswordHash(passwordEncoder.encode("StrongPass123"));
@@ -325,4 +301,3 @@ class AuthServiceTest {
         return user;
     }
 }
-

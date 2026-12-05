@@ -20,6 +20,11 @@ public class TokenHashService {
         return BASE64_URL.encodeToString(bytes);
     }
 
+    /** Returns a cryptographically random 6-digit numeric OTP as a zero-padded string, e.g. "038291". */
+    public String generateOtpCode() {
+        return String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+    }
+
     public String sha256Hex(String rawToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

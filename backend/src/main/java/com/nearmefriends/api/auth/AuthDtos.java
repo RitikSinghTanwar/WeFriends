@@ -59,29 +59,56 @@ public final class AuthDtos {
     ) {
     }
 
+    /** Login uses username, not email. */
     public record LoginRequest(
-        @NotBlank(message = "Email is required")
-        @Email(message = "Enter a valid email address")
-        String email,
+        @NotBlank(message = "Username is required")
+        String identifier,
 
         @NotBlank(message = "Password is required")
         String password
     ) {
     }
 
+    /** Email verification via 6-digit OTP sent on registration. */
     public record VerifyEmailRequest(
-        @NotBlank(message = "Verification token is required")
-        String token
+        @NotBlank(message = "Verification code is required")
+        @Pattern(regexp = "^\\d{6}$", message = "Enter the 6-digit code from your email")
+        String code
     ) {
     }
 
+    /**
+     * Step 1 of forgot-password: user supplies their username.
+     * Backend finds the account and emails a 6-digit OTP to the registered address.
+     */
     public record ForgotPasswordRequest(
-        @NotBlank(message = "Email is required")
-        @Email(message = "Enter a valid email address")
-        String email
+        @NotBlank(message = "Username is required")
+        @Size(min = 3, max = 30, message = "Username must be between 3 and 30 characters")
+        String username
     ) {
     }
 
+    /**
+     * Step 2 of forgot-password: user submits the 6-digit OTP received by email.
+     * Returns a short-lived reset token to use in step 3.
+     */
+    public record VerifyResetOtpRequest(
+        @NotBlank(message = "Username is required")
+        String username,
+
+        @NotBlank(message = "OTP code is required")
+        @Pattern(regexp = "^\\d{6}$", message = "Enter the 6-digit code from your email")
+        String code
+    ) {
+    }
+
+    /** Returned after a successful OTP verification — carries the strong reset token for step 3. */
+    public record VerifyResetOtpResponse(String resetToken, String message) {
+    }
+
+    /**
+     * Step 3 of forgot-password: user supplies the reset token from step 2 and their new password.
+     */
     public record ResetPasswordRequest(
         @NotBlank(message = "Reset token is required")
         String token,
@@ -93,6 +120,17 @@ public final class AuthDtos {
             message = "Password must include uppercase, lowercase, and a number"
         )
         String newPassword
+    ) {
+    }
+
+    /**
+     * Forgot username: user supplies their email address.
+     * Backend sends all usernames registered to that email.
+     */
+    public record ForgotUsernameRequest(
+        @NotBlank(message = "Email is required")
+        @Email(message = "Enter a valid email address")
+        String email
     ) {
     }
 
@@ -120,4 +158,3 @@ public final class AuthDtos {
         }
     }
 }
-

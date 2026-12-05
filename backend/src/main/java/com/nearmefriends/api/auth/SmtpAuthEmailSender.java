@@ -1,13 +1,12 @@
 package com.nearmefriends.api.auth;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
 /**
- * SMTP-backed email sender activated via AuthEmailConfiguration when Spring Mail is configured
- * (e.g., SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD).
+ * SMTP-backed email sender (Spring JavaMailSender).
+ * All messages are sent from a do-not-reply address.
  */
 public class SmtpAuthEmailSender implements AuthEmailSender {
 
@@ -15,14 +14,10 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
     private final String fromAddress;
     private final String frontendUrl;
 
-    public SmtpAuthEmailSender(
-        JavaMailSender mailSender,
-        String fromAddress,
-        String frontendUrl
-    ) {
+    public SmtpAuthEmailSender(JavaMailSender mailSender, String fromAddress, String frontendUrl) {
         this.mailSender = mailSender;
         this.fromAddress = (fromAddress == null || fromAddress.isBlank())
-            ? "noreply@nearmefriends.local"
+            ? "Doodle <no-reply@doodle.app>"
             : fromAddress.trim();
         this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/$", "") : "http://localhost:3000";
     }
@@ -33,34 +28,75 @@ public class SmtpAuthEmailSender implements AuthEmailSender {
     }
 
     @Override
-    public void sendVerificationEmail(String recipientEmail, String fullName, String rawToken) {
-        String encodedToken = URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+    public void sendVerificationEmail(String recipientEmail, String fullName, String otpCode) {
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setFrom(fromAddress);
         msg.setTo(recipientEmail);
-        msg.setSubject("Verify your Doodle account");
-        msg.setText(
-            "Hi " + fullName + ",\n\n"
-                + "Your verification code is:\n" + rawToken + "\n\n"
-                + "Verify your account at: " + frontendUrl + "/verify-email?token=" + encodedToken + "\n\n"
-                + "This code expires in 24 hours."
-        );
+        msg.setSubject("Your Doodle verification code");
+        msg.setText(buildVerificationBody(fullName, otpCode));
         mailSender.send(msg);
     }
 
     @Override
-    public void sendPasswordResetEmail(String recipientEmail, String fullName, String rawToken) {
-        String encodedToken = URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+    public void sendPasswordResetOtpEmail(String recipientEmail, String fullName, String otpCode) {
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setFrom(fromAddress);
         msg.setTo(recipientEmail);
-        msg.setSubject("Reset your Doodle password");
-        msg.setText(
-            "Hi " + fullName + ",\n\n"
-                + "Your password reset code is:\n" + rawToken + "\n\n"
-                + "Reset your password at: " + frontendUrl + "/reset-password?token=" + encodedToken + "\n\n"
-                + "If you didn't request this, you can ignore this email."
-        );
+        msg.setSubject("Your Doodle password reset code");
+        msg.setText(buildPasswordResetBody(fullName, otpCode));
         mailSender.send(msg);
+    }
+
+    @Override
+    public void sendUsernameRecoveryEmail(String recipientEmail, String fullName, List<String> usernames) {
+        SimpleMailMessage msg = new SimpleMailMessage();
+        msg.setFrom(fromAddress);
+        msg.setTo(recipientEmail);
+        msg.setSubject("Your Doodle username(s)");
+        msg.setText(buildUsernameRecoveryBody(fullName, usernames));
+        mailSender.send(msg);
+    }
+
+    // ── email body builders ──────────────────────────────────────────────────
+
+    private String buildVerificationBody(String fullName, String otpCode) {
+        return "Hi " + fullName + ",\n\n"
+            + "Your Doodle verification code is:\n\n"
+            + "    " + otpCode + "\n\n"
+            + "Enter this code on the verification page to activate your account.\n"
+            + "This code expires in 15 minutes.\n\n"
+            + "If you did not create a Doodle account, you can safely ignore this email.\n\n"
+            + "— The Doodle Team\n\n"
+            + "Do not reply to this email. This mailbox is not monitored.\n"
+            + frontendUrl + "/verify-email";
+    }
+
+    private String buildPasswordResetBody(String fullName, String otpCode) {
+        return "Hi " + fullName + ",\n\n"
+            + "Your Doodle password reset code is:\n\n"
+            + "    " + otpCode + "\n\n"
+            + "Enter this code on the password reset page to continue.\n"
+            + "This code expires in 15 minutes.\n\n"
+            + "If you did not request a password reset, you can safely ignore this email.\n\n"
+            + "— The Doodle Team\n\n"
+            + "Do not reply to this email. This mailbox is not monitored.\n"
+            + frontendUrl + "/forgot-password";
+    }
+
+    private String buildUsernameRecoveryBody(String fullName, List<String> usernames) {
+        String usernameList = usernames.stream()
+            .map(u -> "    @" + u)
+            .reduce((a, b) -> a + "\n" + b)
+            .orElse("    (none found)");
+
+        String plural = usernames.size() == 1 ? "username" : "usernames";
+        return "Hi " + fullName + ",\n\n"
+            + "Here " + (usernames.size() == 1 ? "is" : "are") + " the " + plural
+            + " registered to this email address:\n\n"
+            + usernameList + "\n\n"
+            + "You can sign in at: " + frontendUrl + "/login\n\n"
+            + "If you did not request this, you can safely ignore this email.\n\n"
+            + "— The Doodle Team\n\n"
+            + "Do not reply to this email. This mailbox is not monitored.";
     }
 }

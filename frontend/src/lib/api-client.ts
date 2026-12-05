@@ -39,7 +39,9 @@ const PUBLIC_AUTH_PREFIXES = [
   "/api/v1/auth/register",
   "/api/v1/auth/verify-email",
   "/api/v1/auth/forgot-password",
+  "/api/v1/auth/verify-reset-otp",
   "/api/v1/auth/reset-password",
+  "/api/v1/auth/forgot-username",
 ];
 
 function isPublicAuthPath(path: string): boolean {
@@ -285,7 +287,9 @@ export async function apiFetch<T>(
     !path.startsWith("/api/v1/auth/refresh") &&
     !path.startsWith("/api/v1/auth/verify-email") &&
     !path.startsWith("/api/v1/auth/forgot-password") &&
-    !path.startsWith("/api/v1/auth/reset-password")
+    !path.startsWith("/api/v1/auth/verify-reset-otp") &&
+    !path.startsWith("/api/v1/auth/reset-password") &&
+    !path.startsWith("/api/v1/auth/forgot-username")
   ) {
     const refreshed = await refreshSessionSingleFlight();
     if (refreshed) {

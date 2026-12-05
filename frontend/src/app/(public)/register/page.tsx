@@ -54,7 +54,7 @@ export default function RegisterPage() {
         try {
           await logoutAccount().catch(() => {});
           const user = await loginAccount({
-            email: values.email,
+            identifier: values.username,
             password: values.password,
           });
           return { res, user };

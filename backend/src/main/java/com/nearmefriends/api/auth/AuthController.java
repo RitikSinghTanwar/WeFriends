@@ -2,12 +2,15 @@ package com.nearmefriends.api.auth;
 
 import com.nearmefriends.api.auth.AuthDtos.AuthUserResponse;
 import com.nearmefriends.api.auth.AuthDtos.ForgotPasswordRequest;
+import com.nearmefriends.api.auth.AuthDtos.ForgotUsernameRequest;
 import com.nearmefriends.api.auth.AuthDtos.LoginRequest;
 import com.nearmefriends.api.auth.AuthDtos.MessageResponse;
 import com.nearmefriends.api.auth.AuthDtos.PasswordConfirmRequest;
 import com.nearmefriends.api.auth.AuthDtos.RegisterRequest;
 import com.nearmefriends.api.auth.AuthDtos.ResetPasswordRequest;
 import com.nearmefriends.api.auth.AuthDtos.VerifyEmailRequest;
+import com.nearmefriends.api.auth.AuthDtos.VerifyResetOtpRequest;
+import com.nearmefriends.api.auth.AuthDtos.VerifyResetOtpResponse;
 import com.nearmefriends.api.auth.AuthService.AuthSessionResult;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import com.nearmefriends.api.security.CookieService;
@@ -41,11 +44,7 @@ public class AuthController {
     private final CookieService cookieService;
     private final RateLimitService rateLimitService;
 
-    public AuthController(
-        AuthService authService,
-        CookieService cookieService,
-        RateLimitService rateLimitService
-    ) {
+    public AuthController(AuthService authService, CookieService cookieService, RateLimitService rateLimitService) {
         this.authService = authService;
         this.cookieService = cookieService;
         this.rateLimitService = rateLimitService;
@@ -53,10 +52,7 @@ public class AuthController {
 
     @GetMapping("/csrf")
     public Map<String, String> csrf(CsrfToken csrfToken) {
-        return Map.of(
-            "status", "ok",
-            "token", csrfToken != null ? csrfToken.getToken() : ""
-        );
+        return Map.of("status", "ok", "token", csrfToken != null ? csrfToken.getToken() : "");
     }
 
     @PostMapping("/register")
@@ -82,11 +78,7 @@ public class AuthController {
     ) {
         String ip = extractClientIp(httpRequest);
         rateLimitService.checkLimit("login", ip, 10, Duration.ofMinutes(5));
-        AuthSessionResult session = authService.login(
-            request,
-            ip,
-            httpRequest.getHeader(HttpHeaders.USER_AGENT)
-        );
+        AuthSessionResult session = authService.login(request, ip, httpRequest.getHeader(HttpHeaders.USER_AGENT));
         attachSessionCookies(httpResponse, session);
         return session.user();
     }
@@ -99,13 +91,9 @@ public class AuthController {
         HttpServletResponse httpResponse
     ) {
         String effectiveRefresh = (refreshToken != null && !refreshToken.isBlank())
-            ? refreshToken
-            : refreshTokenHeader;
+            ? refreshToken : refreshTokenHeader;
         AuthSessionResult session = authService.refresh(
-            effectiveRefresh,
-            extractClientIp(httpRequest),
-            httpRequest.getHeader(HttpHeaders.USER_AGENT)
-        );
+            effectiveRefresh, extractClientIp(httpRequest), httpRequest.getHeader(HttpHeaders.USER_AGENT));
         attachSessionCookies(httpResponse, session);
         return session.user();
     }
@@ -117,13 +105,13 @@ public class AuthController {
         HttpServletResponse httpResponse
     ) {
         String effectiveRefresh = (refreshToken != null && !refreshToken.isBlank())
-            ? refreshToken
-            : refreshTokenHeader;
+            ? refreshToken : refreshTokenHeader;
         authService.logout(effectiveRefresh);
         clearSessionCookies(httpResponse);
         return new MessageResponse("Logged out successfully.");
     }
 
+    /** Step 1 of forgot-password: submit username → OTP sent by email. */
     @PostMapping("/forgot-password")
     public MessageResponse forgotPassword(
         @Valid @RequestBody ForgotPasswordRequest request,
@@ -133,6 +121,17 @@ public class AuthController {
         return authService.forgotPassword(request);
     }
 
+    /** Step 2 of forgot-password: submit username + OTP → returns a strong reset token. */
+    @PostMapping("/verify-reset-otp")
+    public VerifyResetOtpResponse verifyResetOtp(
+        @Valid @RequestBody VerifyResetOtpRequest request,
+        HttpServletRequest httpRequest
+    ) {
+        rateLimitService.checkLimit("verify-reset-otp", extractClientIp(httpRequest), 10, Duration.ofMinutes(15));
+        return authService.verifyResetOtp(request);
+    }
+
+    /** Step 3 of forgot-password: submit reset token + new password. */
     @PostMapping("/reset-password")
     public MessageResponse resetPassword(
         @Valid @RequestBody ResetPasswordRequest request,
@@ -140,6 +139,16 @@ public class AuthController {
     ) {
         rateLimitService.checkLimit("reset-password", extractClientIp(httpRequest), 5, Duration.ofMinutes(15));
         return authService.resetPassword(request);
+    }
+
+    /** Forgot username: submit email → all registered usernames emailed. */
+    @PostMapping("/forgot-username")
+    public MessageResponse forgotUsername(
+        @Valid @RequestBody ForgotUsernameRequest request,
+        HttpServletRequest httpRequest
+    ) {
+        rateLimitService.checkLimit("forgot-username", extractClientIp(httpRequest), 5, Duration.ofMinutes(15));
+        return authService.forgotUsername(request);
     }
 
     @GetMapping("/me")
@@ -169,6 +178,8 @@ public class AuthController {
         return response;
     }
 
+    // ── helpers ───────────────────────────────────────────────────────────────
+
     private void attachSessionCookies(HttpServletResponse response, AuthSessionResult session) {
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.createAccessCookie(session.accessToken()).toString());
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.createRefreshCookie(session.refreshToken()).toString());
@@ -185,4 +196,3 @@ public class AuthController {
         return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 }
-

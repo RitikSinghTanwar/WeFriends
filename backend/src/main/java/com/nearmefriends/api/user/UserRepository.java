@@ -1,5 +1,6 @@
 package com.nearmefriends.api.user;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -10,6 +11,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmailIgnoreCase(String email);
+
+    /** Returns ALL active accounts registered to this email (multiple accounts per email allowed). */
+    List<User> findAllByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCase(String email);
 

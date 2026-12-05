@@ -21,9 +21,7 @@ import { loginAccount } from "@/services/auth";
 import { useUiStore } from "@/store/ui-store";
 
 function safeRedirectTarget(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
-    return "/discover";
-  }
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/discover";
   return raw;
 }
 
@@ -46,9 +44,7 @@ function LoginContent() {
     mutationFn: loginAccount,
     onSuccess: (user) => {
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, user);
-      pushToast({
-        title: `Welcome, ${user.fullName}`,
-      });
+      pushToast({ title: `Welcome, ${user.fullName}` });
       router.push(nextTarget);
     },
   });
@@ -80,24 +76,28 @@ function LoginContent() {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[var(--foreground)]">
-              Email address
+              Username
             </label>
-            <Input
-              type="email"
-              placeholder="you@example.com"
-              autoComplete="email"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[var(--muted-foreground)]">
+                @
+              </span>
+              <Input
+                type="text"
+                placeholder="your_username"
+                autoComplete="username"
+                className="pl-7"
+                {...register("identifier")}
+              />
+            </div>
+            {errors.identifier && (
+              <p className="mt-1 text-xs text-rose-600">{errors.identifier.message}</p>
             )}
           </div>
 
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-medium text-[var(--foreground)]">
-                Password
-              </label>
+              <label className="text-xs font-medium text-[var(--foreground)]">Password</label>
               <Link
                 href="/forgot-password"
                 className="text-xs font-medium text-[var(--primary)] hover:underline"
@@ -111,23 +111,13 @@ function LoginContent() {
               {...register("password")}
             />
             {errors.password && (
-              <p className="mt-1 text-xs text-rose-600">
-                {errors.password.message}
-              </p>
+              <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
             )}
           </div>
 
-          <Button
-            type="submit"
-            className="w-full"
-            size="lg"
-            disabled={loginMutation.isPending}
-          >
+          <Button type="submit" className="w-full" size="lg" disabled={loginMutation.isPending}>
             {loginMutation.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Signing in...
-              </>
+              <><Loader2 className="h-4 w-4 animate-spin" />Signing in...</>
             ) : (
               "Sign in"
             )}
@@ -140,24 +130,26 @@ function LoginContent() {
             size="md"
             disabled={loginMutation.isPending}
             onClick={() =>
-              loginMutation.mutate({
-                email: "demo@nearmefriends.com",
-                password: "Demo@12345",
-              })
+              loginMutation.mutate({ identifier: "demo_user", password: "Demo@12345" })
             }
           >
             Try Demo Account
           </Button>
         </form>
 
-        <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted-foreground)]">
-          <span>New to Doodle?</span>
-          <Link
-            href="/register"
-            className="font-semibold text-[var(--primary)] hover:underline"
-          >
-            Create account
-          </Link>
+        <div className="mt-5 space-y-2 border-t border-[var(--border)] pt-4 text-center text-xs text-[var(--muted-foreground)]">
+          <p>
+            Forgot your username?{" "}
+            <Link href="/forgot-username" className="font-semibold text-[var(--primary)] hover:underline">
+              Recover username
+            </Link>
+          </p>
+          <p>
+            New to Doodle?{" "}
+            <Link href="/register" className="font-semibold text-[var(--primary)] hover:underline">
+              Create account
+            </Link>
+          </p>
         </div>
       </CardContent>
     </Card>

@@ -69,13 +69,13 @@ class FriendshipControllerTest {
         String jwt = jwtService.generateAccessToken(userId, "aarav@example.com", List.of("ROLE_USER"));
 
         FriendRequestView pendingView = new FriendRequestView(
-            requestId, targetId, "Diya", null, "Bengaluru", FriendRequestStatus.PENDING, Instant.now()
+            requestId, targetId, "Diya", null, null, "Bengaluru", FriendRequestStatus.PENDING, Instant.now()
         );
         FriendRequestView acceptedView = new FriendRequestView(
-            requestId, targetId, "Diya", null, "Bengaluru", FriendRequestStatus.ACCEPTED, Instant.now()
+            requestId, targetId, "Diya", null, null, "Bengaluru", FriendRequestStatus.ACCEPTED, Instant.now()
         );
         FriendSummary friendSummary = new FriendSummary(
-            targetId, "Diya", null, "Bengaluru", "Indiranagar", Instant.now()
+            targetId, "Diya", null, null, "Bengaluru", "Indiranagar", Instant.now()
         );
 
         when(friendshipService.sendRequest(userId, targetId)).thenReturn(pendingView);

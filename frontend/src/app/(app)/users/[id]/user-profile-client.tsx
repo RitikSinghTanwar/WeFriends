@@ -450,6 +450,7 @@ export function UserProfileClient() {
                     <Avatar
                       src={mutual.avatarUrl}
                       name={mutual.displayName}
+                      gender={mutual.gender}
                       className="h-5 w-5 text-[10px] ring-0"
                     />
                     {mutual.displayName}

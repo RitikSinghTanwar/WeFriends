@@ -172,7 +172,7 @@ export function ProfileOnboardingWizard({
 
   const finishWizard = (toDiscover = false) => {
     onClose();
-    router.push(toDiscover ? "/discover" : "/profile");
+    router.replace(toDiscover ? "/discover" : "/profile");
   };
 
   const busy =
@@ -218,7 +218,7 @@ export function ProfileOnboardingWizard({
           {step < 4 && (
             <button
               type="button"
-              onClick={() => finishWizard(false)}
+              onClick={() => { onClose(); router.replace("/profile"); }}
               className="inline-flex shrink-0 items-center gap-1 self-start rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] transition hover:text-[var(--foreground)] sm:self-center"
             >
               <SkipForward className="h-3.5 w-3.5" />

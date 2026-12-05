@@ -16,6 +16,7 @@ export const postAuthorSummarySchema = z.object({
   userId: z.string(),
   displayName: z.string(),
   avatarUrl: z.string().nullable().optional(),
+  gender: z.string().nullable().optional(),
   areaLabel: z.string().nullable().optional(),
   city: z.string().nullable().optional(),
 });

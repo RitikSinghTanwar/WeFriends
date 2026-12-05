@@ -114,6 +114,7 @@ public class FeedService {
                 post.getAuthorId(),
                 profile != null ? profile.getDisplayName() : (author != null ? author.getFullName() : "User"),
                 profile != null ? mediaStorageService.resolveMediaUrl(profile.getAvatarKey()) : null,
+                profile != null ? profile.getGender() : null,
                 profile != null ? profile.getAreaLabel() : null,
                 profile != null ? profile.getCity() : (author != null ? author.getCity() : null)
             );

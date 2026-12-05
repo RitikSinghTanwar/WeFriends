@@ -51,6 +51,7 @@ public final class PostDtos {
         UUID userId,
         String displayName,
         String avatarUrl,
+        String gender,
         String areaLabel,
         String city
     ) {

@@ -1,11 +1,12 @@
 const DICEBEAR_BASE = "https://api.dicebear.com/9.x";
 
 function styleForGender(gender: string | null | undefined): string {
-  if (!gender) return "identicon";
+  if (!gender) return "micah";
   const g = gender.trim().toLowerCase();
   if (g === "female") return "lorelei";
   if (g === "male") return "adventurer";
-  return "bottts";
+  // non-binary / prefer not to say / custom → gender-neutral human style
+  return "micah";
 }
 
 export function dicebearUrl(

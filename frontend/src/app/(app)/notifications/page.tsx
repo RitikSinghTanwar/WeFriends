@@ -154,12 +154,6 @@ export default function NotificationsPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Link
-            href="/settings"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            Preferences
-          </Link>
           <Button
             type="button"
             variant="secondary"

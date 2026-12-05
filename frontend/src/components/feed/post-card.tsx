@@ -167,6 +167,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
           <Avatar
             src={post.author.avatarUrl}
             name={post.author.displayName}
+            gender={post.author.gender}
             className="h-11 w-11"
           />
           <div>

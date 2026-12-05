@@ -231,7 +231,7 @@ function ChatMessageBubble({
             type="button"
             aria-label="Reply to message"
             onClick={() => onReply(msg)}
-            className="shrink-0 rounded-full p-1.5 text-[var(--muted-foreground)] opacity-70 transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            className="sr-only"
           >
             <Reply className="h-3.5 w-3.5" />
           </button>
@@ -328,6 +328,28 @@ function ChatsWorkspace() {
     setChatThreadOpen(Boolean(effectiveSelectedId));
     return () => setChatThreadOpen(false);
   }, [effectiveSelectedId, setChatThreadOpen]);
+
+  // Intercept browser back-swipe on mobile: when a thread is open, close it instead of navigating away
+  useEffect(() => {
+    if (!effectiveSelectedId) return;
+
+    // Push a "thread open" sentinel so the browser has an extra history entry to pop
+    window.history.pushState({ chatThread: effectiveSelectedId }, "");
+
+    const handlePopState = (e: PopStateEvent) => {
+      // If the state has chatThread it means we pushed it; close the thread
+      if (!e.state?.chatThread) {
+        selectConversation(null);
+        // Prevent further navigation by pushing state again (will be cleared when thread closes)
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveSelectedId]);
 
   useEffect(() => {
     const expiryTimers = typingExpiryTimersRef.current;

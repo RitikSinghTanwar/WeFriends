@@ -95,7 +95,7 @@ class SocialFeedControllerTest {
 
         PostView postView = new PostView(
             postId,
-            new PostAuthorSummary(userId, "Aarav", null, "Indiranagar", "Bengaluru"),
+            new PostAuthorSummary(userId, "Aarav", null, null, "Indiranagar", "Bengaluru"),
             "Hello Bengaluru",
             PostVisibility.FRIENDS,
             List.of(),

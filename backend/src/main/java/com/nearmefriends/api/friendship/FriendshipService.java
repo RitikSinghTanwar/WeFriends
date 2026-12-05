@@ -320,6 +320,7 @@ public class FriendshipService {
                     id,
                     p != null ? p.getDisplayName() : u.getFullName(),
                     p != null ? mediaStorageService.resolveMediaUrl(p.getAvatarKey()) : null,
+                    p != null ? p.getGender() : null,
                     p != null ? p.getCity() : u.getCity(),
                     p != null ? p.getAreaLabel() : null,
                     byFriend.get(id).getCreatedAt()
@@ -358,8 +359,9 @@ public class FriendshipService {
             ? otherProfile.getDisplayName()
             : (otherUser != null ? otherUser.getFullName() : "User");
         String avatar = otherProfile != null ? mediaStorageService.resolveMediaUrl(otherProfile.getAvatarKey()) : null;
+        String gender = otherProfile != null ? otherProfile.getGender() : null;
         String city = otherProfile != null ? otherProfile.getCity() : (otherUser != null ? otherUser.getCity() : null);
-        return new FriendRequestView(req.getId(), otherId, name, avatar, city, req.getStatus(), req.getCreatedAt());
+        return new FriendRequestView(req.getId(), otherId, name, avatar, gender, city, req.getStatus(), req.getCreatedAt());
     }
 }
 

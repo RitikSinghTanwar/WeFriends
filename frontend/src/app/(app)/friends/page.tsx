@@ -421,6 +421,7 @@ function FriendsContent() {
                     <Avatar
                       src={friend.avatarUrl}
                       name={friend.displayName}
+                      gender={friend.gender}
                       className="h-12 w-12"
                     />
                     <div className="min-w-0 flex-1">
@@ -526,6 +527,7 @@ function FriendsContent() {
                       <Avatar
                         src={person.avatarUrl}
                         name={person.displayName}
+                        gender={person.gender}
                         className="h-12 w-12 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -652,6 +654,7 @@ function FriendsContent() {
                       <Avatar
                         src={req.avatarUrl}
                         name={req.displayName}
+                        gender={req.gender}
                         className="h-12 w-12"
                       />
                       <div className="min-w-0 flex-1">
@@ -733,6 +736,7 @@ function FriendsContent() {
                     <Avatar
                       src={req.avatarUrl}
                       name={req.displayName}
+                      gender={req.gender}
                       className="h-12 w-12"
                     />
                     <div className="min-w-0 flex-1">

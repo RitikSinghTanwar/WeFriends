@@ -20,6 +20,7 @@ public final class FriendshipDtos {
         UUID userId,
         String displayName,
         String avatarUrl,
+        String gender,
         String city,
         FriendRequestStatus status,
         Instant createdAt
@@ -45,6 +46,7 @@ public final class FriendshipDtos {
         UUID userId,
         String displayName,
         String avatarUrl,
+        String gender,
         String city,
         String areaLabel,
         Instant friendsSince

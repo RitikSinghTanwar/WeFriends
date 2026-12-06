@@ -32,7 +32,7 @@ class LocalMediaStorageServiceTest {
     @BeforeEach
     void setUp() {
         storageService = new LocalMediaStorageService(
-            new StorageProperties(tempDir.toString(), 1024 * 1024L),
+            new StorageProperties(tempDir.toString(), 1024 * 1024L, null, null, null, null, null, null),
             null
         );
     }
@@ -103,7 +103,7 @@ class LocalMediaStorageServiceTest {
         when(repo.findById("avatar-db-only.png")).thenReturn(Optional.of(stored));
 
         LocalMediaStorageService dbBacked = new LocalMediaStorageService(
-            new StorageProperties(tempDir.toString(), 1024 * 1024L),
+            new StorageProperties(tempDir.toString(), 1024 * 1024L, null, null, null, null, null, null),
             repo
         );
 

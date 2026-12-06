@@ -26,6 +26,7 @@ public class MediaStorageConfiguration {
     ) {
         boolean s3Configured = props.s3Endpoint() != null && !props.s3Endpoint().isBlank()
             && props.s3AccessKey() != null && !props.s3AccessKey().isBlank()
+            && props.s3SecretKey() != null && !props.s3SecretKey().isBlank()
             && props.s3Bucket() != null && !props.s3Bucket().isBlank();
 
         if (s3Configured) {

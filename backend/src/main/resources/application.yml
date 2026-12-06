@@ -4,7 +4,7 @@ spring:
   jmx:
     enabled: false
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:nearmefriends}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:nearmefriends}?sslmode=${POSTGRES_SSL_MODE:disable}
     username: ${POSTGRES_USER:nearmefriends}
     password: ${POSTGRES_PASSWORD:nearmefriends_dev_pw}
     driver-class-name: org.postgresql.Driver
@@ -12,6 +12,8 @@ spring:
       maximum-pool-size: ${DB_POOL_MAX:5}
       minimum-idle: ${DB_POOL_MIN_IDLE:1}
       idle-timeout: 120000
+      connection-timeout: 30000
+      validation-timeout: 5000
   jpa:
     open-in-view: false
     hibernate:

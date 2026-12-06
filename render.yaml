@@ -1,8 +1,6 @@
-databases:
-  - name: wefriends-db
-    plan: free
-    databaseName: nearmefriends
-    user: nearmefriends
+databases: []
+# Database has been migrated to Supabase (free, permanent, 500MB)
+# DB host: db.pfcdguitgtgsgffylnkm.supabase.co
 
 services:
   - type: web
@@ -13,52 +11,46 @@ services:
     dockerContext: ./backend
     healthCheckPath: /actuator/health
     envVars:
+      # ── Database (Supabase) ──────────────────────────────────────────────
       - key: POSTGRES_HOST
-        fromDatabase:
-          name: wefriends-db
-          property: host
+        value: db.pfcdguitgtgsgffylnkm.supabase.co
       - key: POSTGRES_PORT
-        fromDatabase:
-          name: wefriends-db
-          property: port
+        value: "5432"
       - key: POSTGRES_DB
-        fromDatabase:
-          name: wefriends-db
-          property: database
+        value: postgres
       - key: POSTGRES_USER
-        fromDatabase:
-          name: wefriends-db
-          property: user
+        value: postgres
       - key: POSTGRES_PASSWORD
-        fromDatabase:
-          name: wefriends-db
-          property: password
+        sync: false
+      - key: POSTGRES_SSL_MODE
+        value: require
+
+      # ── Auth ─────────────────────────────────────────────────────────────
       - key: JWT_SECRET
         generateValue: true
-      - key: CORS_ALLOWED_ORIGINS
-        value: https://ritiksinghtanwar.github.io,http://localhost:3000
       - key: AUTH_COOKIE_SECURE
         value: "true"
       - key: AUTH_COOKIE_SAME_SITE
         value: None
-      # OTP email verification is always required — never skip in production
       - key: AUTH_AUTO_VERIFY_IN_DEV
         value: "false"
       - key: JWT_ACCESS_TTL_MINUTES
         value: "120"
+
+      # ── App ──────────────────────────────────────────────────────────────
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://ritiksinghtanwar.github.io,http://localhost:3000
       - key: SPRINGDOC_ENABLED
         value: "false"
       - key: APP_FRONTEND_URL
         value: https://ritiksinghtanwar.github.io/WeFriends
       - key: MEDIA_STORAGE_DIR
         value: /tmp/wefriends-media
-      # Brevo API key for transactional email — set this in the Render dashboard
-      # Free tier: 300 emails/day, sends to any address, no domain needed
+
+      # ── Email ────────────────────────────────────────────────────────────
       - key: BREVO_API_KEY
         sync: false
-      # Resend API key (fallback if Brevo not configured)
       - key: RESEND_API_KEY
         sync: false
-      # Sender display name and address
       - key: APP_MAIL_FROM
         value: "Doodle <onboarding@resend.dev>"

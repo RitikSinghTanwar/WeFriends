@@ -84,6 +84,12 @@ app:
   storage:
     local-dir: ${MEDIA_STORAGE_DIR:../infrastructure/docker/data/media}
     max-profile-photo-bytes: 5242880
+    s3-endpoint: ${S3_ENDPOINT:}
+    s3-region: ${S3_REGION:us-east-005}
+    s3-access-key: ${S3_ACCESS_KEY:}
+    s3-secret-key: ${S3_SECRET_KEY:}
+    s3-bucket: ${S3_BUCKET:}
+    s3-public-base-url: ${S3_PUBLIC_BASE_URL:}
   call:
     stun-urls: ${CALL_STUN_URLS:stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478}
     turn-urls: ${CALL_TURN_URLS:}

@@ -249,6 +249,209 @@ public class DemoDataInitializer implements ApplicationRunner {
             List.of("English", "Kashmiri", "Hindi"), "Planning alpine meadow treks",
             "Srinagar", "Dal Lake Boulevard", 34.0837, 74.7973,
             List.of("trekking", "art", "photography", "travel")
+        ),
+
+        // ── 20 additional pan-India users ────────────────────────────────────
+
+        new DemoSeedSpec(
+            "ishaan.malhotra@nearmefriends.com", "ishaan_malhotra",
+            "Ishaan Malhotra", "Ishaan", "Male",
+            LocalDate.of(1998, 3, 14),
+            "Jazz guitarist and sound engineer recording independent artists in home studios across Delhi NCR.",
+            "Sound Engineer", "Delhi College of Engineering",
+            List.of("English", "Hindi", "Punjabi"), "Open to jam sessions",
+            "Delhi", "Dwarka", 28.5921, 77.0460,
+            List.of("music", "technology", "gaming", "coffee")
+        ),
+        new DemoSeedSpec(
+            "tanvi.kulkarni@nearmefriends.com", "tanvi_kulkarni",
+            "Tanvi Kulkarni", "Tanvi", "Female",
+            LocalDate.of(2000, 6, 22),
+            "UX researcher passionate about accessibility design, street food trails, and Marathi theatre.",
+            "UX Researcher", "Symbiosis Institute of Design",
+            List.of("English", "Marathi", "Hindi"), "Exploring design meetups",
+            "Pune", "Baner", 18.5590, 73.7868,
+            List.of("art", "technology", "startups", "food")
+        ),
+        new DemoSeedSpec(
+            "aryan.srivastava@nearmefriends.com", "aryan_srivastava",
+            "Aryan Srivastava", "Aryan", "Male",
+            LocalDate.of(1997, 11, 5),
+            "Data scientist working on NLP models, chai enthusiast, and avid Lucknow nawabi food explorer.",
+            "Data Scientist", "IIT Kanpur",
+            List.of("English", "Hindi", "Urdu"), "Up for data talks over chai",
+            "Lucknow", "Hazratganj", 26.8467, 80.9462,
+            List.of("technology", "programming", "food", "reading")
+        ),
+        new DemoSeedSpec(
+            "kavya.nambiar@nearmefriends.com", "kavya_nambiar",
+            "Kavya Nambiar", "Kavya", "Female",
+            LocalDate.of(1999, 8, 30),
+            "Classical Bharatanatyam dancer and yoga instructor exploring Bengaluru's arts and wellness scene.",
+            "Dance & Yoga Instructor", "Bangalore University",
+            List.of("English", "Kannada", "Malayalam"), "Morning yoga & dance practice",
+            "Bengaluru", "Jayanagar", 12.9308, 77.5839,
+            List.of("fitness", "art", "music", "travel")
+        ),
+        new DemoSeedSpec(
+            "nikhil.joshi@nearmefriends.com", "nikhil_joshi",
+            "Nikhil Joshi", "Nikhil", "Male",
+            LocalDate.of(1996, 4, 18),
+            "Cybersecurity engineer by day, street photographer and craft beer explorer by weekend.",
+            "Cybersecurity Engineer", "NIT Nagpur",
+            List.of("English", "Hindi", "Marathi"), "Weekend photowalks & craft beer",
+            "Nagpur", "Sitabuldi", 21.1458, 79.0882,
+            List.of("technology", "photography", "food", "gaming")
+        ),
+        new DemoSeedSpec(
+            "divya.menon@nearmefriends.com", "divya_menon",
+            "Divya Menon", "Divya", "Female",
+            LocalDate.of(2001, 2, 14),
+            "Marine biologist studying coral reefs and volunteering at beach cleanup drives in Trivandrum.",
+            "Marine Biologist", "Kerala University",
+            List.of("English", "Malayalam", "Tamil"), "Beach cleanups & ocean dives",
+            "Thiruvananthapuram", "Kowdiar", 8.5241, 76.9366,
+            List.of("trekking", "travel", "reading", "photography")
+        ),
+        new DemoSeedSpec(
+            "sahil.ahmed@nearmefriends.com", "sahil_ahmed",
+            "Sahil Ahmed", "Sahil", "Male",
+            LocalDate.of(1998, 7, 25),
+            "Graphic novelist and comic artist running a small studio in Hyderabad's arts district.",
+            "Graphic Novelist", "NALSAR University",
+            List.of("English", "Telugu", "Hindi", "Urdu"), "Comic workshops & sketch nights",
+            "Hyderabad", "Banjara Hills", 17.4126, 78.4484,
+            List.of("art", "movies", "reading", "coffee")
+        ),
+        new DemoSeedSpec(
+            "pooja.sharma@nearmefriends.com", "pooja_sharma",
+            "Pooja Sharma", "Pooja", "Female",
+            LocalDate.of(2000, 12, 3),
+            "Fashion designer blending traditional Rajasthani textiles with contemporary silhouettes.",
+            "Fashion Designer", "NIFT Jodhpur",
+            List.of("English", "Hindi", "Rajasthani"), "Fabric markets & design expos",
+            "Jodhpur", "Sardarpura", 26.2975, 73.0243,
+            List.of("art", "travel", "photography", "business")
+        ),
+        new DemoSeedSpec(
+            "rakesh.pillai@nearmefriends.com", "rakesh_pillai",
+            "Rakesh Pillai", "Rakesh", "Male",
+            LocalDate.of(1995, 9, 8),
+            "Film editor working on Malayalam indie films and documentary projects across Kerala.",
+            "Film Editor", "Film and Television Institute",
+            List.of("English", "Malayalam", "Tamil"), "Indie film screenings",
+            "Kochi", "Edapally", 10.0269, 76.3081,
+            List.of("movies", "photography", "music", "travel")
+        ),
+        new DemoSeedSpec(
+            "sneha.roy@nearmefriends.com", "sneha_roy",
+            "Sneha Roy", "Sneha", "Female",
+            LocalDate.of(1999, 5, 19),
+            "Environmental activist and urban gardening enthusiast building green spaces in Kolkata.",
+            "Environmental Activist", "Presidency University Kolkata",
+            List.of("English", "Bengali", "Hindi"), "Urban gardening & eco-drives",
+            "Kolkata", "Salt Lake", 22.5744, 88.4150,
+            List.of("trekking", "reading", "food", "art")
+        ),
+        new DemoSeedSpec(
+            "yash.gupta@nearmefriends.com", "yash_gupta",
+            "Yash Gupta", "Yash", "Male",
+            LocalDate.of(1997, 1, 27),
+            "Fintech entrepreneur building micro-investment apps for college students across India.",
+            "Fintech Founder", "BITS Pilani",
+            List.of("English", "Hindi", "Gujarati"), "Startup networking & pitch events",
+            "Ahmedabad", "SG Highway", 23.0225, 72.5714,
+            List.of("startups", "business", "technology", "coffee")
+        ),
+        new DemoSeedSpec(
+            "anushka.iyer@nearmefriends.com", "anushka_iyer",
+            "Anushka Iyer", "Anushka", "Female",
+            LocalDate.of(2000, 10, 11),
+            "Carnatic vocalist and music teacher running weekend classes for children in Chennai.",
+            "Carnatic Vocalist", "University of Madras",
+            List.of("English", "Tamil", "Telugu"), "Morning ragas & music classes",
+            "Chennai", "Mylapore", 13.0334, 80.2693,
+            List.of("music", "art", "reading", "food")
+        ),
+        new DemoSeedSpec(
+            "manav.thakur@nearmefriends.com", "manav_thakur",
+            "Manav Thakur", "Manav", "Male",
+            LocalDate.of(1996, 6, 30),
+            "Mountain guide and adventure sports instructor leading treks in Himachal Pradesh.",
+            "Adventure Sports Instructor", "HPU Shimla",
+            List.of("English", "Hindi", "Pahari"), "Weekend Himalayan treks",
+            "Shimla", "Mall Road", 31.1048, 77.1734,
+            List.of("trekking", "sports", "travel", "photography")
+        ),
+        new DemoSeedSpec(
+            "riya.banerjee@nearmefriends.com", "riya_banerjee",
+            "Riya Banerjee", "Riya", "Female",
+            LocalDate.of(2001, 4, 7),
+            "Creative writing student crafting short stories inspired by Bengal's folklore and monsoon moods.",
+            "Creative Writer", "Rabindra Bharati University",
+            List.of("English", "Bengali", "Hindi"), "Writing circles & book fairs",
+            "Kolkata", "Ballygunge", 22.5204, 88.3665,
+            List.of("reading", "art", "music", "coffee")
+        ),
+        new DemoSeedSpec(
+            "kunal.mehta@nearmefriends.com", "kunal_mehta",
+            "Kunal Mehta", "Kunal", "Male",
+            LocalDate.of(1998, 2, 16),
+            "Blockchain developer and crypto enthusiast exploring Gandhinagar's startup ecosystem.",
+            "Blockchain Developer", "DA-IICT Gandhinagar",
+            List.of("English", "Gujarati", "Hindi"), "Crypto meetups & hackathons",
+            "Gandhinagar", "Infocity", 23.2156, 72.6369,
+            List.of("technology", "programming", "startups", "gaming")
+        ),
+        new DemoSeedSpec(
+            "nandini.verma@nearmefriends.com", "nandini_verma",
+            "Nandini Verma", "Nandini", "Female",
+            LocalDate.of(1999, 3, 24),
+            "Nutritionist and wellness blogger promoting mindful eating and Ayurvedic living in Varanasi.",
+            "Nutritionist", "Banaras Hindu University",
+            List.of("English", "Hindi", "Sanskrit"), "Wellness walks & yoga ghats",
+            "Varanasi", "Assi Ghat", 25.2677, 82.9913,
+            List.of("fitness", "reading", "food", "travel")
+        ),
+        new DemoSeedSpec(
+            "ajay.krishnan@nearmefriends.com", "ajay_krishnan",
+            "Ajay Krishnan", "Ajay", "Male",
+            LocalDate.of(1996, 8, 12),
+            "Robotics engineer at a defence research lab and weekend competitive chess player.",
+            "Robotics Engineer", "IIT Madras",
+            List.of("English", "Tamil", "Malayalam"), "Chess tournaments & robotics demos",
+            "Chennai", "Adyar", 13.0012, 80.2565,
+            List.of("technology", "programming", "gaming", "sports")
+        ),
+        new DemoSeedSpec(
+            "simran.kaur@nearmefriends.com", "simran_kaur",
+            "Simran Kaur", "Simran", "Female",
+            LocalDate.of(2000, 7, 15),
+            "Textile artist weaving Phulkari patterns and running craft workshops in Amritsar.",
+            "Textile Artist", "Guru Nanak Dev University",
+            List.of("English", "Punjabi", "Hindi"), "Craft workshops & heritage walks",
+            "Amritsar", "Lawrence Road", 31.6340, 74.8723,
+            List.of("art", "travel", "photography", "food")
+        ),
+        new DemoSeedSpec(
+            "rohit.nair@nearmefriends.com", "rohit_nair",
+            "Rohit Nair", "Rohit", "Male",
+            LocalDate.of(1997, 10, 20),
+            "Stand-up comedian and content creator building a comedy community in Bengaluru.",
+            "Stand-up Comedian", "Christ University Bengaluru",
+            List.of("English", "Kannada", "Malayalam", "Hindi"), "Open mic nights & comedy jams",
+            "Bengaluru", "Koramangala", 12.9352, 77.6245,
+            List.of("movies", "music", "food", "startups")
+        ),
+        new DemoSeedSpec(
+            "prerna.singh@nearmefriends.com", "prerna_singh",
+            "Prerna Singh", "Prerna", "Female",
+            LocalDate.of(2001, 11, 28),
+            "Psychology student and mental health advocate organising peer support circles in Bhopal.",
+            "Psychology Student", "Barkatullah University",
+            List.of("English", "Hindi"), "Mental health meetups & book clubs",
+            "Bhopal", "MP Nagar", 23.2332, 77.4341,
+            List.of("reading", "fitness", "art", "coffee")
         )
     );
 

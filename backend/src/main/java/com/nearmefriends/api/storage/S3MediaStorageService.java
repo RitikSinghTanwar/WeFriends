@@ -117,9 +117,8 @@ public class S3MediaStorageService implements MediaStorageService {
     @Override
     public String resolveMediaUrl(String objectKey) {
         if (objectKey == null || objectKey.isBlank()) return null;
-        // Return a URL that goes through our backend proxy
-        // This keeps media access authenticated and works regardless of bucket visibility
-        return "/api/v1/media/" + objectKey;
+        // Serve directly from B2 public URL — no backend proxy hop needed
+        return publicBaseUrl + "/" + objectKey;
     }
 
     // ── private helpers ───────────────────────────────────────────────────────

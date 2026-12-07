@@ -58,9 +58,6 @@ services:
         sync: false
       - key: S3_BUCKET
         value: "wefriends-media"
-      # Public URL for direct browser access to B2 — removes backend proxy hop
-      - key: S3_PUBLIC_BASE_URL
-        value: "https://f005.backblazeb2.com/file/wefriends-media"
 
       # ── Email ────────────────────────────────────────────────────────────
       - key: BREVO_API_KEY

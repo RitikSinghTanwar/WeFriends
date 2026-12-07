@@ -11,15 +11,15 @@ services:
     dockerContext: ./backend
     healthCheckPath: /actuator/health
     envVars:
-      # ── Database (Supabase connection pooler) ───────────────────────────────
+      # ── Database (Supabase - US West Oregon, same region as Render) ────────
       - key: POSTGRES_HOST
-        value: aws-1-ap-southeast-2.pooler.supabase.com
+        value: aws-0-us-west-2.pooler.supabase.com
       - key: POSTGRES_PORT
         value: "6543"
       - key: POSTGRES_DB
         value: postgres
       - key: POSTGRES_USER
-        value: postgres.pfcdguitgtgsgffylnkm
+        value: postgres.qyalcppidgijuhunjcyv
       - key: POSTGRES_PASSWORD
         sync: false
       - key: POSTGRES_SSL_MODE

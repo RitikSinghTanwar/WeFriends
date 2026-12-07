@@ -955,6 +955,37 @@ function ChatsWorkspace() {
     composerInputRef.current?.focus();
   };
 
+  // ── Visual viewport / keyboard tracking ─────────────────────────────────
+  // On mobile, when the software keyboard opens the visual viewport shrinks.
+  // We track that offset and apply it as a CSS var so the composer always
+  // stays just above the keyboard and the thread header never scrolls away.
+  const chatContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const updateKeyboardOffset = () => {
+      const keyboardHeight = Math.max(
+        0,
+        window.innerHeight - viewport.height - viewport.offsetTop
+      );
+      chatContainerRef.current?.style.setProperty(
+        "--keyboard-height",
+        `${keyboardHeight}px`
+      );
+    };
+
+    viewport.addEventListener("resize", updateKeyboardOffset);
+    viewport.addEventListener("scroll", updateKeyboardOffset);
+    updateKeyboardOffset();
+
+    return () => {
+      viewport.removeEventListener("resize", updateKeyboardOffset);
+      viewport.removeEventListener("scroll", updateKeyboardOffset);
+    };
+  }, []);
+
   if (authLoading) {
     return (
       <div className="space-y-4">
@@ -984,7 +1015,11 @@ function ChatsWorkspace() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4">
+    <div
+      ref={chatContainerRef}
+      className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4"
+      style={{ paddingBottom: "var(--keyboard-height, 0px)" }}
+    >
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[320px_1fr]">
         {/* Conversation List */}
         <Card
@@ -1166,8 +1201,8 @@ function ChatsWorkspace() {
             </div>
           ) : (
             <>
-              {/* Thread Header */}
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              {/* Thread Header — sticky so keyboard never pushes it off screen */}
+              <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"

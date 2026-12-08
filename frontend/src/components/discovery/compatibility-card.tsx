@@ -96,13 +96,13 @@ export function CompatibilityCard({
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-5 shadow-lg transition-all duration-300",
+          "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-lg transition-all duration-300",
           "hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
           gradientClass
         )}
       >
         {/* Content */}
-        <div className="relative z-10 flex flex-col gap-3">
+        <div className="relative z-10 flex flex-col gap-2.5">
           {/* Header: Avatar + Name + Arrow */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -119,16 +119,20 @@ export function CompatibilityCard({
               </div>
               
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-bold text-white leading-tight">
-                  {person.displayName}
+                {/* Name with age badge */}
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-white leading-tight">
+                    {person.displayName}
+                  </h3>
                   {person.age && (
-                    <span className="ml-1 font-bold text-white">
+                    <span className="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold text-white bg-white/20 rounded backdrop-blur-sm">
                       {person.age}
                     </span>
                   )}
-                </h3>
+                </div>
+                {/* Subtitle */}
                 <p className="text-[11px] text-white/85 truncate mt-0.5">
-                  {person.profession || person.city || person.distanceLabel}
+                  {person.profession ? `${person.profession}${person.city ? ' • ' + person.city : ''}` : person.city || person.distanceLabel}
                 </p>
               </div>
             </div>
@@ -144,12 +148,12 @@ export function CompatibilityCard({
           </div>
 
           {/* Compatibility reason text */}
-          <p className="text-[13px] leading-relaxed text-white/95 line-clamp-2 pr-2">
+          <p className="text-[13px] leading-relaxed text-white/95 line-clamp-2 pr-2 -mt-0.5">
             {compatibilityScore.reason}
           </p>
 
           {/* Bottom section: Compatibility score + Interest icons */}
-          <div className="flex items-center justify-between gap-3 mt-1">
+          <div className="flex items-center justify-between gap-3 mt-0">
             {/* Circular compatibility percentage */}
             <div className="flex items-center gap-2.5">
               <div className="relative h-[70px] w-[70px] shrink-0">

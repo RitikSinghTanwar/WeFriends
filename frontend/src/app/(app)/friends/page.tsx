@@ -518,97 +518,147 @@ function FriendsContent() {
               {peopleDirectoryQuery.data?.items.map((person) => {
                 const hasSent = sentTargetIds.has(person.userId);
                 const incomingReqId = receivedByUserId.get(person.userId);
+                
+                // Use gradient backgrounds like compatibility cards
+                const gradients = [
+                  "from-[#5B8DEF] to-[#4A7EDB]",
+                  "from-[#8B7EF8] to-[#7569E6]",
+                  "from-[#EC8C69] to-[#E67856]",
+                  "from-[#5ECFB1] to-[#4EBF9F]",
+                  "from-[#F67280] to-[#E85E6B]",
+                ];
+                const gradientIndex = person.userId.charCodeAt(0) % gradients.length;
+                
                 return (
-                  <Card
+                  <div
                     key={person.userId}
-                    className="flex flex-col justify-between gap-3 p-4"
+                    className={cn(
+                      "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-lg transition-all duration-300",
+                      "hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
+                      gradients[gradientIndex]
+                    )}
                   >
-                    <div className="flex items-start gap-3">
-                      <Avatar
-                        src={person.avatarUrl}
-                        name={person.displayName}
-                        gender={person.gender}
-                        className="h-12 w-12 shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative z-10 flex flex-col gap-2.5">
+                      {/* Header */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          {/* Avatar with white border */}
+                          <div className="relative shrink-0">
+                            <div className="p-1 bg-white rounded-full">
+                              <Avatar
+                                src={person.avatarUrl}
+                                name={person.displayName}
+                                gender={person.gender}
+                                className="h-12 w-12 text-sm"
+                              />
+                            </div>
+                          </div>
+                          
+                          <div className="min-w-0 flex-1">
+                            {/* Name with age badge */}
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-base font-bold text-white leading-tight">
+                                {person.displayName}
+                              </h3>
+                              {person.age && (
+                                <span className="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold text-white bg-white/20 rounded backdrop-blur-sm">
+                                  {person.age}
+                                </span>
+                              )}
+                            </div>
+                            {/* Subtitle */}
+                            <p className="text-[11px] text-white/85 truncate mt-0.5">
+                              {[person.areaLabel, person.city].filter(Boolean).join(", ") || "Location not set"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bio */}
+                      {person.bio && (
+                        <p className="text-[13px] leading-relaxed text-white/95 line-clamp-2 pr-2 -mt-0.5">
+                          {person.bio}
+                        </p>
+                      )}
+
+                      {/* Bottom section with actions */}
+                      <div className="flex items-center justify-between gap-3 mt-0">
+                        {/* Interest icons placeholder or shared interests */}
+                        <div className="flex items-center gap-1.5">
+                          {person.sharedInterests.slice(0, 3).map((interest, idx) => {
+                            const iconBgColors = ["bg-[#FDB755]", "bg-[#8B7EF8]", "bg-[#5B8DEF]"];
+                            const emojis: Record<string, string> = {
+                              "movies": "🎬", "food": "🍕", "coffee": "☕",
+                              "books": "📚", "fitness": "💪", "music": "🎵",
+                              "travel": "✈️", "photography": "📷", "gaming": "🎮",
+                              "art": "🎨", "tech": "💻", "technology": "💻",
+                            };
+                            const emoji = Object.keys(emojis).find(k => 
+                              interest.toLowerCase().includes(k)
+                            ) ? emojis[Object.keys(emojis).find(k => interest.toLowerCase().includes(k))!] : "⭐";
+                            
+                            return (
+                              <div
+                                key={idx}
+                                className={cn(
+                                  "flex h-9 w-9 items-center justify-center rounded-lg",
+                                  iconBgColors[idx % iconBgColors.length]
+                                )}
+                              >
+                                <span className="text-lg">{emoji}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Action buttons */}
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <Link
                             href={userProfileHref(person.userId)}
-                            className="truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
+                            className="inline-flex h-8 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm px-3 text-xs font-medium text-white hover:bg-white/35 transition"
                           >
-                            {person.displayName}
-                            {person.age != null ? `, ${person.age}` : ""}
+                            View
                           </Link>
-                          {person.gender && (
-                            <Badge variant="outline" className="text-[10px]">
-                              {person.gender}
-                            </Badge>
+                          {person.isFriend ? (
+                            <button
+                              type="button"
+                              disabled={messageMutation.isPending}
+                              onClick={() => messageMutation.mutate(person.userId)}
+                              className="inline-flex h-8 items-center justify-center rounded-lg bg-white text-[var(--primary)] px-3 text-xs font-bold hover:bg-white/90 transition disabled:opacity-50"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 mr-1" />
+                              Message
+                            </button>
+                          ) : incomingReqId ? (
+                            <button
+                              type="button"
+                              disabled={acceptMutation.isPending}
+                              onClick={() => acceptMutation.mutate(incomingReqId)}
+                              className="inline-flex h-8 items-center justify-center rounded-lg bg-emerald-500 text-white px-3 text-xs font-bold hover:bg-emerald-600 transition disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5 mr-1" />
+                              Accept
+                            </button>
+                          ) : hasSent ? (
+                            <span className="inline-flex h-8 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm px-3 text-xs font-medium text-white">
+                              <Clock className="h-3 w-3 mr-1" />
+                              Requested
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={sendRequestMutation.isPending}
+                              onClick={() => sendRequestMutation.mutate(person.userId)}
+                              className="inline-flex h-8 items-center justify-center rounded-lg bg-white text-[var(--primary)] px-3 text-xs font-bold hover:bg-white/90 transition disabled:opacity-50"
+                            >
+                              <UserPlus className="h-3.5 w-3.5 mr-1" />
+                              Add Friend
+                            </button>
                           )}
                         </div>
-                        {(person.areaLabel || person.city) && (
-                          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--muted-foreground)]">
-                            <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
-                            <span className="truncate">
-                              {[person.areaLabel, person.city]
-                                .filter(Boolean)
-                                .join(", ")}
-                            </span>
-                          </p>
-                        )}
-                        {person.bio && (
-                          <p className="mt-1 line-clamp-2 text-xs text-[var(--muted-foreground)]">
-                            {person.bio}
-                          </p>
-                        )}
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)]/60 pt-2.5">
-                      <Link
-                        href={userProfileHref(person.userId)}
-                        className={buttonVariants({ variant: "outline", size: "sm" })}
-                      >
-                        View
-                      </Link>
-                      {person.isFriend ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={messageMutation.isPending}
-                          onClick={() => messageMutation.mutate(person.userId)}
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                          Message
-                        </Button>
-                      ) : incomingReqId ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={acceptMutation.isPending}
-                          onClick={() => acceptMutation.mutate(incomingReqId)}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          Accept
-                        </Button>
-                      ) : hasSent ? (
-                        <Badge variant="neutral">
-                          <Clock className="h-3 w-3" />
-                          Requested
-                        </Badge>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={sendRequestMutation.isPending}
-                          onClick={() => sendRequestMutation.mutate(person.userId)}
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                          Add Friend
-                        </Button>
-                      )}
-                    </div>
-                  </Card>
+                  </div>
                 );
               })}
             </div>

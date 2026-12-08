@@ -224,6 +224,21 @@ function ChatMessageBubble({
             </button>
           )}
           <p className="whitespace-pre-wrap break-words">{msg.body}</p>
+          {/* Timestamp inline at bottom-right of bubble */}
+          <div className={cn(
+            "mt-0.5 flex items-center justify-end gap-1 text-[10px]",
+            isMine ? "text-white/70" : "text-[var(--muted-foreground)]"
+          )}>
+            <span>{formatShortTime(msg.createdAt)}</span>
+            {isMine &&
+              (msg.status === "READ" ? (
+                <CheckCheck className="h-3 w-3 text-white/90" />
+              ) : msg.status === "DELIVERED" ? (
+                <CheckCheck className="h-3 w-3" />
+              ) : (
+                <Check className="h-3 w-3" />
+              ))}
+          </div>
         </div>
 
         {canReply && (
@@ -236,18 +251,6 @@ function ChatMessageBubble({
             <Reply className="h-3.5 w-3.5" />
           </button>
         )}
-      </div>
-
-      <div className="mt-1 flex items-center gap-1 text-[10px] text-[var(--muted-foreground)]">
-        <span>{formatShortTime(msg.createdAt)}</span>
-        {isMine &&
-          (msg.status === "READ" ? (
-            <CheckCheck className="h-3 w-3 text-[var(--primary)]" />
-          ) : msg.status === "DELIVERED" ? (
-            <CheckCheck className="h-3 w-3" />
-          ) : (
-            <Check className="h-3 w-3" />
-          ))}
       </div>
     </div>
   );

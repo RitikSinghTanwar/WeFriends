@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Briefcase, Coffee, MessageCircle, Moon } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +27,7 @@ export interface CompatibilityCardPerson {
   profileHref: string;
 }
 
-// Gradient backgrounds matching the image
+// Gradient backgrounds matching the reference image
 const GRADIENT_VARIANTS = [
   "from-[#5B8DEF] to-[#4A7EDB]", // Blue
   "from-[#8B7EF8] to-[#7569E6]", // Purple
@@ -36,32 +36,42 @@ const GRADIENT_VARIANTS = [
   "from-[#F67280] to-[#E85E6B]", // Pink
 ];
 
-// Interest icons mapping
-const INTEREST_ICONS: Record<string, React.ReactNode> = {
-  "movies": <span className="text-base">🎬</span>,
-  "food": <span className="text-base">🍕</span>,
-  "coffee": <Coffee className="h-4 w-4" />,
-  "books": <span className="text-base">📚</span>,
-  "fitness": <span className="text-base">💪</span>,
-  "music": <span className="text-base">🎵</span>,
-  "travel": <span className="text-base">✈️</span>,
-  "photography": <span className="text-base">📷</span>,
-  "gaming": <span className="text-base">🎮</span>,
-  "art": <span className="text-base">🎨</span>,
-  "technology": <span className="text-base">💻</span>,
-  "startups": <Briefcase className="h-4 w-4" />,
-  "conversations": <MessageCircle className="h-4 w-4" />,
-  "evenings": <Moon className="h-4 w-4" />,
+// Icon background colors matching the reference
+const ICON_BG_COLORS = [
+  "bg-[#FDB755]", // Yellow/Orange
+  "bg-[#8B7EF8]", // Purple
+  "bg-[#5B8DEF]", // Blue
+];
+
+// Interest emoji icons
+const INTEREST_EMOJIS: Record<string, string> = {
+  "movies": "🎬",
+  "food": "🍕",
+  "coffee": "☕",
+  "books": "📚",
+  "fitness": "💪",
+  "music": "🎵",
+  "travel": "✈️",
+  "photography": "📷",
+  "gaming": "🎮",
+  "art": "🎨",
+  "technology": "💻",
+  "tech": "💻",
+  "startups": "💼",
+  "conversations": "💬",
+  "chat": "💬",
+  "evenings": "🌙",
+  "reading": "📖",
 };
 
-function getInterestIcon(interest: string): React.ReactNode {
+function getInterestEmoji(interest: string): string {
   const normalized = interest.toLowerCase();
-  for (const [key, icon] of Object.entries(INTEREST_ICONS)) {
+  for (const [key, emoji] of Object.entries(INTEREST_EMOJIS)) {
     if (normalized.includes(key)) {
-      return icon;
+      return emoji;
     }
   }
-  return <span className="text-base">⭐</span>;
+  return "⭐";
 }
 
 export function CompatibilityCard({
@@ -75,7 +85,7 @@ export function CompatibilityCard({
   const { compatibilityScore } = person;
   
   // Calculate stroke dasharray for circular progress
-  const radius = 45;
+  const radius = 32;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (compatibilityScore.percentage / 100) * circumference;
 
@@ -86,35 +96,38 @@ export function CompatibilityCard({
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-3xl bg-gradient-to-br p-5 shadow-lg transition-all duration-300",
-          "hover:shadow-xl hover:scale-[1.02] active:scale-[0.98]",
+          "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-5 shadow-lg transition-all duration-300",
+          "hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
           gradientClass
         )}
       >
-        {/* Background pattern overlay */}
-        <div className="absolute inset-0 bg-white/5 backdrop-blur-[1px]" />
-        
         {/* Content */}
-        <div className="relative z-10 flex flex-col gap-4">
+        <div className="relative z-10 flex flex-col gap-3">
           {/* Header: Avatar + Name + Arrow */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
-              <Avatar
-                src={person.avatarUrl}
-                name={person.displayName}
-                gender={person.gender}
-                className="h-14 w-14 shrink-0 text-base ring-2 ring-white/40"
-              />
+              {/* Avatar with white border */}
+              <div className="relative shrink-0">
+                <div className="p-1 bg-white rounded-full">
+                  <Avatar
+                    src={person.avatarUrl}
+                    name={person.displayName}
+                    gender={person.gender}
+                    className="h-12 w-12 text-sm"
+                  />
+                </div>
+              </div>
+              
               <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-bold text-white truncate">
+                <h3 className="text-base font-bold text-white leading-tight">
                   {person.displayName}
                   {person.age && (
-                    <span className="ml-1 font-semibold text-white/90">
+                    <span className="ml-1 font-bold text-white">
                       {person.age}
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-white/80 truncate">
+                <p className="text-[11px] text-white/85 truncate mt-0.5">
                   {person.profession || person.city || person.distanceLabel}
                 </p>
               </div>
@@ -123,41 +136,41 @@ export function CompatibilityCard({
             {/* Arrow icon */}
             <button
               type="button"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 backdrop-blur-sm transition-all group-hover:bg-white/30 group-hover:scale-110"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/25 backdrop-blur-sm transition-all group-hover:bg-white/35 group-hover:scale-110"
               aria-label={`View ${person.displayName}'s profile`}
             >
-              <ArrowUpRight className="h-4 w-4 text-white" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-white" />
             </button>
           </div>
 
           {/* Compatibility reason text */}
-          <p className="text-sm leading-relaxed text-white/95 line-clamp-2">
+          <p className="text-[13px] leading-relaxed text-white/95 line-clamp-2 pr-2">
             {compatibilityScore.reason}
           </p>
 
           {/* Bottom section: Compatibility score + Interest icons */}
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-3 mt-1">
             {/* Circular compatibility percentage */}
-            <div className="relative flex items-center gap-3">
-              <div className="relative h-20 w-20 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="relative h-[70px] w-[70px] shrink-0">
                 {/* Background circle */}
-                <svg className="h-20 w-20 -rotate-90 transform">
+                <svg className="h-[70px] w-[70px] -rotate-90 transform">
                   <circle
-                    cx="40"
-                    cy="40"
+                    cx="35"
+                    cy="35"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="6"
+                    strokeWidth="5"
                     fill="none"
-                    className="text-white/20"
+                    className="text-white/25"
                   />
                   {/* Progress circle */}
                   <circle
-                    cx="40"
-                    cy="40"
+                    cx="35"
+                    cy="35"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="6"
+                    strokeWidth="5"
                     fill="none"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
@@ -167,28 +180,31 @@ export function CompatibilityCard({
                 </svg>
                 {/* Percentage text */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-2xl font-black text-white">
+                  <span className="text-[22px] font-black text-white">
                     {compatibilityScore.percentage}%
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-col">
-                <span className="text-xs font-semibold text-white/90 uppercase tracking-wide">
+                <span className="text-[9px] font-bold text-white/90 uppercase tracking-wider">
                   Compatible
                 </span>
               </div>
             </div>
 
             {/* Interest icons */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               {compatibilityScore.matchingInterests.slice(0, 3).map((interest, idx) => (
                 <div
                   key={idx}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/25 backdrop-blur-sm"
+                  className={cn(
+                    "flex h-9 w-9 items-center justify-center rounded-lg",
+                    ICON_BG_COLORS[idx % ICON_BG_COLORS.length]
+                  )}
                 >
-                  <span className="text-white">
-                    {getInterestIcon(interest)}
+                  <span className="text-lg">
+                    {getInterestEmoji(interest)}
                   </span>
                 </div>
               ))}

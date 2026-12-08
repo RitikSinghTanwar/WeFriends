@@ -139,8 +139,20 @@ export function calculateCompatibilityScore(
   }
   maxScore += distanceWeight;
 
-  // Calculate final percentage
-  const percentage = Math.round((totalScore / maxScore) * 100);
+  // Calculate final percentage - round to nearest even number for consistency
+  let percentage = Math.round((totalScore / maxScore) * 100);
+  
+  // Ensure minimum floor of 45% and cap at 98%
+  if (percentage < 45) {
+    percentage = 45;
+  } else if (percentage > 98) {
+    percentage = 98;
+  }
+  
+  // Round to even number for visual consistency
+  if (percentage % 2 !== 0 && percentage > 45) {
+    percentage = Math.round(percentage / 2) * 2;
+  }
 
   // Build reason text
   let reasonText = "You both ";
@@ -163,7 +175,7 @@ export function calculateCompatibilityScore(
   }
 
   return {
-    percentage: Math.max(45, Math.min(98, percentage)), // Clamp between 45-98%
+    percentage,
     reason: reasonText,
     matchingInterests: matchingInterests.slice(0, 3),
   };

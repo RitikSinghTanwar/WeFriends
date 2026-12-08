@@ -34,6 +34,7 @@ import {
   ProfileCardStack,
   type StackProfileCardItem,
 } from "@/components/discovery/profile-card-stack";
+import { CompatibilityCardsView } from "@/components/discovery/compatibility-cards-view";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -851,8 +852,10 @@ export default function DiscoverPage() {
             }
           />
         ) : nearbyCardsQuery.isLoading ? (
-          <div className="mx-auto w-full max-w-[460px] space-y-4">
-            <Skeleton className="h-[520px] rounded-3xl" />
+          <div className="mx-auto w-full max-w-md space-y-4 px-4 py-4">
+            <Skeleton className="h-48 rounded-3xl" />
+            <Skeleton className="h-48 rounded-3xl" />
+            <Skeleton className="h-48 rounded-3xl" />
           </div>
         ) : liveStackItems.length === 0 ? (
           <EmptyState
@@ -877,17 +880,19 @@ export default function DiscoverPage() {
             }
           />
         ) : (
-          <ProfileCardStack
-            profiles={liveStackItems}
-            isGlobalScope={isGlobalScope}
-            onExpandToAllOver={() => setRadiusKm(0)}
-            onReact={async (profile, reaction) => {
-              await reactionMutation.mutateAsync({
-                targetUserId: profile.userId,
-                displayName: profile.displayName,
-                reaction,
-              });
-            }}
+          <CompatibilityCardsView
+            profiles={nearbyCardsQuery.data?.items ?? []}
+            currentUserProfile={
+              myProfile
+                ? {
+                    interests: myProfile.interests?.map(i => i.name) ?? [],
+                    bio: myProfile.bio,
+                    availabilityStatus: myProfile.availabilityStatus,
+                    profession: myProfile.profession,
+                  }
+                : undefined
+            }
+            isLoading={nearbyCardsQuery.isLoading}
           />
         )
       ) : previewStackItems.length === 0 ? (
@@ -903,14 +908,52 @@ export default function DiscoverPage() {
           }
         />
       ) : (
-        <ProfileCardStack
-          profiles={previewStackItems}
-          isPreviewMode
-          isGlobalScope={isGlobalScope}
-          onExpandToAllOver={() => setRadiusKm(0)}
-          onReact={() => {
-            // preview mode — no toast on swipe
+        <CompatibilityCardsView
+          profiles={MOCK_NEARBY_PEOPLE.filter((p) => {
+            const radius = debouncedRadius;
+            const interest = discoverySelectedInterest;
+            const q = debouncedQuery.trim().toLowerCase();
+            
+            if (radius > 0 && p.distanceKm > radius) return false;
+            if (
+              interest !== "All" &&
+              !p.interests.some((i) => i.toLowerCase() === interest.toLowerCase())
+            ) {
+              return false;
+            }
+            if (!q) return true;
+            return (
+              p.displayName.toLowerCase().includes(q) ||
+              (p.city?.toLowerCase().includes(q) ?? false) ||
+              p.interests.some((i) => i.toLowerCase().includes(q))
+            );
+          }).map((p) => ({
+            userId: p.id,
+            displayName: p.displayName,
+            age: p.age,
+            gender: p.gender,
+            distanceLabel: p.distanceLabel,
+            approximateDistanceMeters: p.distanceKm * 1000,
+            bio: p.bio,
+            avatarUrl: null,
+            areaLabel: p.areaLabel,
+            city: p.city,
+            interests: p.interests,
+            sharedInterests: p.interests.slice(0, 2),
+            availabilityStatus: p.availabilityStatus,
+            isFriend: false,
+            profession: p.profession,
+            education: p.education,
+            languages: p.languages ?? [],
+            viewerReaction: null,
+          }))}
+          currentUserProfile={{
+            interests: ["Technology", "Coffee", "Music"],
+            bio: "Looking to meet new people and explore the city.",
+            availabilityStatus: "Free on weekends",
+            profession: "Software Developer",
           }}
+          isLoading={false}
         />
       )}
 

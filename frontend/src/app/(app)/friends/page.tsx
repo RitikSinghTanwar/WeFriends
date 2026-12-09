@@ -519,13 +519,13 @@ function FriendsContent() {
                 const hasSent = sentTargetIds.has(person.userId);
                 const incomingReqId = receivedByUserId.get(person.userId);
                 
-                // Use darker gradient backgrounds
+                // Use original gradient backgrounds
                 const gradients = [
-                  "from-[#4A6FCD] to-[#3A5FA5]",
-                  "from-[#7260D4] to-[#5F4FBA]",
-                  "from-[#D97550] to-[#C25D3D]",
-                  "from-[#48B595] to-[#3A9478]",
-                  "from-[#E0576A] to-[#C74456]",
+                  "from-[#5B8DEF] to-[#4A7EDB]",
+                  "from-[#8B7EF8] to-[#7569E6]",
+                  "from-[#EC8C69] to-[#E67856]",
+                  "from-[#5ECFB1] to-[#4EBF9F]",
+                  "from-[#F67280] to-[#E85E6B]",
                 ];
                 const gradientIndex = person.userId.charCodeAt(0) % gradients.length;
                 

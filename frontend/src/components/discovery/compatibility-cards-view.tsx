@@ -131,17 +131,16 @@ export function CompatibilityCardsView({
           </p>
         </div>
 
-        {/* Stacked cards with reveal animation */}
-        <div className="relative space-y-3">
+        {/* Cards with slide-in animation - NO OVERLAP */}
+        <div className="space-y-4">
           {compatibilityProfiles.map((profile, index) => (
             <div
               key={profile.userId}
               data-scroll
-              data-scroll-speed={0.5 + index * 0.1}
-              className="relative"
+              data-scroll-speed="0.8"
+              className="relative opacity-0 translate-y-8 transition-all duration-700 ease-out"
               style={{
-                marginTop: index === 0 ? '0' : '-120px', // Overlap cards
-                zIndex: compatibilityProfiles.length - index,
+                animation: `slideInUp 0.6s ease-out ${index * 0.1}s forwards`,
               }}
             >
               <CompatibilityCard

@@ -86,42 +86,51 @@ export function CompatibilityCardsView({
 
     cardsInitialized.current = true;
 
-    const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card");
+    // Small delay to ensure DOM is ready
+    setTimeout(() => {
+      const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card");
 
-    cards.forEach((card, i) => {
-      // All cards except the last one get pinned
-      if (i < cards.length - 1) {
-        // Pin the card when it reaches the top
-        ScrollTrigger.create({
-          trigger: card,
-          start: "top 100px",
-          end: () => {
-            const nextCard = cards[i + 1];
-            if (!nextCard) return "+=0";
-            return `top ${nextCard.offsetTop - card.offsetTop - 100}px`;
-          },
-          pin: true,
-          pinSpacing: false,
-          invalidateOnRefresh: true,
-        });
-
-        // Scale and rotate animation
-        gsap.to(card, {
-          scale: 0.95,
-          rotateX: -3,
-          opacity: 0.9,
-          transformOrigin: "top center",
-          ease: "none",
-          scrollTrigger: {
+      cards.forEach((card, i) => {
+        // All cards except the last one get pinned
+        if (i < cards.length - 1) {
+          // Pin the card when it reaches the top
+          ScrollTrigger.create({
             trigger: card,
-            start: "top 100px",
-            end: () => `+=${card.offsetHeight * 0.5}`,
-            scrub: 0.3,
+            start: "top 80px",
+            end: () => {
+              const nextCard = cards[i + 1];
+              if (!nextCard) return "+=100";
+              const distance = nextCard.offsetTop - card.offsetTop;
+              return `+=${distance}`;
+            },
+            pin: true,
+            pinSpacing: false,
             invalidateOnRefresh: true,
-          },
-        });
-      }
-    });
+            scrub: 0.5,
+          });
+
+          // Scale and rotate animation as card gets pushed
+          gsap.to(card, {
+            scale: 0.92,
+            rotateX: -5,
+            opacity: 0.85,
+            transformOrigin: "top center",
+            ease: "none",
+            scrollTrigger: {
+              trigger: card,
+              start: "top 80px",
+              end: () => {
+                const nextCard = cards[i + 1];
+                if (!nextCard) return "+=100";
+                return `+=${nextCard.offsetTop - card.offsetTop}`;
+              },
+              scrub: 0.5,
+              invalidateOnRefresh: true,
+            },
+          });
+        }
+      });
+    }, 100);
 
     return () => {
       ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
@@ -154,13 +163,13 @@ export function CompatibilityCardsView({
 
   return (
     <div className="h-full w-full overflow-y-auto">
-      {/* Spacer top */}
-      <div className="h-20" />
+      {/* Minimal top spacer */}
+      <div className="h-4" />
 
       {/* Cards wrapper */}
       <div ref={wrapperRef} className="cards-wrapper relative mx-auto w-full max-w-md px-4" style={{ perspective: "1000px" }}>
         {/* Header */}
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <h2 className="text-lg font-bold text-[var(--foreground)]">
             {compatibilityProfiles.length} potential connections
           </h2>
@@ -169,14 +178,15 @@ export function CompatibilityCardsView({
           </p>
         </div>
 
-        {/* Stacked cards with GSAP ScrollTrigger */}
+        {/* Stacked cards with GSAP ScrollTrigger - NO margin between cards */}
         {compatibilityProfiles.map((profile, index) => (
           <div
             key={profile.userId}
-            className="compatibility-card mb-16 w-full"
+            className="compatibility-card w-full"
             style={{ 
               transformStyle: "preserve-3d",
-              willChange: "transform"
+              willChange: "transform",
+              marginBottom: index < compatibilityProfiles.length - 1 ? "0px" : "16px"
             }}
           >
             <CompatibilityCard person={profile} index={index} />
@@ -184,8 +194,8 @@ export function CompatibilityCardsView({
         ))}
       </div>
 
-      {/* Spacer bottom */}
-      <div className="h-screen" />
+      {/* Minimal bottom spacer */}
+      <div className="h-20" />
     </div>
   );
 }

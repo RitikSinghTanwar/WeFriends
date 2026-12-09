@@ -155,7 +155,7 @@ export function CompatibilityCard({
           {/* Compatibility box - SMALLER and better aligned */}
           <div className="rounded-2xl bg-white/15 backdrop-blur-md px-3.5 py-2.5 border border-white/10">
             <div className="flex items-center gap-3">
-              {/* Circular progress - SMALLER */}
+              {/* Circular progress - SMALLER with visible border */}
               <div className="relative h-14 w-14 shrink-0">
                 <svg className="h-14 w-14 -rotate-90 transform">
                   <circle
@@ -165,7 +165,7 @@ export function CompatibilityCard({
                     stroke="currentColor"
                     strokeWidth="5"
                     fill="none"
-                    className="text-white/15"
+                    className="text-white/25"
                   />
                   <circle
                     cx="28"
@@ -177,12 +177,12 @@ export function CompatibilityCard({
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
                     strokeLinecap="round"
-                    className="text-white transition-all duration-700"
+                    className="text-white transition-all duration-700 drop-shadow-lg"
                   />
                 </svg>
                 {/* Percentage text */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-xl font-black text-white leading-none">
+                  <span className="text-xl font-black text-white leading-none drop-shadow-md">
                     {compatibilityScore.percentage}%
                   </span>
                 </div>
@@ -221,12 +221,16 @@ export function CompatibilityCard({
           </div>
 
           {/* Connect Button */}
-          <Link
-            href={person.profileHref}
+          <button
+            onClick={(e) => {
+              e.preventDefault();
+              // TODO: Implement send friend request
+              console.log('Send friend request to:', person.userId);
+            }}
             className="w-full flex items-center justify-center px-4 py-2.5 rounded-full bg-white text-[#4A6EC9] font-bold text-sm transition-all hover:scale-105 active:scale-95 shadow-lg mt-1"
           >
             Connect
-          </Link>
+          </button>
         </div>
       </div>
     </div>

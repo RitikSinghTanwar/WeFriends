@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Sparkles } from "lucide-react";
 import {
   CompatibilityCard,
@@ -10,6 +12,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { calculateCompatibilityScore } from "@/lib/compatibility";
 import type { NearbyCardDto } from "@/services/discovery";
 import { userProfileHref } from "@/lib/api-client";
+
+// Register GSAP plugins
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 export interface CompatibilityCardsViewProps {
   profiles: NearbyCardDto[];
@@ -27,7 +34,8 @@ export function CompatibilityCardsView({
   currentUserProfile,
   isLoading = false,
 }: CompatibilityCardsViewProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const cardsInitialized = useRef(false);
 
   // Calculate compatibility scores and sort by highest compatibility
   const compatibilityProfiles: CompatibilityCardPerson[] = useMemo(() => {
@@ -71,27 +79,52 @@ export function CompatibilityCardsView({
       .sort((a, b) => b.compatibilityScore.percentage - a.compatibilityScore.percentage);
   }, [profiles, currentUserProfile]);
 
-  // Initialize Locomotive Scroll on mount
+  // Initialize GSAP ScrollTrigger animations
   useEffect(() => {
-    let locomotiveScroll: any;
+    if (typeof window === "undefined" || !wrapperRef.current || compatibilityProfiles.length === 0) return;
+    if (cardsInitialized.current) return;
 
-    const initScroll = async () => {
-      const LocomotiveScroll = (await import('locomotive-scroll')).default;
-      
-      if (containerRef.current) {
-        locomotiveScroll = new LocomotiveScroll({
-          el: containerRef.current as HTMLElement,
-          smooth: true,
-          multiplier: 0.8,
-          class: 'is-inview',
-        } as any);
+    cardsInitialized.current = true;
+
+    const cardWrappers = gsap.utils.toArray<HTMLElement>(".card-wrapper");
+    const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card");
+
+    cardWrappers.forEach((wrapper, i) => {
+      const card = cards[i];
+      if (!card) return;
+
+      let scale = 1;
+      let rotation = 0;
+
+      // All cards except the last one get scaled and rotated
+      if (i !== cards.length - 1) {
+        scale = 0.9 + 0.025 * i;
+        rotation = -10;
       }
-    };
 
-    initScroll();
+      gsap.to(card, {
+        scale: scale,
+        rotationX: rotation,
+        transformOrigin: "top center",
+        ease: "none",
+        force3D: true,
+        scrollTrigger: {
+          trigger: wrapper,
+          start: `top ${70 + 15 * i}`,
+          end: "bottom 650",
+          endTrigger: ".cards-wrapper",
+          pin: wrapper,
+          pinSpacing: false,
+          scrub: 0.5,
+          invalidateOnRefresh: true,
+          anticipatePin: 1,
+        },
+      });
+    });
 
     return () => {
-      if (locomotiveScroll) locomotiveScroll.destroy();
+      ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
+      cardsInitialized.current = false;
     };
   }, [compatibilityProfiles.length]);
 
@@ -119,10 +152,14 @@ export function CompatibilityCardsView({
   }
 
   return (
-    <div ref={containerRef} className="h-full w-full overflow-y-auto" data-scroll-container>
-      <div className="mx-auto max-w-md px-4 py-4">
+    <div className="h-full w-full overflow-y-auto">
+      {/* Spacer top */}
+      <div className="h-20" />
+
+      {/* Cards wrapper */}
+      <div ref={wrapperRef} className="cards-wrapper relative mx-auto w-full max-w-md px-4">
         {/* Header */}
-        <div className="mb-4" data-scroll data-scroll-speed="1">
+        <div className="mb-8 text-center">
           <h2 className="text-lg font-bold text-[var(--foreground)]">
             {compatibilityProfiles.length} potential connections
           </h2>
@@ -131,29 +168,26 @@ export function CompatibilityCardsView({
           </p>
         </div>
 
-        {/* Cards with slide-in animation - NO OVERLAP */}
-        <div className="space-y-4">
-          {compatibilityProfiles.map((profile, index) => (
-            <div
-              key={profile.userId}
-              data-scroll
-              data-scroll-speed="0.8"
-              className="relative opacity-0 translate-y-8 transition-all duration-700 ease-out"
-              style={{
-                animation: `slideInUp 0.6s ease-out ${index * 0.1}s forwards`,
-              }}
-            >
-              <CompatibilityCard
-                person={profile}
-                index={index}
-              />
+        {/* Stacked cards with GSAP ScrollTrigger */}
+        {compatibilityProfiles.map((profile, index) => (
+          <div
+            key={profile.userId}
+            className="card-wrapper mb-12 w-full"
+            style={{ 
+              perspective: "500px",
+              willChange: "transform",
+              transform: "translateZ(0)"
+            }}
+          >
+            <div className="compatibility-card" style={{ willChange: "transform" }}>
+              <CompatibilityCard person={profile} index={index} />
             </div>
-          ))}
-        </div>
-
-        {/* Bottom spacing */}
-        <div className="h-20" />
+          </div>
+        ))}
       </div>
+
+      {/* Spacer bottom */}
+      <div className="h-screen" />
     </div>
   );
 }

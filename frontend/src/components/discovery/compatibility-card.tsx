@@ -27,13 +27,13 @@ export interface CompatibilityCardPerson {
   profileHref: string;
 }
 
-// Gradient backgrounds - Original vibrant colors
+// Gradient backgrounds - Darker vibrant colors
 const GRADIENT_VARIANTS = [
-  "from-[#5B8DEF] to-[#4A7EDB]", // Blue
-  "from-[#8B7EF8] to-[#7569E6]", // Purple
-  "from-[#EC8C69] to-[#E67856]", // Orange
-  "from-[#5ECFB1] to-[#4EBF9F]", // Teal
-  "from-[#F67280] to-[#E85E6B]", // Pink
+  "from-[#3B5FB8] to-[#2A4E9B]", // Darker Blue
+  "from-[#6B5ED1] to-[#5549C9]", // Darker Purple
+  "from-[#D9704D] to-[#C8583A]", // Darker Orange
+  "from-[#3EAF8F] to-[#2E9F7F]", // Darker Teal
+  "from-[#D6525E] to-[#C53E4B]", // Darker Pink
 ];
 
 // Icon background colors matching the reference
@@ -98,6 +98,7 @@ export function CompatibilityCard({
         className={cn(
           "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-lg transition-all duration-300",
           "hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
+          "will-change-transform",
           gradientClass
         )}
       >

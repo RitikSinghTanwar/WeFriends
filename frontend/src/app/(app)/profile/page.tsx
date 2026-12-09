@@ -11,7 +11,6 @@ import {
   Globe,
   GraduationCap,
   Loader2,
-  Menu,
   MessageSquare,
   Settings,
   Trash2,
@@ -20,15 +19,16 @@ import {
 import { AvatarCropModal } from "@/components/profile/avatar-crop-modal";
 import { ProfileOnboardingWizard } from "@/components/profile/profile-onboarding-wizard";
 import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
+import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CURRENT_USER_QUERY_KEY, useLogoutMutation } from "@/hooks/use-auth";
+import { useStoryTrays } from "@/hooks/use-stories";
 import { ApiError } from "@/lib/api-client";
 import { useGsapReveal } from "@/lib/gsap-animations";
 import { cn } from "@/lib/utils";
@@ -55,8 +55,8 @@ function ProfileContent() {
   const onboardingParam = searchParams.get("onboarding") === "1";
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
-  const setDrawerOpen = useUiStore((state) => state.setNavDrawerOpen);
   const logoutMutation = useLogoutMutation();
+  const [storyViewerOpen, setStoryViewerOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -84,6 +84,10 @@ function ProfileContent() {
     queryFn: fetchInterestsCatalog,
     retry: false,
   });
+
+  const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(Boolean(profile));
+  const myStoryTrayIdx = profile ? (trayIndexByUserId.get(profile.userId) ?? -1) : -1;
+  const hasActiveStory = myStoryTrayIdx >= 0;
 
   const [onboardingOverride, setOnboardingOverride] = useState<boolean | null>(
     null
@@ -400,31 +404,8 @@ function ProfileContent() {
         onCancel={handleEditCropCancel}
         onCrop={handleEditCropDone}
       />
-      {/* Top dark hero banner matching Image 2 mockup */}
-      <div className="relative h-36 sm:h-44 w-full bg-gradient-to-br from-[#0d1117] via-[#111827] to-[#1e293b] px-4 pt-4">
-        <div className="mx-auto flex max-w-2xl items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open navigation menu"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-
-          <Link href="/discover" className="text-white">
-            <BrandWordmark className="text-2xl" />
-          </Link>
-
-          <Link
-            href="/settings"
-            aria-label="Settings"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20"
-          >
-            <Settings className="h-4 w-4" />
-          </Link>
-        </div>
-      </div>
+      {/* Clean curved dark hero banner (single header remains at top AppShell bar) */}
+      <div className="relative h-24 sm:h-28 w-full bg-gradient-to-br from-[#0d1117] via-[#111827] to-[#1e293b]" />
 
       <div className="relative z-10 -mt-7 flex-1 rounded-t-[28px] bg-[var(--surface)] px-5 pb-28 pt-2">
         <div className="mx-auto max-w-xl space-y-5">
@@ -467,18 +448,37 @@ function ProfileContent() {
             </div>
           ) : (
             <>
-              {/* Centered Overlapping Avatar */}
+              {/* Centered Overlapping Avatar (tap opens story if active) */}
               <div className="-mt-14 flex flex-col items-center text-center">
                 <div className="relative">
-                  <Avatar
-                    src={profile.avatarUrl}
-                    name={profile.displayName}
-                    gender={profile.gender}
-                    className="h-24 w-24 text-2xl ring-4 ring-[var(--surface)] shadow-md"
-                  />
                   <button
                     type="button"
-                    onClick={() => setAvatarPickerOpen(true)}
+                    onClick={() => {
+                      if (hasActiveStory) {
+                        setStoryViewerOpen(true);
+                      } else {
+                        setAvatarPickerOpen(true);
+                      }
+                    }}
+                    aria-label={hasActiveStory ? "View your story" : "Change avatar"}
+                    className={cn(
+                      "rounded-full p-[3px] transition active:scale-95",
+                      hasActiveStory && "ring-2 ring-[var(--primary)] bg-[var(--surface)]"
+                    )}
+                  >
+                    <Avatar
+                      src={profile.avatarUrl}
+                      name={profile.displayName}
+                      gender={profile.gender}
+                      className="h-24 w-24 text-2xl ring-4 ring-[var(--surface)] shadow-md"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAvatarPickerOpen(true);
+                    }}
                     disabled={avatarBusy}
                     aria-label="Choose avatar or upload photo"
                     className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--surface)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition hover:scale-105"
@@ -498,7 +498,17 @@ function ProfileContent() {
                   />
                 </div>
 
-                <h1 className="mt-3 text-xl font-bold tracking-tight text-[var(--foreground)]">
+                {hasActiveStory && (
+                  <button
+                    type="button"
+                    onClick={() => setStoryViewerOpen(true)}
+                    className="mt-1.5 text-[11px] font-semibold text-[var(--foreground)] underline underline-offset-2"
+                  >
+                    View active story
+                  </button>
+                )}
+
+                <h1 className="mt-2.5 text-xl font-bold tracking-tight text-[var(--foreground)]">
                   {profile.displayName}
                   {profile.showAge ? `, ${profile.age}` : ""}
                 </h1>
@@ -533,13 +543,23 @@ function ProfileContent() {
                   </Button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => logoutMutation.mutate()}
-                  className="mt-3 text-xs font-medium text-[var(--muted-foreground)] transition hover:text-[var(--foreground)]"
-                >
-                  Sign out
-                </button>
+                <div className="mt-3 flex items-center gap-4 text-xs font-medium text-[var(--muted-foreground)]">
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center gap-1 transition hover:text-[var(--foreground)]"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    Settings
+                  </Link>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => logoutMutation.mutate()}
+                    className="transition hover:text-[var(--foreground)]"
+                  >
+                    Sign out
+                  </button>
+                </div>
               </div>
 
               {showOnboarding && (
@@ -785,6 +805,15 @@ function ProfileContent() {
           () => setAvatarPickerOpen(false)
         )}
       </Modal>
+
+      {storyViewerOpen && myStoryTrayIdx >= 0 && (
+        <StoryViewerModal
+          trays={storyTrays}
+          initialTrayIndex={myStoryTrayIdx}
+          currentUserId={profile?.userId}
+          onClose={() => setStoryViewerOpen(false)}
+        />
+      )}
     </div>
   );
 }

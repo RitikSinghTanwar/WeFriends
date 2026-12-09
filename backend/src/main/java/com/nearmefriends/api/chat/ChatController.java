@@ -5,6 +5,7 @@ import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
 import com.nearmefriends.api.chat.ChatDtos.IceServerConfig;
 import com.nearmefriends.api.chat.ChatDtos.IceServersResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
+import com.nearmefriends.api.chat.ChatDtos.MessageReactionRequest;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.StartConversationRequest;
@@ -90,6 +91,21 @@ public class ChatController {
             ? chatService.sendMessage(principal.userId(), conversationId, request.body(), request.replyToMessageId())
             : chatService.sendMessage(principal.userId(), conversationId, request.body());
         return ResponseEntity.status(HttpStatus.CREATED).body(sent);
+    }
+
+    @PostMapping("/{conversationId}/messages/{messageId}/reactions")
+    public MessageView toggleMessageReaction(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID messageId,
+        @Valid @RequestBody MessageReactionRequest request
+    ) {
+        return chatService.toggleMessageReaction(
+            principal.userId(),
+            conversationId,
+            messageId,
+            request.emoji()
+        );
     }
 
     @PostMapping("/{conversationId}/delivered")

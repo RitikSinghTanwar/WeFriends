@@ -3,6 +3,9 @@ package com.nearmefriends.api.story;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.ReactionUtils;
+import com.nearmefriends.api.common.ReactionUtils.RawReaction;
+import com.nearmefriends.api.common.ReactionUtils.ReactionBadge;
 import com.nearmefriends.api.profile.PrivacySettings;
 import com.nearmefriends.api.profile.PrivacySettingsRepository;
 import com.nearmefriends.api.profile.ProfileVisibility;
@@ -29,6 +32,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -49,6 +53,7 @@ public class StoryService {
     private final PrivacySettingsRepository privacyRepository;
     private final RelationshipAccessLookup relationshipAccessLookup;
     private final MediaStorageService mediaStorageService;
+    private final StoryReactionRepository storyReactionRepository;
 
     public StoryService(
         StoryRepository storyRepository,
@@ -58,12 +63,34 @@ public class StoryService {
         RelationshipAccessLookup relationshipAccessLookup,
         MediaStorageService mediaStorageService
     ) {
+        this(
+            storyRepository,
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            null
+        );
+    }
+
+    @Autowired
+    public StoryService(
+        StoryRepository storyRepository,
+        UserRepository userRepository,
+        UserProfileRepository profileRepository,
+        PrivacySettingsRepository privacyRepository,
+        RelationshipAccessLookup relationshipAccessLookup,
+        MediaStorageService mediaStorageService,
+        @Autowired(required = false) StoryReactionRepository storyReactionRepository
+    ) {
         this.storyRepository = storyRepository;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.privacyRepository = privacyRepository;
         this.relationshipAccessLookup = relationshipAccessLookup;
         this.mediaStorageService = mediaStorageService;
+        this.storyReactionRepository = storyReactionRepository;
     }
 
     public UploadedStoryMediaResponse uploadStoryMedia(UUID userId, MultipartFile file) {
@@ -122,6 +149,10 @@ public class StoryService {
         Map<UUID, PrivacySettings> privacyMap = privacyRepository.findAllById(authorIds).stream()
             .filter(ps -> ps.getUserId() != null)
             .collect(Collectors.toMap(PrivacySettings::getUserId, Function.identity(), (a, b) -> a));
+        Map<UUID, List<ReactionBadge>> reactionsByStory = loadReactionsByStoryIds(
+            activeStories.stream().map(Story::getId).toList(),
+            viewerId
+        );
 
         Map<UUID, List<Story>> groupedByAuthor = new LinkedHashMap<>();
         for (Story story : activeStories) {
@@ -155,7 +186,7 @@ public class StoryService {
                 .orElse(now);
 
             List<StoryItemDto> items = authorStories.stream()
-                .map(s -> toStoryItem(s, viewerId))
+                .map(s -> toStoryItem(s, viewerId, reactionsByStory.getOrDefault(s.getId(), List.of())))
                 .toList();
 
             trays.add(new StoryTrayDto(
@@ -175,6 +206,37 @@ public class StoryService {
         );
 
         return trays;
+    }
+
+    @Transactional
+    public StoryItemDto toggleStoryReaction(UUID actorId, UUID storyId, String rawEmoji) {
+        findActiveUserOrThrow(actorId);
+        String emoji = ReactionUtils.normalizeEmoji(rawEmoji);
+        Story story = storyRepository.findById(storyId)
+            .filter(s -> s.getExpiresAt().isAfter(Instant.now()))
+            .orElseThrow(() -> new NotFoundException("Story not found or expired"));
+
+        Set<UUID> friendIds = relationshipAccessLookup.listFriendIds(actorId);
+        PrivacySettings authorPrivacy = privacyRepository.findById(story.getAuthorId()).orElse(null);
+        if (!canViewerSeeAuthorStories(actorId, story.getAuthorId(), friendIds, authorPrivacy)) {
+            throw new ForbiddenException("Cannot react to this story");
+        }
+
+        if (storyReactionRepository != null) {
+            StoryReactionId reactionId = new StoryReactionId(storyId, actorId);
+            StoryReaction existing = storyReactionRepository.findById(reactionId).orElse(null);
+            if (existing != null && emoji.equals(existing.getEmoji())) {
+                storyReactionRepository.delete(existing);
+            } else {
+                StoryReaction reaction = existing != null ? existing : new StoryReaction();
+                reaction.setId(reactionId);
+                reaction.setEmoji(emoji);
+                storyReactionRepository.save(reaction);
+            }
+        }
+        List<ReactionBadge> badges = loadReactionsByStoryIds(List.of(storyId), actorId)
+            .getOrDefault(storyId, List.of());
+        return toStoryItem(story, actorId, badges);
     }
 
     @Transactional
@@ -233,7 +295,27 @@ public class StoryService {
         return true;
     }
 
+    private Map<UUID, List<ReactionBadge>> loadReactionsByStoryIds(List<UUID> storyIds, UUID viewerId) {
+        if (storyReactionRepository == null || storyIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<RawReaction>> grouped = new LinkedHashMap<>();
+        for (StoryReaction sr : storyReactionRepository.findByIdStoryIdIn(storyIds)) {
+            grouped.computeIfAbsent(sr.getId().storyId(), k -> new ArrayList<>())
+                .add(new RawReaction(sr.getEmoji(), sr.getId().userId()));
+        }
+        Map<UUID, List<ReactionBadge>> out = new LinkedHashMap<>();
+        for (Map.Entry<UUID, List<RawReaction>> entry : grouped.entrySet()) {
+            out.put(entry.getKey(), ReactionUtils.summarize(entry.getValue(), viewerId));
+        }
+        return out;
+    }
+
     private StoryItemDto toStoryItem(Story story, UUID viewerId) {
+        return toStoryItem(story, viewerId, List.of());
+    }
+
+    private StoryItemDto toStoryItem(Story story, UUID viewerId, List<ReactionBadge> reactions) {
         return new StoryItemDto(
             story.getId(),
             story.getMediaKey() != null ? mediaStorageService.resolveMediaUrl(story.getMediaKey()) : null,
@@ -241,7 +323,8 @@ public class StoryService {
             story.getBackgroundColor(),
             story.getCreatedAt(),
             story.getExpiresAt(),
-            story.getAuthorId().equals(viewerId)
+            story.getAuthorId().equals(viewerId),
+            reactions
         );
     }
 

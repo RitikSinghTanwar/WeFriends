@@ -1,5 +1,6 @@
 package com.nearmefriends.api.chat;
 
+import com.nearmefriends.api.common.ReactionUtils.ReactionBadge;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -39,6 +40,13 @@ public final class ChatDtos {
     public record TypingSignalRequest(boolean typing) {
     }
 
+    public record MessageReactionRequest(
+        @NotBlank(message = "Reaction emoji is required")
+        @Size(max = 16, message = "Reaction emoji too long")
+        String emoji
+    ) {
+    }
+
     public record ChatPeerSummary(
         UUID userId,
         String displayName,
@@ -57,8 +65,23 @@ public final class ChatDtos {
         Instant deliveredAt,
         Instant readAt,
         Instant createdAt,
-        ReplyPreview replyTo
+        ReplyPreview replyTo,
+        List<ReactionBadge> reactions
     ) {
+        public MessageView(
+            UUID id,
+            UUID conversationId,
+            UUID senderId,
+            String body,
+            MessageStatus status,
+            Instant deliveredAt,
+            Instant readAt,
+            Instant createdAt,
+            ReplyPreview replyTo
+        ) {
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of());
+        }
+
         public MessageView(
             UUID id,
             UUID conversationId,
@@ -69,7 +92,7 @@ public final class ChatDtos {
             Instant readAt,
             Instant createdAt
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of());
         }
     }
 

@@ -48,6 +48,8 @@ class StoryServiceTest {
     private RelationshipAccessLookup relationshipAccessLookup;
     @Mock
     private MediaStorageService mediaStorageService;
+    @Mock
+    private StoryReactionRepository storyReactionRepository;
 
     private StoryService storyService;
 
@@ -59,7 +61,8 @@ class StoryServiceTest {
             profileRepository,
             privacyRepository,
             relationshipAccessLookup,
-            mediaStorageService
+            mediaStorageService,
+            storyReactionRepository
         );
     }
 
@@ -166,6 +169,36 @@ class StoryServiceTest {
         assertEquals(viewerId, trays.get(0).userId());
         assertTrue(trays.get(0).isMine());
         assertEquals(friendId, trays.get(1).userId());
+    }
+
+    @Test
+    void toggleStoryReactionRejectsInvalidEmojiAndSavesValidReaction() {
+        UUID viewerId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UUID storyId = UUID.randomUUID();
+        Story story = makeStory(ownerId, "Weekend vibes", Instant.now());
+        story.setId(storyId);
+
+        when(userRepository.findById(viewerId)).thenReturn(Optional.of(activeUser(viewerId, "Viewer")));
+        assertThrows(
+            BadRequestException.class,
+            () -> storyService.toggleStoryReaction(viewerId, storyId, "invalid")
+        );
+
+        when(storyRepository.findById(storyId)).thenReturn(Optional.of(story));
+        when(relationshipAccessLookup.listFriendIds(viewerId)).thenReturn(Set.of(ownerId));
+        when(storyReactionRepository.findById(new StoryReactionId(storyId, viewerId))).thenReturn(Optional.empty());
+        StoryReaction saved = new StoryReaction();
+        saved.setId(new StoryReactionId(storyId, viewerId));
+        saved.setEmoji("❤️");
+        when(storyReactionRepository.findByIdStoryIdIn(List.of(storyId))).thenReturn(List.of(saved));
+
+        var result = storyService.toggleStoryReaction(viewerId, storyId, "❤️");
+        verify(storyReactionRepository).save(any(StoryReaction.class));
+        assertEquals(1, result.reactions().size());
+        assertEquals("❤️", result.reactions().get(0).emoji());
+        assertEquals(1L, result.reactions().get(0).count());
+        assertTrue(result.reactions().get(0).reactedByViewer());
     }
 
     private Story makeStory(UUID authorId, String caption, Instant created) {

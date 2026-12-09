@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { ReportModal } from "@/components/safety/report-modal";
+import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { PostCard } from "@/components/feed/post-card";
 import { BrandWordmark } from "@/components/ui/brand-wordmark";
@@ -26,7 +27,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/hooks/use-auth";
+import { useStoryTrays } from "@/hooks/use-stories";
 import { ApiError, userProfileHref } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import {
   acceptFriendRequest,
   cancelFriendRequest,
@@ -55,6 +59,11 @@ export function UserProfileClient() {
   const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const { data: currentUser } = useCurrentUser();
+  const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(Boolean(currentUser));
+  const peerStoryTrayIdx = userId ? (trayIndexByUserId.get(userId) ?? -1) : -1;
+  const hasPeerStory = peerStoryTrayIdx >= 0;
 
   const {
     data: profile,
@@ -335,13 +344,36 @@ export function UserProfileClient() {
           <div className="mx-auto h-1 w-9 rounded-full bg-[var(--border)]" />
 
           <div className="flex flex-col items-center text-center">
-            <Avatar
-              src={profile.avatarUrl}
-              name={profile.displayName}
-              gender={profile.gender}
-              className="h-24 w-24 text-2xl ring-2 ring-[var(--border)] shadow-md"
-            />
-            <h1 className="mt-3 text-xl font-bold tracking-tight text-[var(--foreground)]">
+            <button
+              type="button"
+              onClick={() => {
+                if (hasPeerStory) setStoryViewerOpen(true);
+              }}
+              aria-label={hasPeerStory ? `View ${profile.displayName}'s story` : profile.displayName}
+              className={cn(
+                "rounded-full p-[3px] transition",
+                hasPeerStory
+                  ? "ring-2 ring-[var(--primary)] cursor-pointer active:scale-95"
+                  : "cursor-default"
+              )}
+            >
+              <Avatar
+                src={profile.avatarUrl}
+                name={profile.displayName}
+                gender={profile.gender}
+                className="h-24 w-24 text-2xl ring-2 ring-[var(--border)] shadow-md"
+              />
+            </button>
+            {hasPeerStory && (
+              <button
+                type="button"
+                onClick={() => setStoryViewerOpen(true)}
+                className="mt-1.5 text-[11px] font-semibold text-[var(--foreground)] underline underline-offset-2"
+              >
+                View active story
+              </button>
+            )}
+            <h1 className="mt-2.5 text-xl font-bold tracking-tight text-[var(--foreground)]">
               {profile.displayName}
               {profile.age != null ? `, ${profile.age}` : ""}
             </h1>
@@ -580,6 +612,15 @@ export function UserProfileClient() {
         targetId={userId}
         title={`Report ${profile.displayName}`}
       />
+
+      {storyViewerOpen && peerStoryTrayIdx >= 0 && (
+        <StoryViewerModal
+          trays={storyTrays}
+          initialTrayIndex={peerStoryTrayIdx}
+          currentUserId={currentUser?.id}
+          onClose={() => setStoryViewerOpen(false)}
+        />
+      )}
     </div>
   );
 }

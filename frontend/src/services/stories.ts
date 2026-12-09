@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { apiFetch } from "@/lib/api-client";
 
+export const STORY_REACTION_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏"] as const;
+
+export const reactionBadgeSchema = z.object({
+  emoji: z.string(),
+  count: z.number(),
+  reactedByViewer: z.boolean(),
+  reactorIds: z.array(z.string()).default([]),
+});
+
 export const storyItemSchema = z.object({
   id: z.string().uuid(),
   mediaUrl: z.string().nullable().optional(),
@@ -9,6 +18,7 @@ export const storyItemSchema = z.object({
   createdAt: z.string(),
   expiresAt: z.string(),
   isOwner: z.boolean(),
+  reactions: z.array(reactionBadgeSchema).default([]),
 });
 
 export const storyTraySchema = z.object({
@@ -21,6 +31,7 @@ export const storyTraySchema = z.object({
   stories: z.array(storyItemSchema),
 });
 
+export type ReactionBadgeDto = z.infer<typeof reactionBadgeSchema>;
 export type StoryItemDto = z.infer<typeof storyItemSchema>;
 export type StoryTrayDto = z.infer<typeof storyTraySchema>;
 
@@ -58,6 +69,29 @@ export async function createStory(payload: {
   return storyItemSchema.parse(data);
 }
 
+export async function toggleStoryReaction(
+  storyId: string,
+  emoji: string
+): Promise<StoryItemDto> {
+  const data = await apiFetch<unknown>(`/api/v1/stories/${storyId}/reactions`, {
+    method: "POST",
+    body: JSON.stringify({ emoji }),
+  });
+  return storyItemSchema.parse(data);
+}
+
 export async function deleteStory(storyId: string): Promise<void> {
   await apiFetch<void>(`/api/v1/stories/${storyId}`, { method: "DELETE" });
+}
+
+export const STORY_REPLY_PREFIX = "📖 Story reply";
+
+export function formatStoryReplyMessage(
+  caption: string | null | undefined,
+  replyText: string
+): string {
+  const snippet = caption?.trim()
+    ? `"${caption.trim().slice(0, 60)}${caption.trim().length > 60 ? "…" : ""}"`
+    : "Photo story";
+  return `${STORY_REPLY_PREFIX} (${snippet}): ${replyText.trim()}`;
 }

@@ -1,5 +1,7 @@
 package com.nearmefriends.api.story;
 
+import com.nearmefriends.api.common.ReactionUtils.ReactionBadge;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -32,6 +34,13 @@ public final class StoryDtos {
     ) {
     }
 
+    public record StoryReactionRequest(
+        @NotBlank(message = "Reaction emoji is required")
+        @Size(max = 16, message = "Reaction emoji too long")
+        String emoji
+    ) {
+    }
+
     public record StoryItemDto(
         UUID id,
         String mediaUrl,
@@ -39,8 +48,20 @@ public final class StoryDtos {
         String backgroundColor,
         Instant createdAt,
         Instant expiresAt,
-        boolean isOwner
+        boolean isOwner,
+        List<ReactionBadge> reactions
     ) {
+        public StoryItemDto(
+            UUID id,
+            String mediaUrl,
+            String caption,
+            String backgroundColor,
+            Instant createdAt,
+            Instant expiresAt,
+            boolean isOwner
+        ) {
+            this(id, mediaUrl, caption, backgroundColor, createdAt, expiresAt, isOwner, List.of());
+        }
     }
 
     public record StoryTrayDto(

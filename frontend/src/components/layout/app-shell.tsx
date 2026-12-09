@@ -55,19 +55,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isAuthenticated = Boolean(currentUser);
   useNotificationStream(isAuthenticated, currentUser?.id);
 
-  const isDiscoverMap = pathname === "/discover" && discoveryView === "map";
-  const isChatsRoute = pathname === "/chats" || pathname.startsWith("/chats/");
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  const isDiscoverMap = normalizedPath === "/discover" && discoveryView === "map";
+  const isChatsRoute =
+    normalizedPath === "/chats" || normalizedPath.startsWith("/chats/");
   const isHeroProfileRoute =
-    pathname === "/profile" ||
-    pathname === "/users" ||
-    pathname.startsWith("/users/");
+    normalizedPath === "/users" || normalizedPath.startsWith("/users/");
+  const isProfileRoute = normalizedPath === "/profile";
   const isLockedViewport = isDiscoverMap || isChatsRoute;
   const hideTopHeader =
     isDiscoverMap || isHeroProfileRoute || (isChatsRoute && isChatThreadOpen);
   const hideBottomNav =
     (isChatsRoute && isChatThreadOpen) ||
-    pathname === "/users" ||
-    pathname.startsWith("/users/");
+    normalizedPath === "/users" ||
+    normalizedPath.startsWith("/users/");
 
   const { data: myProfile } = useQuery({
     queryKey: ["my-profile"],
@@ -178,7 +179,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className={
           isDiscoverMap
             ? "relative flex-1 overflow-hidden"
-            : isHeroProfileRoute
+            : isHeroProfileRoute || isProfileRoute
               ? "mx-auto flex w-full max-w-4xl flex-1 flex-col"
               : cn(
                   "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5",

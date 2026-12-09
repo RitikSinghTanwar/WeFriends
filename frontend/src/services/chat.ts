@@ -21,6 +21,15 @@ export const replyPreviewSchema = z.object({
   body: z.string(),
 });
 
+export const MESSAGE_REACTION_EMOJIS = ["❤️", "👍", "😂", "😮", "😢", "🙏"] as const;
+
+export const messageReactionBadgeSchema = z.object({
+  emoji: z.string(),
+  count: z.number(),
+  reactedByViewer: z.boolean(),
+  reactorIds: z.array(z.string()).default([]),
+});
+
 export const messageViewSchema = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -31,6 +40,7 @@ export const messageViewSchema = z.object({
   readAt: z.string().nullable().optional(),
   createdAt: z.string(),
   replyTo: replyPreviewSchema.nullable().optional(),
+  reactions: z.array(messageReactionBadgeSchema).default([]),
 });
 
 export const conversationRequestStatusSchema = z.enum([
@@ -59,6 +69,7 @@ export const messagePageResponseSchema = z.object({
 export const chatStreamEventSchema = z.object({
   eventType: z.enum([
     "MESSAGE",
+    "REACTION",
     "TYPING",
     "DELIVERED",
     "READ",
@@ -183,6 +194,21 @@ export async function sendRestMessage(
       body: JSON.stringify(
         replyToMessageId ? { body, replyToMessageId } : { body }
       ),
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function toggleMessageReaction(
+  conversationId: string,
+  messageId: string,
+  emoji: string
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/messages/${messageId}/reactions`,
+    {
+      method: "POST",
+      body: JSON.stringify({ emoji }),
     }
   );
   return messageViewSchema.parse(data);

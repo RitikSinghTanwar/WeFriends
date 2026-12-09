@@ -431,6 +431,60 @@ class ChatServiceTest {
         assertTrue(chatService.listConversations(bob).isEmpty());
     }
 
+    @Test
+    void toggleMessageReactionSavesAndBroadcastsReactionEvent() {
+        UUID actorId = UUID.randomUUID();
+        UUID peerId = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+        UUID msgId = UUID.randomUUID();
+
+        ChatMessageReactionRepository reactionRepo = org.mockito.Mockito.mock(ChatMessageReactionRepository.class);
+        ChatService serviceWithReactions = new ChatService(
+            conversationRepository,
+            memberRepository,
+            messageRepository,
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            presenceService,
+            messagingTemplate,
+            eventPublisher,
+            reactionRepo
+        );
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+
+        ChatMessage message = new ChatMessage();
+        message.setId(msgId);
+        message.setConversationId(convId);
+        message.setSenderId(peerId);
+        message.setBody("Hello!");
+        message.setStatus(MessageStatus.READ);
+        message.setCreatedAt(Instant.now());
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(member(convId, actorId), member(convId, peerId)));
+        when(userRepository.findById(peerId)).thenReturn(Optional.of(activeUser(peerId, "Peer")));
+        when(relationshipAccessLookup.isBlockedEitherWay(actorId, peerId)).thenReturn(false);
+        when(messageRepository.findById(msgId)).thenReturn(Optional.of(message));
+        when(reactionRepo.findById(new ChatMessageReactionId(msgId, actorId))).thenReturn(Optional.empty());
+
+        ChatMessageReaction saved = new ChatMessageReaction();
+        saved.setId(new ChatMessageReactionId(msgId, actorId));
+        saved.setEmoji("❤️");
+        when(reactionRepo.findByIdMessageIdIn(List.of(msgId))).thenReturn(List.of(saved));
+
+        var view = serviceWithReactions.toggleMessageReaction(actorId, convId, msgId, "❤️");
+        assertEquals(1, view.reactions().size());
+        assertEquals("❤️", view.reactions().get(0).emoji());
+        assertTrue(view.reactions().get(0).reactedByViewer());
+        verify(messagingTemplate).convertAndSend(eq("/topic/conversations/" + convId), any(com.nearmefriends.api.chat.ChatDtos.ChatStreamEvent.class));
+    }
+
     private static ConversationMember member(UUID convId, UUID userId) {
         ConversationMember m = new ConversationMember();
         m.setId(new ConversationMemberId(convId, userId));

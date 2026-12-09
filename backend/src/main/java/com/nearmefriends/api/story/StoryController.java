@@ -3,6 +3,7 @@ package com.nearmefriends.api.story;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import com.nearmefriends.api.story.StoryDtos.CreateStoryRequest;
 import com.nearmefriends.api.story.StoryDtos.StoryItemDto;
+import com.nearmefriends.api.story.StoryDtos.StoryReactionRequest;
 import com.nearmefriends.api.story.StoryDtos.StoryTrayDto;
 import com.nearmefriends.api.story.StoryDtos.UploadedStoryMediaResponse;
 import jakarta.validation.Valid;
@@ -57,6 +58,15 @@ public class StoryController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(storyService.createStory(principal.userId(), request));
+    }
+
+    @PostMapping("/{storyId}/reactions")
+    public StoryItemDto toggleStoryReaction(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID storyId,
+        @Valid @RequestBody StoryReactionRequest request
+    ) {
+        return storyService.toggleStoryReaction(principal.userId(), storyId, request.emoji());
     }
 
     @DeleteMapping("/{storyId}")

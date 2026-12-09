@@ -14,6 +14,9 @@ import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.ReactionUtils;
+import com.nearmefriends.api.common.ReactionUtils.RawReaction;
+import com.nearmefriends.api.common.ReactionUtils.ReactionBadge;
 import com.nearmefriends.api.common.SocialEvents.DirectMessageSentEvent;
 import com.nearmefriends.api.common.TransactionAfterCommit;
 import com.nearmefriends.api.profile.MessagePolicy;
@@ -28,13 +31,16 @@ import com.nearmefriends.api.user.User;
 import com.nearmefriends.api.user.UserRepository;
 import com.nearmefriends.api.user.UserStatus;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -62,6 +68,7 @@ public class ChatService {
     private final WebSocketPresenceService presenceService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final ChatMessageReactionRepository messageReactionRepository;
 
     public ChatService(
         ConversationRepository conversationRepository,
@@ -76,6 +83,37 @@ public class ChatService {
         SimpMessagingTemplate messagingTemplate,
         ApplicationEventPublisher eventPublisher
     ) {
+        this(
+            conversationRepository,
+            memberRepository,
+            messageRepository,
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            presenceService,
+            messagingTemplate,
+            eventPublisher,
+            null
+        );
+    }
+
+    @Autowired
+    public ChatService(
+        ConversationRepository conversationRepository,
+        ConversationMemberRepository memberRepository,
+        ChatMessageRepository messageRepository,
+        UserRepository userRepository,
+        UserProfileRepository profileRepository,
+        PrivacySettingsRepository privacyRepository,
+        RelationshipAccessLookup relationshipAccessLookup,
+        MediaStorageService mediaStorageService,
+        WebSocketPresenceService presenceService,
+        SimpMessagingTemplate messagingTemplate,
+        ApplicationEventPublisher eventPublisher,
+        @Autowired(required = false) ChatMessageReactionRepository messageReactionRepository
+    ) {
         this.conversationRepository = conversationRepository;
         this.memberRepository = memberRepository;
         this.messageRepository = messageRepository;
@@ -87,6 +125,7 @@ public class ChatService {
         this.presenceService = presenceService;
         this.messagingTemplate = messagingTemplate;
         this.eventPublisher = eventPublisher;
+        this.messageReactionRepository = messageReactionRepository;
     }
 
     @Transactional
@@ -220,13 +259,74 @@ public class ChatService {
             : messageRepository.findAllById(replyIds).stream()
                 .filter(m -> conversationId.equals(m.getConversationId()))
                 .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+        Map<UUID, List<ReactionBadge>> reactionsByMessage = loadReactionsByMessageIds(
+            content.stream().map(ChatMessage::getId).toList(),
+            viewerId
+        );
         List<MessageView> items = content.stream()
             .map(msg -> {
                 UUID replyId = msg.getReplyToMessageId();
-                return toMessageView(msg, replyId != null ? replyById.get(replyId) : null);
+                return toMessageView(
+                    msg,
+                    replyId != null ? replyById.get(replyId) : null,
+                    reactionsByMessage.getOrDefault(msg.getId(), List.of())
+                );
             })
             .toList();
         return new MessagePageResponse(items, clampedPage, clampedSize, result.hasNext());
+    }
+
+    @Transactional
+    public MessageView toggleMessageReaction(
+        UUID actorId,
+        UUID conversationId,
+        UUID messageId,
+        String rawEmoji
+    ) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        Conversation conversation = access.conversation();
+        if (conversation.getRequestStatus() == ConversationRequestStatus.REJECTED) {
+            throw new ForbiddenException("Cannot react to messages in a declined conversation");
+        }
+        String emoji = ReactionUtils.normalizeEmoji(rawEmoji);
+        ChatMessage message = messageRepository.findById(messageId)
+            .filter(m -> conversationId.equals(m.getConversationId()))
+            .orElseThrow(() -> new NotFoundException("Message not found in this conversation"));
+
+        if (messageReactionRepository != null) {
+            ChatMessageReactionId reactionId = new ChatMessageReactionId(messageId, actorId);
+            ChatMessageReaction existing = messageReactionRepository.findById(reactionId).orElse(null);
+            if (existing != null && emoji.equals(existing.getEmoji())) {
+                messageReactionRepository.delete(existing);
+            } else {
+                ChatMessageReaction reaction = existing != null ? existing : new ChatMessageReaction();
+                reaction.setId(reactionId);
+                reaction.setEmoji(emoji);
+                messageReactionRepository.save(reaction);
+            }
+        }
+
+        ChatMessage repliedMessage = message.getReplyToMessageId() != null
+            ? messageRepository.findById(message.getReplyToMessageId()).orElse(null)
+            : null;
+        List<ReactionBadge> updatedReactions = loadReactionsByMessageIds(List.of(messageId), actorId)
+            .getOrDefault(messageId, List.of());
+        MessageView view = toMessageView(message, repliedMessage, updatedReactions);
+        ChatStreamEvent reactionEvent = new ChatStreamEvent(
+            "REACTION",
+            conversationId,
+            actorId,
+            view,
+            null,
+            Instant.now()
+        );
+        messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, reactionEvent);
+        messagingTemplate.convertAndSendToUser(
+            access.peerId().toString(),
+            "/queue/conversations",
+            reactionEvent
+        );
+        return view;
     }
 
     @Transactional
@@ -601,7 +701,31 @@ public class ChatService {
         );
     }
 
+    private Map<UUID, List<ReactionBadge>> loadReactionsByMessageIds(List<UUID> messageIds, UUID viewerId) {
+        if (messageReactionRepository == null || messageIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<RawReaction>> grouped = new LinkedHashMap<>();
+        for (ChatMessageReaction mr : messageReactionRepository.findByIdMessageIdIn(messageIds)) {
+            grouped.computeIfAbsent(mr.getId().messageId(), k -> new ArrayList<>())
+                .add(new RawReaction(mr.getEmoji(), mr.getId().userId()));
+        }
+        Map<UUID, List<ReactionBadge>> out = new LinkedHashMap<>();
+        for (Map.Entry<UUID, List<RawReaction>> entry : grouped.entrySet()) {
+            out.put(entry.getKey(), ReactionUtils.summarize(entry.getValue(), viewerId));
+        }
+        return out;
+    }
+
     private MessageView toMessageView(ChatMessage message, ChatMessage repliedMessage) {
+        return toMessageView(message, repliedMessage, List.of());
+    }
+
+    private MessageView toMessageView(
+        ChatMessage message,
+        ChatMessage repliedMessage,
+        List<ReactionBadge> reactions
+    ) {
         ReplyPreview replyPreview = repliedMessage != null
             ? new ReplyPreview(
                 repliedMessage.getId(),
@@ -618,7 +742,8 @@ public class ChatService {
             message.getDeliveredAt(),
             message.getReadAt(),
             message.getCreatedAt(),
-            replyPreview
+            replyPreview,
+            reactions
         );
     }
 

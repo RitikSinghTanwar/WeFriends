@@ -21,9 +21,11 @@ import {
   Reply,
   Search,
   Send,
+  SmilePlus,
   Video,
   X,
 } from "lucide-react";
+import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -34,6 +36,7 @@ import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useChatStomp } from "@/hooks/use-chat-stomp";
+import { useStoryTrays } from "@/hooks/use-stories";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { startCall, useCallStore, type CallHistoryEntry } from "@/lib/webrtc-call";
@@ -42,10 +45,12 @@ import {
   fetchConversationMessages,
   fetchConversations,
   markConversationRead,
+  MESSAGE_REACTION_EMOJIS,
   rejectMessageRequest,
   sendRestMessage,
   sendTypingSignal,
   startOrGetConversation,
+  toggleMessageReaction,
   type ChatErrorEventDto,
   type ChatStreamEventDto,
   type MessagePageResponseDto,
@@ -56,9 +61,11 @@ import { useUiStore } from "@/store/ui-store";
 
 function formatShortTime(iso?: string | null): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleTimeString([], {
+  return new Date(iso).toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: true,
   });
 }
 
@@ -91,22 +98,27 @@ function TypingDots({ size = "sm" }: { size?: "sm" | "md" }) {
 function ChatMessageBubble({
   msg,
   isMine,
+  currentUserId,
   peerDisplayName,
   highlighted,
   onReply,
+  onReact,
   onJumpToMessage,
 }: {
   msg: MessageViewDto;
   isMine: boolean;
+  currentUserId?: string;
   peerDisplayName: string;
   highlighted: boolean;
   onReply: (msg: MessageViewDto) => void;
+  onReact: (messageId: string, emoji: string) => void;
   onJumpToMessage: (messageId: string) => void;
 }) {
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const offsetXRef = useRef(0);
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const canReply = !msg.id.startsWith("temp-");
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -195,61 +207,139 @@ function ChatMessageBubble({
           !dragging && "transition-transform duration-150 ease-out"
         )}
       >
-        <div
-          className={cn(
-            "min-w-0 rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs transition",
-            isMine
-              ? "rounded-br-sm bg-[var(--primary)] text-[var(--primary-foreground)]"
-              : "rounded-bl-sm border border-[var(--border)]/70 bg-[var(--surface-muted)] text-[var(--foreground)]",
-            highlighted && "ring-2 ring-amber-400 ring-offset-2"
-          )}
-        >
-          {msg.replyTo && (
-            <button
-              type="button"
-              onClick={() => onJumpToMessage(msg.replyTo!.messageId)}
+        <div className="min-w-0">
+          <div
+            onDoubleClick={() => {
+              if (canReply) onReact(msg.id, "❤️");
+            }}
+            className={cn(
+              "min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
+              isMine
+                ? "rounded-br-sm bg-[var(--primary)] text-[var(--primary-foreground)]"
+                : "rounded-bl-sm border border-[var(--border)]/70 bg-[var(--surface-muted)] text-[var(--foreground)]",
+              highlighted && "ring-2 ring-amber-400 ring-offset-2"
+            )}
+          >
+            {msg.replyTo && (
+              <button
+                type="button"
+                onClick={() => onJumpToMessage(msg.replyTo!.messageId)}
+                className={cn(
+                  "mb-1.5 block w-full rounded-xl border-l-2 px-2.5 py-1.5 text-left text-xs transition",
+                  isMine
+                    ? "border-current/60 bg-white/15 opacity-95 hover:bg-white/25"
+                    : "border-[var(--primary)] bg-[var(--surface)]/80 text-[var(--foreground)] hover:bg-[var(--surface)]"
+                )}
+              >
+                <p className="font-semibold text-[11px] opacity-90">
+                  {replySenderName}
+                </p>
+                <p className="line-clamp-2 break-words opacity-85">
+                  {msg.replyTo.body}
+                </p>
+              </button>
+            )}
+            {/* Message text + IST timestamp on the same row */}
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
+              <span className="min-w-0 whitespace-pre-wrap break-words">
+                {msg.body}
+              </span>
+              <span
+                className={cn(
+                  "ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] leading-none pb-0.5",
+                  isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                )}
+              >
+                <span>{formatShortTime(msg.createdAt)}</span>
+                {isMine &&
+                  (msg.status === "READ" ? (
+                    <CheckCheck className="h-3 w-3 opacity-90" />
+                  ) : msg.status === "DELIVERED" ? (
+                    <CheckCheck className="h-3 w-3" />
+                  ) : (
+                    <Check className="h-3 w-3" />
+                  ))}
+              </span>
+            </div>
+          </div>
+
+          {msg.reactions && msg.reactions.length > 0 && (
+            <div
               className={cn(
-                "mb-1.5 block w-full rounded-xl border-l-2 px-2.5 py-1.5 text-left text-xs transition",
-                isMine
-                  ? "border-current/60 bg-white/15 opacity-95 hover:bg-white/25"
-                  : "border-[var(--primary)] bg-[var(--surface)]/80 text-[var(--foreground)] hover:bg-[var(--surface)]"
+                "mt-1 flex flex-wrap gap-1",
+                isMine ? "justify-end" : "justify-start"
               )}
             >
-              <p className="font-semibold text-[11px] opacity-90">
-                {replySenderName}
-              </p>
-              <p className="line-clamp-2 break-words opacity-85">
-                {msg.replyTo.body}
-              </p>
-            </button>
+              {msg.reactions.map((badge) => {
+                const reactedByMe =
+                  (Boolean(currentUserId) &&
+                    (badge.reactorIds ?? []).includes(currentUserId!)) ||
+                  (badge.reactorIds?.length === 0 && badge.reactedByViewer);
+                return (
+                  <button
+                    key={badge.emoji}
+                    type="button"
+                    disabled={!canReply}
+                    onClick={() => onReact(msg.id, badge.emoji)}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
+                      reactedByMe
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                    )}
+                  >
+                    <span>{badge.emoji}</span>
+                    {badge.count > 1 && <span>{badge.count}</span>}
+                  </button>
+                );
+              })}
+            </div>
           )}
-          <p className="whitespace-pre-wrap break-words">{msg.body}</p>
-          {/* Timestamp inline at bottom-right of bubble */}
-          <div className={cn(
-            "mt-0.5 flex items-center justify-end gap-1 text-[10px]",
-            isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
-          )}>
-            <span>{formatShortTime(msg.createdAt)}</span>
-            {isMine &&
-              (msg.status === "READ" ? (
-                <CheckCheck className="h-3 w-3 opacity-90" />
-              ) : msg.status === "DELIVERED" ? (
-                <CheckCheck className="h-3 w-3" />
-              ) : (
-                <Check className="h-3 w-3" />
-              ))}
-          </div>
         </div>
 
         {canReply && (
-          <button
-            type="button"
-            aria-label="Reply to message"
-            onClick={() => onReply(msg)}
-            className="sr-only"
-          >
-            <Reply className="h-3.5 w-3.5" />
-          </button>
+          <div className="relative flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              aria-label="React to message"
+              onClick={() => setPickerOpen((v) => !v)}
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted-foreground)] opacity-70 transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] group-hover:opacity-100"
+            >
+              <SmilePlus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Reply to message"
+              onClick={() => onReply(msg)}
+              className="sr-only sm:not-sr-only flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted-foreground)] opacity-0 transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] group-hover:opacity-100"
+            >
+              <Reply className="h-3.5 w-3.5" />
+            </button>
+
+            {pickerOpen && (
+              <div
+                className={cn(
+                  "absolute bottom-8 z-30 flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-1 shadow-lg",
+                  isMine ? "right-0" : "left-0"
+                )}
+              >
+                {MESSAGE_REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`React with ${emoji}`}
+                    onClick={() => {
+                      setPickerOpen(false);
+                      onReact(msg.id, emoji);
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-sm transition hover:scale-125 hover:bg-[var(--surface-muted)]"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -314,6 +404,8 @@ function ChatsWorkspace() {
   const [replyingTo, setReplyingTo] = useState<MessageViewDto | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [storyViewerIdx, setStoryViewerIdx] = useState<number | null>(null);
+  const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(isAuthenticated);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingExpiryTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const lastRestTypingAtRef = useRef(0);
@@ -523,6 +615,57 @@ function ChatsWorkspace() {
     [currentUser?.id, queryClient]
   );
 
+  const applyUpdatedMessage = useCallback(
+    (updated: MessageViewDto) => {
+      setLiveMessagesByConv((prev) => {
+        const list = prev[updated.conversationId] ?? [];
+        const idx = list.findIndex((m) => m.id === updated.id);
+        if (idx === -1) return prev;
+        const copy = [...list];
+        copy[idx] = updated;
+        return { ...prev, [updated.conversationId]: copy };
+      });
+      queryClient.setQueryData<InfiniteData<MessagePageResponseDto>>(
+        ["conversation-messages", updated.conversationId],
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            pages: prev.pages.map((page) => ({
+              ...page,
+              items: page.items.map((item) =>
+                item.id === updated.id ? updated : item
+              ),
+            })),
+          };
+        }
+      );
+    },
+    [queryClient]
+  );
+
+  const reactMessageMutation = useMutation({
+    mutationFn: ({
+      convId,
+      messageId,
+      emoji,
+    }: {
+      convId: string;
+      messageId: string;
+      emoji: string;
+    }) => toggleMessageReaction(convId, messageId, emoji),
+    onSuccess: (updated) => {
+      applyUpdatedMessage(updated);
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not react to message",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
   const handleConversationEvent = useCallback(
     (event: ChatStreamEventDto) => {
       if (event.eventType === "MESSAGE" && event.message) {
@@ -537,6 +680,8 @@ function ChatsWorkspace() {
         } else {
           void queryClient.invalidateQueries({ queryKey: ["conversations"] });
         }
+      } else if (event.eventType === "REACTION" && event.message) {
+        applyUpdatedMessage(event.message);
       } else if (
         event.eventType === "TYPING" &&
         event.actorId !== currentUser?.id
@@ -561,6 +706,7 @@ function ChatsWorkspace() {
     [
       appendLiveMessage,
       applyDeliveryStatus,
+      applyUpdatedMessage,
       currentUser?.id,
       queryClient,
       setPeerTypingState,
@@ -578,6 +724,9 @@ function ChatsWorkspace() {
         ) {
           void markConversationRead(event.conversationId);
         }
+      } else if (event.eventType === "REACTION" && event.message) {
+        applyUpdatedMessage(event.message);
+        return;
       } else if (
         event.eventType === "TYPING" &&
         event.actorId !== currentUser?.id
@@ -603,6 +752,7 @@ function ChatsWorkspace() {
       activeId,
       appendLiveMessage,
       applyDeliveryStatus,
+      applyUpdatedMessage,
       currentUser?.id,
       queryClient,
       setPeerTypingState,
@@ -937,6 +1087,7 @@ function ChatsWorkspace() {
         deliveredAt: null,
         readAt: null,
         createdAt: new Date().toISOString(),
+        reactions: [],
         replyTo: replyTarget
           ? {
               messageId: replyTarget.id,
@@ -1112,25 +1263,53 @@ function ChatsWorkspace() {
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain">
               {filteredConversations.map((conv) => {
                 const selected = conv.id === activeId;
+                const peerStoryIdx = trayIndexByUserId.get(conv.peer.userId) ?? -1;
+                const hasPeerStory = peerStoryIdx >= 0;
                 return (
-                  <button
+                  <div
                     key={conv.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => selectConversation(conv.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        selectConversation(conv.id);
+                      }
+                    }}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition",
+                      "flex w-full cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition",
                       selected
                         ? "bg-[var(--surface-muted)] text-[var(--foreground)]"
                         : "hover:bg-[var(--surface-muted)]/60"
                     )}
                   >
                     <div className="relative shrink-0">
-                      <Avatar
-                        src={conv.peer.avatarUrl}
-                        name={conv.peer.displayName}
-                        gender={conv.peer.gender}
-                        className="h-11 w-11 ring-0"
-                      />
+                      {hasPeerStory ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setStoryViewerIdx(peerStoryIdx);
+                          }}
+                          aria-label={`View ${conv.peer.displayName}'s story`}
+                          className="rounded-full p-[2px] ring-2 ring-[var(--foreground)] transition active:scale-95"
+                        >
+                          <Avatar
+                            src={conv.peer.avatarUrl}
+                            name={conv.peer.displayName}
+                            gender={conv.peer.gender}
+                            className="h-11 w-11 ring-1 ring-[var(--surface)]"
+                          />
+                        </button>
+                      ) : (
+                        <Avatar
+                          src={conv.peer.avatarUrl}
+                          name={conv.peer.displayName}
+                          gender={conv.peer.gender}
+                          className="h-11 w-11 ring-0"
+                        />
+                      )}
                       {conv.peer.online && (
                         <span
                           aria-label="Online"
@@ -1180,7 +1359,7 @@ function ChatsWorkspace() {
                         )}
                       </div>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1215,42 +1394,71 @@ function ChatsWorkspace() {
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
-                  <Link
-                    href={userProfileHref(activeConversation.peer.userId)}
-                    className="flex min-w-0 items-center gap-2.5"
-                  >
-                    <div className="relative shrink-0">
-                      <Avatar
-                        src={activeConversation.peer.avatarUrl}
-                        name={activeConversation.peer.displayName}
-                        gender={activeConversation.peer.gender}
-                        className="h-10 w-10 text-xs ring-0"
-                      />
-                      {activeConversation.peer.online && (
-                        <span
-                          aria-label="Online"
-                          className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
-                        />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[var(--foreground)]">
-                        {activeConversation.peer.displayName}
-                      </p>
-                      {peerTyping ? (
-                        <p className="text-[11px] text-[var(--muted-foreground)]">
-                          <span className="inline-flex items-center gap-1 font-medium text-[var(--foreground)]">
-                            <span>typing</span>
-                            <TypingDots size="sm" />
-                          </span>
-                        </p>
-                      ) : activeConversation.peer.online ? (
-                        <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                          Active now
-                        </p>
-                      ) : null}
-                    </div>
-                  </Link>
+                  {(() => {
+                    const headerStoryIdx =
+                      trayIndexByUserId.get(activeConversation.peer.userId) ?? -1;
+                    const hasHeaderStory = headerStoryIdx >= 0;
+                    return (
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="relative shrink-0">
+                          {hasHeaderStory ? (
+                            <button
+                              type="button"
+                              onClick={() => setStoryViewerIdx(headerStoryIdx)}
+                              aria-label={`View ${activeConversation.peer.displayName}'s story`}
+                              className="rounded-full p-[2px] ring-2 ring-[var(--foreground)] transition active:scale-95"
+                            >
+                              <Avatar
+                                src={activeConversation.peer.avatarUrl}
+                                name={activeConversation.peer.displayName}
+                                gender={activeConversation.peer.gender}
+                                className="h-10 w-10 text-xs ring-1 ring-[var(--surface)]"
+                              />
+                            </button>
+                          ) : (
+                            <Link href={userProfileHref(activeConversation.peer.userId)}>
+                              <Avatar
+                                src={activeConversation.peer.avatarUrl}
+                                name={activeConversation.peer.displayName}
+                                gender={activeConversation.peer.gender}
+                                className="h-10 w-10 text-xs ring-0"
+                              />
+                            </Link>
+                          )}
+                          {activeConversation.peer.online && (
+                            <span
+                              aria-label="Online"
+                              className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
+                            />
+                          )}
+                        </div>
+                        <Link
+                          href={userProfileHref(activeConversation.peer.userId)}
+                          className="min-w-0"
+                        >
+                          <p className="truncate text-sm font-bold text-[var(--foreground)]">
+                            {activeConversation.peer.displayName}
+                          </p>
+                          {peerTyping ? (
+                            <p className="text-[11px] text-[var(--muted-foreground)]">
+                              <span className="inline-flex items-center gap-1 font-medium text-[var(--foreground)]">
+                                <span>typing</span>
+                                <TypingDots size="sm" />
+                              </span>
+                            </p>
+                          ) : activeConversation.peer.online ? (
+                            <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                              Active now
+                            </p>
+                          ) : hasHeaderStory ? (
+                            <p className="text-[11px] font-medium text-[var(--muted-foreground)]">
+                              Tap avatar to view story
+                            </p>
+                          ) : null}
+                        </Link>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -1335,9 +1543,18 @@ function ChatsWorkspace() {
                           key={msg.id}
                           msg={msg}
                           isMine={msg.senderId === currentUser?.id}
+                          currentUserId={currentUser?.id}
                           peerDisplayName={activeConversation.peer.displayName}
                           highlighted={highlightedMsgId === msg.id}
                           onReply={handleReplySelect}
+                          onReact={(messageId, emoji) => {
+                            if (!activeId) return;
+                            reactMessageMutation.mutate({
+                              convId: activeId,
+                              messageId,
+                              emoji,
+                            });
+                          }}
                           onJumpToMessage={handleJumpToMessage}
                         />
                       ))}
@@ -1524,6 +1741,14 @@ function ChatsWorkspace() {
         </Card>
       </div>
 
+      {storyViewerIdx !== null && (
+        <StoryViewerModal
+          trays={storyTrays}
+          initialTrayIndex={storyViewerIdx}
+          currentUserId={currentUser?.id}
+          onClose={() => setStoryViewerIdx(null)}
+        />
+      )}
     </div>
   );
 }

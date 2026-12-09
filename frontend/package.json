@@ -11,6 +11,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@dicebear/core": "^9.4.3",
+    "@dicebear/toon-head": "^9.4.3",
     "@hookform/resolvers": "^7.0.10",
     "@stomp/stompjs": "^7.5.0",
     "@tanstack/react-query": "^5.108.4",

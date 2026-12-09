@@ -203,6 +203,8 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                 description: toastDescription,
                 variant: "info",
                 href: targetHref,
+                actorName: notif.actorDisplayName,
+                avatarUrl: notif.actorAvatarUrl ?? null,
               });
             }
           } catch {

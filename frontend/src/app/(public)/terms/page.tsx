@@ -24,6 +24,20 @@ export default function TermsPage() {
               locations, and unauthorized data collection are strictly prohibited
               and subject to suspension or permanent ban.
             </p>
+            <p className="border-t border-[var(--border)] pt-3 text-xs">
+              Default illustrated avatars are generated using DiceBear (remix of{" "}
+              <span className="font-medium text-[var(--foreground)]">ToonHead</span> by
+              Johan Melin), licensed under{" "}
+              <a
+                href="https://creativecommons.org/licenses/by/4.0/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--primary)] hover:underline"
+              >
+                CC BY 4.0
+              </a>
+              .
+            </p>
           </CardContent>
         </Card>
       </main>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Info, X } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
 
@@ -43,7 +44,15 @@ export function Toaster() {
               "cursor-pointer hover:border-[var(--primary)]/50 hover:shadow-xl"
           )}
         >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
+          {toast.actorName !== undefined || toast.avatarUrl !== undefined ? (
+            <Avatar
+              src={toast.avatarUrl}
+              name={toast.actorName || toast.title}
+              className="mt-0.5 h-9 w-9 shrink-0 text-xs"
+            />
+          ) : (
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
+          )}
           <div className="flex-1 text-sm">
             <p className="font-semibold text-[var(--foreground)]">
               {toast.title}

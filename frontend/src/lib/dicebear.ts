@@ -1,21 +1,40 @@
-const DICEBEAR_BASE = "https://api.dicebear.com/9.x";
+import { createAvatar } from "@dicebear/core";
+import * as toonHead from "@dicebear/toon-head";
 
-function styleForGender(gender: string | null | undefined): string {
-  if (!gender) return "micah";
-  const g = gender.trim().toLowerCase();
-  if (g === "female") return "lorelei";
-  if (g === "male") return "adventurer";
-  // non-binary / prefer not to say / custom → gender-neutral human style
-  return "micah";
-}
+const TOON_BG_PALETTE = [
+  "c7d2fe",
+  "ddd6fe",
+  "bfdbfe",
+  "fbcfe8",
+  "fed7aa",
+  "a7f3d0",
+];
+
+const avatarCache = new Map<string, string>();
 
 export function dicebearUrl(
   seed: string,
-  gender: string | null | undefined
+  gender?: string | null
 ): string {
-  const style = styleForGender(gender);
-  const params = new URLSearchParams({ seed, size: "128" });
-  if (style === "adventurer") params.set("gender[]", "male");
-  if (style === "lorelei") params.set("gender[]", "female");
-  return `${DICEBEAR_BASE}/${style}/png?${params.toString()}`;
+  // Use the same deterministic seed across cards, map, chats, and notifications
+  // so every user's fallback avatar stays identical even when gender isn't sent.
+  void gender;
+  const normalizedSeed = seed.trim().toLowerCase() || "doodle";
+  const cached = avatarCache.get(normalizedSeed);
+  if (cached) {
+    return cached;
+  }
+
+  const rawUri = createAvatar(toonHead, {
+    seed: normalizedSeed,
+    size: 128,
+    backgroundColor: TOON_BG_PALETTE,
+    backgroundType: ["solid"],
+    mouth: ["laugh", "smile", "agape"],
+    eyebrows: ["happy", "raised", "neutral"],
+  }).toDataUri();
+
+  const safeUri = rawUri.replace(/'/g, "%27");
+  avatarCache.set(normalizedSeed, safeUri);
+  return safeUri;
 }

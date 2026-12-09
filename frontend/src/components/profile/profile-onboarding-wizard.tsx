@@ -181,7 +181,10 @@ export function ProfileOnboardingWizard({
     uploadPhotoMutation.isPending;
 
   const effectiveGender = gender.trim() || profile.gender;
-  const dicebearFallback = dicebearUrl(profile.username || profile.userId.toString(), effectiveGender);
+  const dicebearFallback = dicebearUrl(
+    displayName.trim() || profile.displayName || profile.username || profile.userId.toString(),
+    effectiveGender
+  );
   const displayAvatar = localAvatarUrl || dicebearFallback;
   const hasRealPhoto = Boolean(localAvatarUrl);
 

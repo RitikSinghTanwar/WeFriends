@@ -139,17 +139,20 @@ function createPersonPinElement(
   btn.className = "group relative flex flex-col items-center cursor-pointer focus:outline-none";
 
   const accent = PIN_RING_PALETTE[hashColorIndex(marker.userId)];
-  const resolvedAvatar = marker.avatarUrl
+  const toonFallback = dicebearUrl(marker.displayName, marker.gender);
+  const uploadedAvatar = marker.avatarUrl
     ? resolveBackendMediaUrl(marker.avatarUrl)
-    : dicebearUrl(marker.displayName, marker.gender);
+    : null;
 
   const haloHtml = isSelected
     ? `<span class="absolute -inset-2 rounded-full border-2 border-[#7c5dfa]/65 bg-[#7c5dfa]/15 shadow-lg transition-transform duration-150"></span>`
     : `<span class="absolute -inset-1 rounded-full bg-white/40 opacity-0 transition group-hover:opacity-100"></span>`;
 
-  // Always show avatar (real photo or DiceBear SVG) as CSS background — avoids
-  // onerror firing on SVG img tags inside MapLibre DOM markers.
-  const avatarCss = `background-image: url('${escapeHtml(resolvedAvatar ?? "")}'); background-size: cover; background-position: center;`;
+  // Layer uploaded photo over local Toon Head SVG so missing remote images fall back seamlessly
+  const bgUrls = uploadedAvatar
+    ? `url('${escapeHtml(uploadedAvatar)}'), url('${escapeHtml(toonFallback)}')`
+    : `url('${escapeHtml(toonFallback)}')`;
+  const avatarCss = `background-image: ${bgUrls}; background-size: cover; background-position: center;`;
   const innerHtml = `<div class="h-full w-full rounded-full" style="${avatarCss}"></div>`;
 
   btn.innerHTML = `

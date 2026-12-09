@@ -8,6 +8,8 @@ export interface ToastMessage {
   description?: string;
   variant?: "default" | "info" | "warning";
   href?: string;
+  actorName?: string;
+  avatarUrl?: string | null;
 }
 
 const THEME_STORAGE_KEY = "doodle_theme";

@@ -151,7 +151,10 @@ function ProfileContent() {
       queryClient.setQueryData(["my-profile"], updated);
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
       void queryClient.invalidateQueries({ queryKey: ["friends"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       setEditOpen(false);
       pushToast({ title: "Profile updated" });
     },
@@ -170,7 +173,10 @@ function ProfileContent() {
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
       void queryClient.invalidateQueries({ queryKey: ["friends"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       pushToast({ title: "Profile photo uploaded" });
     },
     onError: (err) => {
@@ -189,6 +195,10 @@ function ProfileContent() {
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+      void queryClient.invalidateQueries({ queryKey: ["friends"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       pushToast({ title: "Profile photo removed" });
     },
     onError: (err) => {

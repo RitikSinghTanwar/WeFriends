@@ -22,12 +22,15 @@ export function Avatar({
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  // Resolve src: prefer explicit src, fall back to DiceBear
-  const effectiveSrc = src || dicebearUrl(name, gender ?? null);
-  const resolvedSrc = effectiveSrc.startsWith("http")
-    ? effectiveSrc
-    : resolveBackendMediaUrl(effectiveSrc);
-  const showImage = Boolean(resolvedSrc && failedSrc !== resolvedSrc);
+  const uploadedSrc = src ? resolveBackendMediaUrl(src) : null;
+  const useUploaded = Boolean(uploadedSrc && failedSrc !== uploadedSrc);
+  const toonFallbackSrc = dicebearUrl(name, gender ?? null);
+  const resolvedSrc = useUploaded
+    ? uploadedSrc
+    : failedSrc !== toonFallbackSrc
+      ? toonFallbackSrc
+      : null;
+  const showImage = Boolean(resolvedSrc);
 
   if (showImage && resolvedSrc) {
     return (

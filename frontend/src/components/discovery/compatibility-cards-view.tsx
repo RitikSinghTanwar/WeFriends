@@ -89,27 +89,34 @@ export function CompatibilityCardsView({
     const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card");
 
     cards.forEach((card, i) => {
-      // All cards except the last one get pinned and animated
+      // All cards except the last one get pinned
       if (i < cards.length - 1) {
+        // Pin the card when it reaches the top
         ScrollTrigger.create({
           trigger: card,
-          start: "top 80px",
-          end: () => `+=${card.offsetHeight * (cards.length - i - 1)}`,
+          start: "top 100px",
+          end: () => {
+            const nextCard = cards[i + 1];
+            if (!nextCard) return "+=0";
+            return `top ${nextCard.offsetTop - card.offsetTop - 100}px`;
+          },
           pin: true,
           pinSpacing: false,
           invalidateOnRefresh: true,
         });
 
+        // Scale and rotate animation
         gsap.to(card, {
-          scale: 0.9 - (0.015 * i),
-          rotateX: -5,
+          scale: 0.95,
+          rotateX: -3,
+          opacity: 0.9,
           transformOrigin: "top center",
           ease: "none",
           scrollTrigger: {
             trigger: card,
-            start: "top 80px",
-            end: () => `+=${card.offsetHeight}`,
-            scrub: 0.5,
+            start: "top 100px",
+            end: () => `+=${card.offsetHeight * 0.5}`,
+            scrub: 0.3,
             invalidateOnRefresh: true,
           },
         });
@@ -166,7 +173,7 @@ export function CompatibilityCardsView({
         {compatibilityProfiles.map((profile, index) => (
           <div
             key={profile.userId}
-            className="compatibility-card mb-6 w-full"
+            className="compatibility-card mb-16 w-full"
             style={{ 
               transformStyle: "preserve-3d",
               willChange: "transform"

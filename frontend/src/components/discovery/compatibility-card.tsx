@@ -27,13 +27,13 @@ export interface CompatibilityCardPerson {
   profileHref: string;
 }
 
-// Gradient backgrounds - Match reference (brighter blue tones)
+// Gradient backgrounds - Darker colors
 const GRADIENT_VARIANTS = [
-  "from-[#5B7FDB] to-[#4A6EC9]", // Blue (like reference)
-  "from-[#7B6ED1] to-[#6A5DBF]", // Purple
-  "from-[#E9805D] to-[#D86F4A]", // Orange
-  "from-[#5ECFB1] to-[#4EBF9F]", // Teal
-  "from-[#E6626E] to-[#D5515B]", // Pink
+  "from-[#4A6EC9] to-[#3B5FB8]", // Darker Blue
+  "from-[#6A5DBF] to-[#5B4EAD]", // Darker Purple
+  "from-[#D86F4A] to-[#C95E39]", // Darker Orange
+  "from-[#4EBF9F] to-[#3EAF8F]", // Darker Teal
+  "from-[#D5515B] to-[#C6404A]", // Darker Pink
 ];
 
 // Icon background colors matching the reference
@@ -84,16 +84,13 @@ export function CompatibilityCard({
   const gradientClass = GRADIENT_VARIANTS[index % GRADIENT_VARIANTS.length];
   const { compatibilityScore } = person;
   
-  // Calculate stroke dasharray for circular progress - MUCH SMALLER
-  const radius = 35;
+  // Calculate stroke dasharray for circular progress - smaller circle
+  const radius = 28;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (compatibilityScore.percentage / 100) * circumference;
 
   return (
-    <Link
-      href={person.profileHref}
-      className="group relative block w-full"
-    >
+    <div className="group relative w-full">
       <div
         className={cn(
           "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-5 shadow-2xl",
@@ -102,10 +99,10 @@ export function CompatibilityCard({
         )}
       >
         {/* Content */}
-        <div className="relative z-10 flex flex-col gap-3">
+        <div className="relative z-10 flex flex-col gap-3.5">
           {/* Header: Avatar + Name/Info + Age/Arrow */}
           <div className="flex items-start gap-3">
-            {/* Avatar - Smaller */}
+            {/* Avatar */}
             <div className="relative shrink-0">
               <Avatar
                 src={person.avatarUrl}
@@ -117,12 +114,12 @@ export function CompatibilityCard({
 
             {/* Name and Location */}
             <div className="flex-1 min-w-0 pt-0.5">
-              {/* Name - Smaller text */}
+              {/* Name */}
               <h3 className="text-lg font-bold text-white leading-tight mb-1">
                 {person.displayName}
               </h3>
               
-              {/* Location with pin icon - smaller */}
+              {/* Location with pin icon */}
               <div className="flex items-center gap-1 text-white/85">
                 <svg className="h-3.5 w-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
@@ -133,7 +130,7 @@ export function CompatibilityCard({
               </div>
             </div>
 
-            {/* Age and Arrow - Right side, smaller */}
+            {/* Age and Arrow - Right side */}
             <div className="flex flex-col items-end gap-1.5 shrink-0">
               {person.age && (
                 <span className="inline-flex items-center justify-center min-w-[42px] px-2.5 py-1 text-base font-bold text-white bg-white/25 rounded-lg backdrop-blur-sm">
@@ -150,32 +147,32 @@ export function CompatibilityCard({
             </div>
           </div>
 
-          {/* Bio/Description text - smaller, single line */}
+          {/* Bio/Description text */}
           <p className="text-sm leading-snug text-white/95 line-clamp-1 -mt-0.5">
             {person.bio || compatibilityScore.reason}
           </p>
 
-          {/* Compatibility box - MUCH SMALLER */}
-          <div className="rounded-2xl bg-white/15 backdrop-blur-md p-3.5 border border-white/10">
+          {/* Compatibility box - SMALLER and better aligned */}
+          <div className="rounded-2xl bg-white/15 backdrop-blur-md px-3.5 py-2.5 border border-white/10">
             <div className="flex items-center gap-3">
               {/* Circular progress - SMALLER */}
-              <div className="relative h-[70px] w-[70px] shrink-0">
-                <svg className="h-[70px] w-[70px] -rotate-90 transform">
+              <div className="relative h-14 w-14 shrink-0">
+                <svg className="h-14 w-14 -rotate-90 transform">
                   <circle
-                    cx="35"
-                    cy="35"
+                    cx="28"
+                    cy="28"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="6"
+                    strokeWidth="5"
                     fill="none"
                     className="text-white/15"
                   />
                   <circle
-                    cx="35"
-                    cy="35"
+                    cx="28"
+                    cy="28"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="6"
+                    strokeWidth="5"
                     fill="none"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
@@ -183,27 +180,27 @@ export function CompatibilityCard({
                     className="text-white transition-all duration-700"
                   />
                 </svg>
-                {/* Percentage text - smaller */}
+                {/* Percentage text */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-2xl font-black text-white leading-none">
+                  <span className="text-xl font-black text-white leading-none">
                     {compatibilityScore.percentage}%
                   </span>
                 </div>
               </div>
 
-              {/* Text - Better aligned, smaller */}
+              {/* Text - Better aligned */}
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-bold text-white uppercase tracking-wide mb-1">
+                <div className="text-[11px] font-bold text-white uppercase tracking-wide mb-0.5">
                   Compatible
                 </div>
-                <p className="text-xs text-white/90 leading-snug line-clamp-3">
+                <p className="text-xs text-white/90 leading-snug line-clamp-2">
                   {compatibilityScore.reason}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Shared interests section - SMALLER */}
+          {/* Shared interests section */}
           <div className="flex flex-col gap-2 -mt-0.5">
             <div className="text-[10px] font-bold text-white/85 uppercase tracking-wider">
               Shared Interests
@@ -222,8 +219,16 @@ export function CompatibilityCard({
               ))}
             </div>
           </div>
+
+          {/* Connect Button */}
+          <Link
+            href={person.profileHref}
+            className="w-full flex items-center justify-center px-4 py-2.5 rounded-full bg-white text-[#4A6EC9] font-bold text-sm transition-all hover:scale-105 active:scale-95 shadow-lg mt-1"
+          >
+            Connect
+          </Link>
         </div>
       </div>
-    </Link>
+    </div>
   );
 }

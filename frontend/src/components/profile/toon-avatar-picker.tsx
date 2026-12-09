@@ -95,7 +95,7 @@ export function ToonAvatarPicker({
                 )}
               </div>
               {isSelected && !isPending && (
-                <span className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-xs">
+                <span className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs">
                   <Check className="h-2.5 w-2.5" />
                 </span>
               )}

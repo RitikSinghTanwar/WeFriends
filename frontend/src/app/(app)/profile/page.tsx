@@ -5,14 +5,15 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Briefcase,
   Camera,
   Check,
-  Edit3,
+  Globe,
+  GraduationCap,
   Loader2,
-  LogOut,
-  MapPin,
+  Menu,
+  MessageSquare,
   Settings,
-  Sparkles,
   Trash2,
   User,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import { ProfileOnboardingWizard } from "@/components/profile/profile-onboarding
 import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -53,6 +55,7 @@ function ProfileContent() {
   const onboardingParam = searchParams.get("onboarding") === "1";
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
+  const setDrawerOpen = useUiStore((state) => state.setNavDrawerOpen);
   const logoutMutation = useLogoutMutation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -397,91 +400,90 @@ function ProfileContent() {
         onCancel={handleEditCropCancel}
         onCrop={handleEditCropDone}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">
-          My Profile
-        </h1>
-        <div className="flex items-center gap-2">
-          {profile && !showOnboarding && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowOnboarding(true)}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Setup Guide
-            </Button>
-          )}
+      {/* Top dark hero banner matching Image 2 mockup */}
+      <div className="relative h-36 sm:h-44 w-full bg-gradient-to-br from-[#0d1117] via-[#111827] to-[#1e293b] px-4 pt-4">
+        <div className="mx-auto flex max-w-2xl items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open navigation menu"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+
+          <Link href="/discover" className="text-white">
+            <BrandWordmark className="text-2xl" />
+          </Link>
+
           <Link
             href="/settings"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
+            aria-label="Settings"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20"
           >
             <Settings className="h-4 w-4" />
-            Settings
           </Link>
         </div>
       </div>
 
-      {isLoading ? (
-        <Skeleton className="h-56" />
-      ) : isError || !profile ? (
-        <Card>
-          <CardHeader className="flex flex-row items-center gap-4">
-            <Avatar name="Me" initials="ME" className="h-16 w-16 text-lg" />
-            <div>
-              <Badge variant="warning">
-                {error instanceof ApiError && error.status === 401
-                  ? "Not signed in"
-                  : "Sign in required"}
-              </Badge>
-              <CardTitle className="mt-1.5">Sign in to manage your profile</CardTitle>
+      <div className="relative z-10 -mt-7 flex-1 rounded-t-[28px] bg-[var(--surface)] px-5 pb-28 pt-2">
+        <div className="mx-auto max-w-xl space-y-5">
+          {isLoading ? (
+            <div className="space-y-4 pt-6">
+              <Skeleton className="mx-auto h-24 w-24 rounded-full" />
+              <Skeleton className="mx-auto h-8 w-48" />
+              <Skeleton className="h-32 rounded-2xl" />
             </div>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Link
-              href="/login"
-              className={buttonVariants({ variant: "primary", size: "sm" })}
-            >
-              <User className="h-3.5 w-3.5" />
-              Sign in
-            </Link>
-            <Link
-              href="/register"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              Create account
-            </Link>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {showOnboarding && (
-            <ProfileOnboardingWizard
-              profile={profile}
-              catalog={catalog}
-              onClose={() => setShowOnboarding(false)}
-            />
-          )}
-
-          <Card data-gsap="reveal">
-            <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-4">
+          ) : isError || !profile ? (
+            <div className="pt-6">
+              <Card>
+                <CardHeader className="flex flex-row items-center gap-4">
+                  <Avatar name="Me" initials="ME" className="h-16 w-16 text-lg" />
+                  <div>
+                    <Badge variant="warning">
+                      {error instanceof ApiError && error.status === 401
+                        ? "Not signed in"
+                        : "Sign in required"}
+                    </Badge>
+                    <CardTitle className="mt-1.5">Sign in to manage your profile</CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="flex flex-wrap gap-2">
+                  <Link
+                    href="/login"
+                    className={buttonVariants({ variant: "primary", size: "sm" })}
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    Create account
+                  </Link>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <>
+              {/* Centered Overlapping Avatar */}
+              <div className="-mt-14 flex flex-col items-center text-center">
                 <div className="relative">
                   <Avatar
                     src={profile.avatarUrl}
                     name={profile.displayName}
                     gender={profile.gender}
-                    className="h-20 w-20 text-xl shadow-sm"
+                    className="h-24 w-24 text-2xl ring-4 ring-[var(--surface)] shadow-md"
                   />
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadPhotoMutation.isPending}
-                    aria-label="Upload profile photo"
-                    className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--primary)] shadow-sm hover:bg-[var(--surface-muted)]"
+                    onClick={() => setAvatarPickerOpen(true)}
+                    disabled={avatarBusy}
+                    aria-label="Choose avatar or upload photo"
+                    className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--surface)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition hover:scale-105"
                   >
-                    {uploadPhotoMutation.isPending ? (
+                    {avatarBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Camera className="h-3.5 w-3.5" />
@@ -496,104 +498,122 @@ function ProfileContent() {
                   />
                 </div>
 
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-xl">
-                      {profile.displayName}
-                      {profile.showAge ? `, ${profile.age}` : ""}
-                    </CardTitle>
-                    <Badge variant="outline">
-                      {profile.privacySettings.profileVisibility}
-                    </Badge>
-                  </div>
-                  {(profile.city || profile.areaLabel) && (
-                    <p className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
-                      <MapPin className="h-3.5 w-3.5 text-[var(--primary)]" />
-                      {[profile.areaLabel, profile.city].filter(Boolean).join(", ")}
-                    </p>
-                  )}
-                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    @{profile.username}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setAvatarPickerOpen(true)}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Choose Avatar
-                </Button>
-                <Button type="button" variant="primary" size="sm" onClick={openEditModal}>
-                  <Edit3 className="h-3.5 w-3.5" />
-                  Edit Profile
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => logoutMutation.mutate()}
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Sign out
-                </Button>
-              </div>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-              <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">
-                {profile.bio || "Add a short bio so nearby people know what you enjoy."}
-              </p>
-
-              <div className="grid gap-3 text-xs text-[var(--muted-foreground)] sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <span className="font-semibold text-[var(--foreground)]">Gender: </span>
-                  {profile.gender || "Not set"}
-                </div>
-                <div>
-                  <span className="font-semibold text-[var(--foreground)]">Profession: </span>
-                  {profile.profession || "Not set"}
-                </div>
-                <div>
-                  <span className="font-semibold text-[var(--foreground)]">Education: </span>
-                  {profile.education || "Not set"}
-                </div>
-                <div>
-                  <span className="font-semibold text-[var(--foreground)]">Languages: </span>
-                  {profile.languages.length > 0 ? profile.languages.join(", ") : "Not set"}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Sparkles className="h-4 w-4 text-[var(--primary)]" />
-                My Interests ({profile.interests.length})
-              </CardTitle>
-              <Button type="button" variant="secondary" size="sm" onClick={openInterestsModal}>
-                Manage Interests
-              </Button>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {profile.interests.length === 0 ? (
-                <p className="text-xs text-[var(--muted-foreground)]">
-                  No interests selected yet. Pick interests to improve nearby matching.
+                <h1 className="mt-3 text-xl font-bold tracking-tight text-[var(--foreground)]">
+                  {profile.displayName}
+                  {profile.showAge ? `, ${profile.age}` : ""}
+                </h1>
+                <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                  @{profile.username}
+                  {(profile.areaLabel || profile.city) &&
+                    ` • ${[profile.areaLabel, profile.city].filter(Boolean).join(", ")}`}
                 </p>
-              ) : (
-                profile.interests.map((interest) => (
-                  <Badge key={interest.id}>{interest.name}</Badge>
-                ))
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-1 text-[11px] font-medium text-[var(--foreground)]">
+                  <Globe className="h-3 w-3 text-[var(--muted-foreground)]" />
+                  {profile.privacySettings.profileVisibility.replace("_", " • ")}
+                </span>
+
+                <div className="mt-4 grid w-full max-w-sm grid-cols-2 gap-2.5">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    onClick={openEditModal}
+                    className="h-10 rounded-full text-xs font-semibold"
+                  >
+                    Edit Profile
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setShowOnboarding(true)}
+                    className="h-10 rounded-full text-xs font-semibold"
+                  >
+                    Setup Guide
+                  </Button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => logoutMutation.mutate()}
+                  className="mt-3 text-xs font-medium text-[var(--muted-foreground)] transition hover:text-[var(--foreground)]"
+                >
+                  Sign out
+                </button>
+              </div>
+
+              {showOnboarding && (
+                <ProfileOnboardingWizard
+                  profile={profile}
+                  catalog={catalog}
+                  onClose={() => setShowOnboarding(false)}
+                />
               )}
-            </CardContent>
-          </Card>
-        </>
-      )}
+
+              {/* Bio box */}
+              <div className="rounded-2xl bg-[var(--surface-muted)] p-4 text-sm leading-relaxed text-[var(--foreground)]">
+                {profile.bio || "Add a short bio so nearby people know what you enjoy."}
+              </div>
+
+              {/* 2-col metadata grid matching Image 2 */}
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 px-1 text-xs text-[var(--muted-foreground)]">
+                <div className="flex items-center gap-2 truncate">
+                  <User className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{profile.gender || "Not set"}</span>
+                </div>
+                <div className="flex items-center gap-2 truncate">
+                  <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{profile.profession || "Not set"}</span>
+                </div>
+                <div className="flex items-center gap-2 truncate">
+                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    {profile.education ? profile.education : "Education: Not set"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 truncate">
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    {profile.languages.length > 0 ? profile.languages.join(", ") : "Not set"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Interests section matching Image 2 */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-[var(--foreground)]">
+                    My Interests ({profile.interests.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={openInterestsModal}
+                    className="text-xs font-medium text-[var(--muted-foreground)] underline underline-offset-4 hover:text-[var(--foreground)]"
+                  >
+                    Manage
+                  </button>
+                </div>
+                {profile.interests.length === 0 ? (
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    No interests selected yet. Tap Manage to pick interests.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {profile.interests.map((interest) => (
+                      <span
+                        key={interest.id}
+                        className="rounded-full bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-medium text-[var(--foreground)]"
+                      >
+                        {interest.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
       {/* Edit Profile Modal */}
       <Modal
@@ -632,7 +652,7 @@ function ProfileContent() {
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-medium transition",
                     gender.trim().toLowerCase() === opt.toLowerCase()
-                      ? "bg-[var(--primary)] text-white"
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                       : "bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   )}
                 >
@@ -726,7 +746,7 @@ function ProfileContent() {
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition",
                     selected
-                      ? "bg-[var(--primary)] text-white"
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                       : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]"
                   )}
                 >

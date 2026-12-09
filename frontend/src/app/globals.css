@@ -4,19 +4,19 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f6f5ff;
-  --foreground: #251f47;
+  --background: #ffffff;
+  --foreground: #111111;
   --surface: #ffffff;
-  --surface-muted: #eeebff;
-  --primary: #7c5dfa;
-  --primary-hover: #6a48f5;
+  --surface-muted: #f4f4f6;
+  --primary: #111111;
+  --primary-hover: #262626;
   --primary-foreground: #ffffff;
-  --border: #e4dffb;
-  --muted-foreground: #5f5a7a;
+  --border: #e6e7eb;
+  --muted-foreground: #6b7280;
   --success: #16a34a;
   --success-surface: #dcfce7;
   --danger: #e11d48;
-  --radius-card: 1.25rem;
+  --radius-card: 1.5rem;
   --radius-pill: 9999px;
   --font-sans-stack: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-mono-stack: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -24,14 +24,14 @@
 
 .dark {
   color-scheme: dark;
-  --background: #000000;
-  --foreground: #f4f4f6;
-  --surface: #09090b;
-  --surface-muted: #141418;
-  --primary: #8b6eff;
-  --primary-hover: #7c5dfa;
-  --primary-foreground: #ffffff;
-  --border: #202026;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --surface: #111114;
+  --surface-muted: #1b1b20;
+  --primary: #fafafa;
+  --primary-hover: #e4e4e7;
+  --primary-foreground: #111111;
+  --border: #27272c;
   --muted-foreground: #a1a1aa;
   --success: #22c55e;
   --success-surface: #092217;

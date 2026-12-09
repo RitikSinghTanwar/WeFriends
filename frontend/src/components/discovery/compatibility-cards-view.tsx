@@ -1,8 +1,6 @@
 "use client";
 
-import { useMemo, useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useMemo } from "react";
 import { Sparkles } from "lucide-react";
 import {
   CompatibilityCard,
@@ -10,13 +8,8 @@ import {
 } from "./compatibility-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { calculateCompatibilityScore } from "@/lib/compatibility";
-import type { NearbyCardDto } from "@/services/discovery";
+import type { NearbyCardDto, ProfileReactionType } from "@/services/discovery";
 import { userProfileHref } from "@/lib/api-client";
-
-// Register GSAP plugins
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
 
 export interface CompatibilityCardsViewProps {
   profiles: NearbyCardDto[];
@@ -26,28 +19,49 @@ export interface CompatibilityCardsViewProps {
     availabilityStatus?: string | null;
     profession?: string | null;
   };
+  friendIds?: Set<string>;
+  sentTargetIds?: Set<string>;
+  receivedRequestByUserId?: Map<string, string>;
+  connectPendingUserId?: string | null;
+  messagePendingUserId?: string | null;
+  onConnect?: (person: CompatibilityCardPerson) => void;
+  onMessage?: (person: CompatibilityCardPerson) => void;
+  onReact?: (
+    person: CompatibilityCardPerson,
+    reaction: ProfileReactionType
+  ) => void;
   isLoading?: boolean;
 }
 
 export function CompatibilityCardsView({
   profiles,
   currentUserProfile,
+  friendIds,
+  sentTargetIds,
+  receivedRequestByUserId,
+  connectPendingUserId,
+  messagePendingUserId,
+  onConnect,
+  onMessage,
+  onReact,
   isLoading = false,
 }: CompatibilityCardsViewProps) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  // Calculate compatibility scores and sort by highest compatibility
   const compatibilityProfiles: CompatibilityCardPerson[] = useMemo(() => {
-    if (!currentUserProfile) return [];
+    const baseSelf = currentUserProfile ?? {
+      interests: [],
+      bio: null,
+      availabilityStatus: null,
+      profession: null,
+    };
 
     return profiles
       .map((profile) => {
         const compatibilityScore = calculateCompatibilityScore(
           {
-            interests: currentUserProfile.interests,
-            bio: currentUserProfile.bio,
-            availabilityStatus: currentUserProfile.availabilityStatus,
-            profession: currentUserProfile.profession,
+            interests: baseSelf.interests,
+            bio: baseSelf.bio,
+            availabilityStatus: baseSelf.availabilityStatus,
+            profession: baseSelf.profession,
             distanceKm: 0,
           },
           {
@@ -73,45 +87,29 @@ export function CompatibilityCardsView({
           profession: profile.profession,
           compatibilityScore,
           profileHref: userProfileHref(profile.userId),
+          isFriend: profile.isFriend || Boolean(friendIds?.has(profile.userId)),
+          hasPendingRequest: Boolean(sentTargetIds?.has(profile.userId)),
+          hasIncomingRequest: Boolean(receivedRequestByUserId?.has(profile.userId)),
+          viewerReaction: profile.viewerReaction ?? null,
         };
       })
-      .sort((a, b) => b.compatibilityScore.percentage - a.compatibilityScore.percentage);
-  }, [profiles, currentUserProfile]);
-
-  // Initialize GSAP ScrollTrigger animations
-  useEffect(() => {
-    if (typeof window === "undefined" || !wrapperRef.current || compatibilityProfiles.length === 0) return;
-    
-    // Clear any existing triggers
-    ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
-
-    const ctx = gsap.context(() => {
-      const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card-item");
-      
-      cards.forEach((card, i) => {
-        if (i < cards.length - 1) {
-          ScrollTrigger.create({
-            trigger: card,
-            start: "top 80px",
-            end: "bottom 80px",
-            pin: true,
-            pinSpacing: false,
-            scrub: true,
-          });
-        }
-      });
-    }, wrapperRef);
-
-    return () => {
-      ctx.revert();
-    };
-  }, [compatibilityProfiles]);
+      .sort(
+        (a, b) =>
+          b.compatibilityScore.percentage - a.compatibilityScore.percentage
+      );
+  }, [
+    profiles,
+    currentUserProfile,
+    friendIds,
+    sentTargetIds,
+    receivedRequestByUserId,
+  ]);
 
   if (isLoading) {
     return (
-      <div className="flex h-full items-center justify-center">
+      <div className="flex py-16 items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-[var(--border)] border-t-[var(--primary)]" />
+          <div className="h-10 w-10 animate-spin rounded-full border-3 border-[var(--border)] border-t-[var(--primary)]" />
           <p className="text-sm text-[var(--muted-foreground)]">
             Calculating compatibility...
           </p>
@@ -131,20 +129,28 @@ export function CompatibilityCardsView({
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto overflow-x-hidden">
-      {/* Cards container */}
-      <div ref={wrapperRef} className="cards-container relative w-full" style={{ paddingTop: "80px", paddingBottom: "100vh" }}>
-        {/* Stacked cards with GSAP ScrollTrigger */}
-        <div className="mx-auto w-full max-w-md px-4">
-          {compatibilityProfiles.map((profile, index) => (
-            <div
-              key={profile.userId}
-              className="compatibility-card-item relative w-full mb-6"
-            >
-              <CompatibilityCard person={profile} index={index} />
-            </div>
-          ))}
-        </div>
+    <div className="w-full space-y-3 pb-4">
+      <p className="px-1 text-xs font-medium text-[var(--muted-foreground)]">
+        {compatibilityProfiles.length}{" "}
+        {compatibilityProfiles.length === 1
+          ? "potential connection"
+          : "potential connections"}{" "}
+        • Sorted by compatibility
+      </p>
+
+      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-2">
+        {compatibilityProfiles.map((profile, index) => (
+          <CompatibilityCard
+            key={profile.userId}
+            person={profile}
+            index={index}
+            connectBusy={connectPendingUserId === profile.userId}
+            messageBusy={messagePendingUserId === profile.userId}
+            onConnect={onConnect}
+            onMessage={onMessage}
+            onReact={onReact}
+          />
+        ))}
       </div>
     </div>
   );

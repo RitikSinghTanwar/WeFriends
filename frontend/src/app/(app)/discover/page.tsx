@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -30,11 +31,9 @@ const NearbyMap = dynamic(
     ),
   }
 );
-import {
-  ProfileCardStack,
-  type StackProfileCardItem,
-} from "@/components/discovery/profile-card-stack";
+import { type StackProfileCardItem } from "@/components/discovery/profile-card-stack";
 import { CompatibilityCardsView } from "@/components/discovery/compatibility-cards-view";
+import { StoryBar } from "@/components/stories/story-bar";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -49,6 +48,7 @@ import {
 } from "@/hooks/use-foreground-location";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { startOrGetConversation } from "@/services/chat";
 import {
   fetchNearbyCards,
   fetchNearbyMap,
@@ -91,6 +91,7 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 }
 
 export default function DiscoverPage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const discoveryView = useUiStore((state) => state.discoveryView);
   const setDiscoveryView = useUiStore((state) => state.setDiscoveryView);
@@ -283,6 +284,21 @@ export default function DiscoverPage() {
     },
   });
 
+  const messageUserMutation = useMutation({
+    mutationFn: (person: { userId: string; displayName: string }) =>
+      startOrGetConversation(person.userId),
+    onSuccess: (conv) => {
+      router.push(`/chats?conversationId=${conv.id}`);
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Cannot open chat",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
   const quickChips = useMemo(() => {
     const names = catalog.map((i) => i.name);
     const source =
@@ -467,10 +483,8 @@ export default function DiscoverPage() {
           onClick={() => setRadiusMenuOpen((v) => !v)}
           data-testid="radius-dropdown-trigger"
           className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm backdrop-blur-md transition active:scale-95",
-            isGlobalScope
-              ? "border-[var(--primary)]/40 bg-[var(--primary)]/15 text-[var(--primary)]"
-              : "border-[var(--border)] bg-[var(--surface-muted)]/95 text-[var(--foreground)] hover:bg-[var(--surface)]"
+            "inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition active:scale-95",
+            "bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]"
           )}
         >
           {isGlobalScope && <Globe2 className="h-3.5 w-3.5" />}
@@ -478,7 +492,7 @@ export default function DiscoverPage() {
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
         {radiusMenuOpen && (
-          <div className="absolute left-0 top-9 z-40 flex min-w-[120px] flex-col gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
+          <div className="absolute left-0 top-9 z-40 flex min-w-[128px] flex-col gap-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-xl backdrop-blur-md">
             {RADIUS_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -490,7 +504,7 @@ export default function DiscoverPage() {
                 className={cn(
                   "flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium whitespace-nowrap transition",
                   radiusKm === opt.value
-                    ? "bg-[var(--primary)] text-white"
+                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                     : "text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
                 )}
               >
@@ -508,12 +522,12 @@ export default function DiscoverPage() {
         onClick={() => setDiscoveryView(discoveryView === "map" ? "cards" : "map")}
         aria-label={discoveryView === "map" ? "Switch to Cards" : "Switch to Map"}
         data-testid="toggle-discovery-view"
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-sm backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface)]"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-2xs transition active:scale-95 hover:bg-[#e8eaef] dark:hover:bg-[var(--border)]"
       >
         {discoveryView === "map" ? (
-          <><LayoutGrid className="h-3.5 w-3.5 text-[var(--primary)]" />Cards</>
+          <><LayoutGrid className="h-3.5 w-3.5" />Cards</>
         ) : (
-          <><MapIcon className="h-3.5 w-3.5 text-[var(--primary)]" />Map</>
+          <><MapIcon className="h-3.5 w-3.5" />Map</>
         )}
       </button>
 
@@ -526,10 +540,10 @@ export default function DiscoverPage() {
               type="button"
               onClick={() => setSelectedInterest(active ? "All" : chip)}
               className={cn(
-                "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur-md transition active:scale-95",
+                "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium shadow-2xs transition active:scale-95",
                 active
-                  ? "border-emerald-200 bg-[#dcfce7]/95 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-200"
-                  : "border-[var(--border)] bg-[var(--surface-muted)]/90 text-[var(--foreground)] hover:bg-[var(--surface)]"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                  : "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[#e8eaef] dark:hover:bg-[var(--border)]"
               )}
             >
               {chipDisplayName(chip)}
@@ -788,27 +802,35 @@ export default function DiscoverPage() {
   // Cards Stack View
   return (
     <div className="flex flex-col gap-3">
+      {/* Horizontal 24-hour Stories tray */}
+      <StoryBar
+        myName={myProfile?.displayName ?? currentUser?.fullName ?? "Me"}
+        myAvatarUrl={myProfile?.avatarUrl}
+        myGender={myProfile?.gender}
+        isAuthenticated={isAuthenticated}
+      />
+
       {/* Sticky full-screen-width search & filter chip header */}
       <div
         data-testid="sticky-discover-filter-header"
-        className="sticky top-14 z-20 -mt-4 w-screen ml-[calc(50%-50vw)] border-b border-[var(--border)]/80 bg-[var(--background)]/95 px-3 py-2.5 shadow-xs backdrop-blur-md sm:-mt-5 sm:px-6"
+        className="sticky top-14 z-20 w-screen ml-[calc(50%-50vw)] border-b border-[var(--border)]/70 bg-[var(--background)]/95 px-3 py-2.5 backdrop-blur-md sm:px-6"
       >
-        <div className="flex flex-col gap-2.5">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2.5">
           <div className="flex w-full items-center gap-2">
             <div className="relative flex flex-1 items-center">
-              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400" />
+              <Search className="pointer-events-none absolute left-4 h-4 w-4 text-[var(--muted-foreground)]" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search city, area, or interests..."
-                className="rounded-full bg-[var(--surface)] pl-10 pr-12 shadow-xs"
+                className="h-10 rounded-full border-transparent bg-[var(--surface-muted)] pl-10 pr-12 shadow-none"
                 aria-label="Search area or interests"
               />
               <button
                 type="button"
                 onClick={() => setFilterOpen(true)}
                 aria-label="Open discovery filters"
-                className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)]"
+                className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
@@ -852,10 +874,9 @@ export default function DiscoverPage() {
             }
           />
         ) : nearbyCardsQuery.isLoading ? (
-          <div className="mx-auto w-full max-w-md space-y-4 px-4 py-4">
-            <Skeleton className="h-48 rounded-3xl" />
-            <Skeleton className="h-48 rounded-3xl" />
-            <Skeleton className="h-48 rounded-3xl" />
+          <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-4 py-2 md:grid-cols-2">
+            <Skeleton className="h-72 rounded-[26px]" />
+            <Skeleton className="h-72 rounded-[26px]" />
           </div>
         ) : liveStackItems.length === 0 ? (
           <EmptyState
@@ -891,6 +912,26 @@ export default function DiscoverPage() {
                     profession: myProfile.profession,
                   }
                 : undefined
+            }
+            friendIds={friendIds}
+            sentTargetIds={sentTargetIds}
+            receivedRequestByUserId={receivedRequestByUserId}
+            connectPendingUserId={
+              connectMutation.isPending ? connectMutation.variables?.userId : null
+            }
+            messagePendingUserId={
+              messageUserMutation.isPending
+                ? messageUserMutation.variables?.userId
+                : null
+            }
+            onConnect={(person) => connectMutation.mutate(person)}
+            onMessage={(person) => messageUserMutation.mutate(person)}
+            onReact={(person, reaction) =>
+              reactionMutation.mutate({
+                targetUserId: person.userId,
+                displayName: person.displayName,
+                reaction,
+              })
             }
             isLoading={nearbyCardsQuery.isLoading}
           />
@@ -953,6 +994,8 @@ export default function DiscoverPage() {
             availabilityStatus: "Free on weekends",
             profession: "Software Developer",
           }}
+          onConnect={(person) => handlePreviewConnect(person)}
+          onMessage={(person) => handlePreviewConnect(person)}
           isLoading={false}
         />
       )}
@@ -1005,7 +1048,7 @@ function DiscoveryFilterModal({
               className={cn(
                 "rounded-full px-3 py-1 text-xs font-medium transition",
                 discoveryView === "map"
-                  ? "bg-[var(--primary)] text-white"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                   : "text-[var(--muted-foreground)]"
               )}
             >
@@ -1017,7 +1060,7 @@ function DiscoveryFilterModal({
               className={cn(
                 "rounded-full px-3 py-1 text-xs font-medium transition",
                 discoveryView === "cards"
-                  ? "bg-[var(--primary)] text-white"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                   : "text-[var(--muted-foreground)]"
               )}
             >
@@ -1029,7 +1072,7 @@ function DiscoveryFilterModal({
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs font-medium">
             <span>Distance scope</span>
-            <span className="text-[var(--primary)]">{formatRadiusLabel(radiusKm)}</span>
+            <span className="text-[var(--foreground)] font-semibold">{formatRadiusLabel(radiusKm)}</span>
           </div>
           <div className="mb-2.5 flex flex-wrap gap-1.5">
             {RADIUS_OPTIONS.map((opt) => (
@@ -1040,7 +1083,7 @@ function DiscoveryFilterModal({
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-medium transition",
                   radiusKm === opt.value
-                    ? "bg-[var(--primary)] text-white"
+                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                     : "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--border)]"
                 )}
               >
@@ -1071,8 +1114,8 @@ function DiscoveryFilterModal({
                 className={cn(
                   "rounded-full px-3 py-1 text-xs font-medium transition",
                   selectedInterest === interest
-                    ? "bg-[var(--primary)] text-white"
-                    : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]"
+                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                    : "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--border)]"
                 )}
               >
                 {interest}

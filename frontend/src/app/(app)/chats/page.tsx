@@ -197,10 +197,10 @@ function ChatMessageBubble({
       >
         <div
           className={cn(
-            "min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
+            "min-w-0 rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs transition",
             isMine
-              ? "rounded-br-sm bg-[var(--primary)] text-white"
-              : "rounded-bl-sm border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]",
+              ? "rounded-br-sm bg-[var(--primary)] text-[var(--primary-foreground)]"
+              : "rounded-bl-sm border border-[var(--border)]/70 bg-[var(--surface-muted)] text-[var(--foreground)]",
             highlighted && "ring-2 ring-amber-400 ring-offset-2"
           )}
         >
@@ -211,8 +211,8 @@ function ChatMessageBubble({
               className={cn(
                 "mb-1.5 block w-full rounded-xl border-l-2 px-2.5 py-1.5 text-left text-xs transition",
                 isMine
-                  ? "border-white/75 bg-white/15 text-white/95 hover:bg-white/25"
-                  : "border-[var(--primary)] bg-[var(--surface-muted)]/60 text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                  ? "border-current/60 bg-white/15 opacity-95 hover:bg-white/25"
+                  : "border-[var(--primary)] bg-[var(--surface)]/80 text-[var(--foreground)] hover:bg-[var(--surface)]"
               )}
             >
               <p className="font-semibold text-[11px] opacity-90">
@@ -227,12 +227,12 @@ function ChatMessageBubble({
           {/* Timestamp inline at bottom-right of bubble */}
           <div className={cn(
             "mt-0.5 flex items-center justify-end gap-1 text-[10px]",
-            isMine ? "text-white/70" : "text-[var(--muted-foreground)]"
+            isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
           )}>
             <span>{formatShortTime(msg.createdAt)}</span>
             {isMine &&
               (msg.status === "READ" ? (
-                <CheckCheck className="h-3 w-3 text-white/90" />
+                <CheckCheck className="h-3 w-3 opacity-90" />
               ) : msg.status === "DELIVERED" ? (
                 <CheckCheck className="h-3 w-3" />
               ) : (
@@ -1046,24 +1046,24 @@ function ChatsWorkspace() {
           </div>
 
           <div className="relative shrink-0">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search chats..."
-              className="h-9 rounded-full pl-9 text-xs"
+              className="h-9 rounded-full border-transparent bg-[var(--surface-muted)] pl-9 text-xs"
             />
           </div>
 
-          <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-1">
+          <div className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-[var(--surface-muted)] p-1">
             <button
               type="button"
               onClick={() => setInboxTab("chats")}
               data-testid="inbox-tab-chats"
               className={cn(
-                "rounded-lg px-2.5 py-1.5 text-xs font-semibold transition",
+                "rounded-full px-2.5 py-1.5 text-xs font-semibold transition",
                 inboxTab === "chats"
-                  ? "bg-[var(--surface)] text-[var(--foreground)] shadow-xs"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs"
                   : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
               )}
             >
@@ -1074,15 +1074,15 @@ function ChatsWorkspace() {
               onClick={() => setInboxTab("requests")}
               data-testid="inbox-tab-requests"
               className={cn(
-                "inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition",
+                "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition",
                 inboxTab === "requests"
-                  ? "bg-[var(--surface)] text-[var(--foreground)] shadow-xs"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs"
                   : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
               )}
             >
               <span>Requests</span>
               {incomingRequests.length > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-white">
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--surface)] px-1 text-[10px] font-bold text-[var(--foreground)]">
                   {incomingRequests.length}
                 </span>
               )}
@@ -1174,7 +1174,7 @@ function ChatsWorkspace() {
                           </p>
                         )}
                         {conv.unreadCount > 0 && (
-                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-bold text-white">
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-bold text-[var(--primary-foreground)]">
                             {conv.unreadCount}
                           </span>
                         )}
@@ -1205,13 +1205,13 @@ function ChatsWorkspace() {
           ) : (
             <>
               {/* Thread Header — sticky so keyboard never pushes it off screen */}
-              <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)]/80 bg-[var(--surface)] px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
                     aria-label="Back to conversations"
                     onClick={() => selectConversation(null)}
-                    className="shrink-0 rounded-full p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] md:hidden"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] md:hidden"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -1224,7 +1224,7 @@ function ChatsWorkspace() {
                         src={activeConversation.peer.avatarUrl}
                         name={activeConversation.peer.displayName}
                         gender={activeConversation.peer.gender}
-                        className="h-9 w-9 text-xs ring-0"
+                        className="h-10 w-10 text-xs ring-0"
                       />
                       {activeConversation.peer.online && (
                         <span
@@ -1234,29 +1234,31 @@ function ChatsWorkspace() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[var(--foreground)]">
+                      <p className="truncate text-sm font-bold text-[var(--foreground)]">
                         {activeConversation.peer.displayName}
                       </p>
-                      {peerTyping && (
+                      {peerTyping ? (
                         <p className="text-[11px] text-[var(--muted-foreground)]">
-                          <span className="inline-flex items-center gap-1 font-medium text-[var(--primary)]">
+                          <span className="inline-flex items-center gap-1 font-medium text-[var(--foreground)]">
                             <span>typing</span>
                             <TypingDots size="sm" />
                           </span>
                         </p>
-                      )}
+                      ) : activeConversation.peer.online ? (
+                        <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                          Active now
+                        </p>
+                      ) : null}
                     </div>
                   </Link>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {canCallActivePeer && (
                     <>
-                      <Button
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-9 w-9 rounded-xl p-0"
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
                         aria-label="Start audio call"
                         title="Audio call"
                         onClick={() =>
@@ -1267,13 +1269,11 @@ function ChatsWorkspace() {
                           })
                         }
                       >
-                        <Phone className="h-4 w-4 text-[var(--primary)]" />
-                      </Button>
-                      <Button
+                        <Phone className="h-4 w-4" />
+                      </button>
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-9 w-9 rounded-xl p-0"
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
                         aria-label="Start video call"
                         title="Video call"
                         onClick={() =>
@@ -1284,15 +1284,10 @@ function ChatsWorkspace() {
                           })
                         }
                       >
-                        <Video className="h-4 w-4 text-[var(--primary)]" />
-                      </Button>
-                      <span
-                        aria-hidden="true"
-                        className="mx-0.5 h-5 w-px bg-[var(--border)]"
-                      />
+                        <Video className="h-4 w-4" />
+                      </button>
                     </>
                   )}
-
                 </div>
               </div>
 
@@ -1301,7 +1296,7 @@ function ChatsWorkspace() {
                 <div
                   ref={messagesContainerRef}
                   onScroll={handleMessagesScroll}
-                  className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain bg-[var(--surface-muted)]/25 p-4"
+                  className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain bg-[var(--background)] p-4"
                 >
                   {messagesQuery.hasNextPage && (
                     <div className="flex justify-center pb-2">
@@ -1506,15 +1501,17 @@ function ChatsWorkspace() {
                             ? "Write a reply..."
                             : isOutgoingPendingRequest
                               ? "Write your 1st message request..."
-                              : "Write a message... (swipe right on any message to reply)"
+                              : "Write a message..."
                         }
                         maxLength={2000}
-                        className="h-10 rounded-full"
+                        className="h-11 rounded-full border-transparent bg-[var(--surface-muted)] px-4"
                       />
                       <Button
                         type="submit"
-                        size="sm"
+                        size="icon"
                         disabled={!draft.trim() || restSendMutation.isPending}
+                        aria-label="Send message"
+                        className="h-10 w-10 shrink-0 rounded-full p-0"
                       >
                         <Send className="h-4 w-4" />
                       </Button>

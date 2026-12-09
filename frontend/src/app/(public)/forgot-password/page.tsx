@@ -193,7 +193,7 @@ export default function ForgotPasswordPage() {
                 <div
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                     step === s
-                      ? "bg-[var(--primary)] text-white"
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                       : (step === "otp" && i === 0) ||
                         (step === "password" && i <= 1) ||
                         step === "done"

@@ -6,13 +6,12 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
+  ChevronLeft,
   Clock,
   Flag,
   Lock,
-  MapPin,
-  MessageCircle,
+  MoreHorizontal,
   ShieldAlert,
-  Sparkles,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -22,9 +21,8 @@ import {
 import { ReportModal } from "@/components/safety/report-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { PostCard } from "@/components/feed/post-card";
-import { Badge } from "@/components/ui/badge";
+import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,6 +54,7 @@ export function UserProfileClient() {
   const [confirmUnfriendOpen, setConfirmUnfriendOpen] = useState(false);
   const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const {
     data: profile,
@@ -259,185 +258,150 @@ export function UserProfileClient() {
     unfriendMutation.isPending;
 
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
+    <div className="flex min-h-screen flex-col bg-[var(--surface)]">
+      {/* Top dark hero banner matching Image 4 mockup */}
+      <div className="relative h-32 sm:h-40 w-full bg-gradient-to-br from-[#0d1117] via-[#111827] to-[#1e293b] px-4 pt-4">
+        <div className="mx-auto flex max-w-2xl items-center justify-between">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            aria-label="Go back"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+
+          <Link href="/discover" className="text-white">
+            <BrandWordmark className="text-2xl" />
+          </Link>
+
+          <div className="relative">
+            {relStatus !== "SELF" && (
+              <button
+                type="button"
+                aria-label="Profile options"
+                onClick={() => setMenuOpen((v) => !v)}
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            )}
+            {menuOpen && (
+              <div className="absolute right-0 top-12 z-30 min-w-[160px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl">
+                {relStatus === "FRIENDS" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmUnfriendOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                  >
+                    <UserMinus className="h-3.5 w-3.5" />
+                    Unfriend
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setReportOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  Report user
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmBlockOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Block user
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Rounded overlapping white sheet */}
+      <div className="relative z-10 -mt-6 flex-1 rounded-t-[28px] bg-[var(--surface)] px-5 pb-28 pt-3">
+        <div className="mx-auto max-w-xl space-y-5">
+          <div className="mx-auto h-1 w-9 rounded-full bg-[var(--border)]" />
+
+          <div className="flex flex-col items-center text-center">
             <Avatar
               src={profile.avatarUrl}
               name={profile.displayName}
               gender={profile.gender}
-              className="h-20 w-20 text-xl shadow-sm"
+              className="h-24 w-24 text-2xl ring-2 ring-[var(--border)] shadow-md"
             />
-
-            <div>
-              <CardTitle className="text-2xl">
-                {profile.displayName}
-                {profile.age != null ? `, ${profile.age}` : ""}
-              </CardTitle>
-              {profile.gender && (
-                <p className="mt-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-                  {profile.gender}
-                </p>
-              )}
-              {(profile.areaLabel || profile.city) && (
-                <p className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
-                  <MapPin className="h-3.5 w-3.5 text-[var(--primary)]" />
-                  {[profile.areaLabel, profile.city].filter(Boolean).join(", ")}
-                </p>
-              )}
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-                <Users className="h-3.5 w-3.5 text-[var(--primary)]" />
-                {profile.mutualFriendsCount} mutual friends
-              </p>
-            </div>
+            <h1 className="mt-3 text-xl font-bold tracking-tight text-[var(--foreground)]">
+              {profile.displayName}
+              {profile.age != null ? `, ${profile.age}` : ""}
+            </h1>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              {[
+                [profile.areaLabel, profile.city].filter(Boolean).join(", "),
+                profile.gender,
+                `${profile.mutualFriendsCount} mutual friends`,
+              ]
+                .filter(Boolean)
+                .join(" • ")}
+            </p>
           </div>
 
-          {relStatus !== "SELF" && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={actionBusy || messageMutation.isPending}
-                onClick={() => messageMutation.mutate()}
-              >
-                <MessageCircle className="h-3.5 w-3.5" />
-                Message
-              </Button>
-              {relStatus === "FRIENDS" && (
-                <>
-                  <Badge variant="success">
-                    <UserCheck className="h-3.5 w-3.5" />
-                    Friends
-                  </Badge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() => setConfirmUnfriendOpen(true)}
-                  >
-                    <UserMinus className="h-3.5 w-3.5" />
-                    Unfriend
-                  </Button>
-                </>
-              )}
-
-              {relStatus === "REQUEST_SENT" && pendingReqId && (
-                <>
-                  <Badge variant="neutral">
-                    <Clock className="h-3.5 w-3.5" />
-                    Request Sent
-                  </Badge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() => cancelMutation.mutate(pendingReqId)}
-                  >
-                    Cancel Request
-                  </Button>
-                </>
-              )}
-
-              {relStatus === "REQUEST_RECEIVED" && pendingReqId && (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() => acceptMutation.mutate(pendingReqId)}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    Accept Request
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={actionBusy}
-                    onClick={() => rejectMutation.mutate(pendingReqId)}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Decline
-                  </Button>
-                </>
-              )}
-
-              {relStatus === "NONE" && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={actionBusy}
-                  onClick={() => sendMutation.mutate()}
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Connect
-                </Button>
-              )}
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Report user"
-                onClick={() => setReportOpen(true)}
-              >
-                <Flag className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Block user"
-                onClick={() => setConfirmBlockOpen(true)}
-              >
-                <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
-              </Button>
-            </div>
-          )}
-        </CardHeader>
-
-        <CardContent className="space-y-4">
           {profile.bio && (
-            <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">
+            <div className="rounded-2xl bg-[var(--surface-muted)] p-4 text-sm leading-relaxed text-[var(--foreground)]">
               {profile.bio}
-            </p>
+            </div>
           )}
 
           {profile.sharedInterests.length > 0 && (
-            <div>
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)]">
-                <Sparkles className="h-3.5 w-3.5" />
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[var(--foreground)]">
                 Shared Interests ({profile.sharedInterests.length})
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {profile.sharedInterests.map((interest) => (
-                  <Badge key={interest.id}>{interest.name}</Badge>
+                  <span
+                    key={interest.id}
+                    className="rounded-full bg-[var(--primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--primary-foreground)]"
+                  >
+                    {interest.name}
+                  </span>
                 ))}
               </div>
             </div>
           )}
 
-          <div>
-            <p className="mb-2 text-xs font-semibold text-[var(--foreground)]">
-              All Interests
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {profile.interests.map((interest) => (
-                <Badge key={interest.id} variant="outline">
-                  {interest.name}
-                </Badge>
-              ))}
+          {profile.interests.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[var(--foreground)]">
+                All Interests
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {profile.interests.map((interest) => (
+                  <span
+                    key={interest.id}
+                    className="rounded-full bg-[var(--surface-muted)] px-3.5 py-1.5 text-xs font-medium text-[var(--foreground)]"
+                  >
+                    {interest.name}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {mutualFriendsQuery.data && mutualFriendsQuery.data.length > 0 && (
-            <div>
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
-                <Users className="h-3.5 w-3.5 text-[var(--primary)]" />
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--foreground)]">
+                <Users className="h-3.5 w-3.5" />
                 Mutual Friends ({mutualFriendsQuery.data.length})
               </p>
               <div className="flex flex-wrap gap-2">
@@ -445,7 +409,7 @@ export function UserProfileClient() {
                   <Link
                     key={mutual.userId}
                     href={userProfileHref(mutual.userId)}
-                    className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:border-violet-300 dark:hover:border-[var(--primary)]/60 hover:bg-[var(--surface-muted)]"
+                    className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
                   >
                     <Avatar
                       src={mutual.avatarUrl}
@@ -459,20 +423,100 @@ export function UserProfileClient() {
               </div>
             </div>
           )}
-        </CardContent>
-      </Card>
 
-      {userPostsQuery.data && userPostsQuery.data.items.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Posts
-          </h2>
-          <div className="space-y-4">
-            {userPostsQuery.data.items.map((post) => (
-              <PostCard key={post.id} post={post} />
-            ))}
+          {userPostsQuery.data && userPostsQuery.data.items.length > 0 && (
+            <section className="space-y-3 pt-2">
+              <h2 className="text-base font-bold text-[var(--foreground)]">
+                Posts
+              </h2>
+              <div className="space-y-4">
+                {userPostsQuery.data.items.map((post) => (
+                  <PostCard key={post.id} post={post} />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+
+      {/* Fixed Bottom Action Bar matching Image 4 */}
+      {relStatus !== "SELF" && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--border)]/70 bg-[var(--surface)]/95 px-4 py-3 backdrop-blur-md">
+          <div className="mx-auto flex max-w-xl items-center gap-2.5">
+            {relStatus === "NONE" && (
+              <Button
+                type="button"
+                size="md"
+                disabled={actionBusy}
+                onClick={() => sendMutation.mutate()}
+                className="h-11 flex-1 rounded-full text-xs font-semibold"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Connect
+              </Button>
+            )}
+            {relStatus === "FRIENDS" && (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => setConfirmUnfriendOpen(true)}
+                className="h-11 flex-1 rounded-full text-xs font-semibold"
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                Friends
+              </Button>
+            )}
+            {relStatus === "REQUEST_SENT" && pendingReqId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={actionBusy}
+                onClick={() => cancelMutation.mutate(pendingReqId)}
+                className="h-11 flex-1 rounded-full text-xs font-semibold"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Request Sent
+              </Button>
+            )}
+            {relStatus === "REQUEST_RECEIVED" && pendingReqId && (
+              <>
+                <Button
+                  type="button"
+                  size="md"
+                  disabled={actionBusy}
+                  onClick={() => acceptMutation.mutate(pendingReqId)}
+                  className="h-11 flex-1 rounded-full text-xs font-semibold"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Accept Request
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  disabled={actionBusy}
+                  onClick={() => rejectMutation.mutate(pendingReqId)}
+                  className="h-11 rounded-full px-4 text-xs font-semibold"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            )}
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={actionBusy || messageMutation.isPending}
+              onClick={() => messageMutation.mutate()}
+              className="h-11 flex-1 rounded-full text-xs font-semibold"
+            >
+              Message
+            </Button>
           </div>
-        </section>
+        </div>
       )}
 
       <Modal

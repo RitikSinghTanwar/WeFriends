@@ -7,11 +7,11 @@ export function BrandWordmark({ className }: { className?: string }) {
         fontFamily: 'var(--font-brand), "DynaPuff", cursive, sans-serif',
       }}
       className={cn(
-        "inline-block font-bold leading-none tracking-tight select-none",
+        "inline-block font-bold lowercase leading-none tracking-tight select-none",
         className
       )}
     >
-      Doodle
+      doodle
     </span>
   );
 }

@@ -317,7 +317,7 @@ export function ProfileOnboardingWizard({
                         className={cn(
                           "flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-xs font-medium transition active:scale-95",
                           selected
-                            ? "border-[var(--primary)] bg-[var(--primary)] text-white shadow-sm"
+                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm"
                             : "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
                         )}
                       >
@@ -354,7 +354,7 @@ export function ProfileOnboardingWizard({
                         className={cn(
                           "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition active:scale-95",
                           selected
-                            ? "bg-[var(--primary)] text-white shadow-xs"
+                            ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs"
                             : "bg-[var(--surface-muted)] text-[var(--primary)] hover:bg-violet-200/70 dark:hover:bg-[var(--border)]"
                         )}
                       >

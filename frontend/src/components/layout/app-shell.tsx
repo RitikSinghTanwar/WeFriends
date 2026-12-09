@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
+  Compass,
   LogOut,
-  MapPin,
   Menu,
   MessageCircle,
   Newspaper,
@@ -31,7 +31,7 @@ import { fetchMyProfile } from "@/services/profile";
 import { useUiStore } from "@/store/ui-store";
 
 const PRIMARY_TABS = [
-  { href: "/discover", label: "Discover", icon: MapPin },
+  { href: "/discover", label: "Discover", icon: Compass },
   { href: "/feed", label: "Feed", icon: Newspaper },
   { href: "/chats", label: "Chats", icon: MessageCircle },
   { href: "/friends", label: "Friends", icon: Users },
@@ -57,8 +57,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isDiscoverMap = pathname === "/discover" && discoveryView === "map";
   const isChatsRoute = pathname === "/chats" || pathname.startsWith("/chats/");
+  const isHeroProfileRoute =
+    pathname === "/profile" ||
+    pathname === "/users" ||
+    pathname.startsWith("/users/");
   const isLockedViewport = isDiscoverMap || isChatsRoute;
-  const hideBottomNav = isChatsRoute && isChatThreadOpen;
+  const hideTopHeader =
+    isDiscoverMap || isHeroProfileRoute || (isChatsRoute && isChatThreadOpen);
+  const hideBottomNav =
+    (isChatsRoute && isChatThreadOpen) ||
+    pathname === "/users" ||
+    pathname.startsWith("/users/");
 
   const { data: myProfile } = useQuery({
     queryKey: ["my-profile"],
@@ -106,31 +115,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : "min-h-screen overflow-x-clip pb-24"
       )}
     >
-      {!isDiscoverMap && !hideBottomNav && (
-        <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)]/70 bg-[var(--surface)]/90 backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+      {!hideTopHeader && (
+        <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border)]/60 bg-[var(--surface)]/92 backdrop-blur-md">
+          <div className="relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-xs transition active:scale-95 hover:bg-[var(--surface-muted)]"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-2xs transition active:scale-95 hover:bg-[var(--surface-muted)]"
               >
                 <Menu className="h-4 w-4" />
               </button>
-              <Link
-                href="/discover"
-                className="truncate text-[var(--foreground)]"
-              >
-                <BrandWordmark className="text-xl sm:text-2xl" />
-              </Link>
-            </div>
 
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <Link
                 href="/discover"
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                  "hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition",
                   locationActive
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
                     : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--muted-foreground)]"
@@ -142,33 +143,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     locationActive ? "bg-emerald-500" : "bg-slate-400"
                   )}
                 />
-                <span className="hidden sm:inline">Location:</span>
-                {locationActive ? "On" : "Off"}
+                Location: {locationActive ? "On" : "Off"}
               </Link>
+            </div>
 
+            <Link
+              href="/discover"
+              className="absolute left-1/2 -translate-x-1/2 text-[var(--foreground)]"
+            >
+              <BrandWordmark className="text-2xl" />
+            </Link>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <ThemeToggle className="hidden sm:inline-flex" />
 
               <Link
                 href="/notifications"
                 aria-label="Notifications"
-                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-xs transition hover:bg-[var(--surface-muted)]"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-2xs transition hover:bg-[var(--surface-muted)]"
               >
                 <Bell className="h-4 w-4" />
                 {unreadNotifications > 0 && (
-                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-white">
+                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-[var(--primary-foreground)]">
                     {unreadNotifications > 99 ? "99+" : unreadNotifications}
                   </span>
                 )}
-              </Link>
-
-              <Link href="/profile" aria-label="My profile">
-                <Avatar
-                  src={myProfile?.avatarUrl}
-                  name={currentUser?.fullName ?? "Me"}
-                  gender={myProfile?.gender}
-                  initials={currentUser ? undefined : "ME"}
-                  className="h-9 w-9 text-xs ring-1 ring-[var(--border)]"
-                />
               </Link>
             </div>
           </div>
@@ -179,52 +178,83 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className={
           isDiscoverMap
             ? "relative flex-1 overflow-hidden"
-            : cn(
-                "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5",
-                isChatsRoute && "min-h-0 overflow-hidden py-3 sm:py-5"
-              )
+            : isHeroProfileRoute
+              ? "mx-auto flex w-full max-w-4xl flex-1 flex-col"
+              : cn(
+                  "mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5",
+                  isChatsRoute && "min-h-0 overflow-hidden py-3 sm:py-5"
+                )
         }
       >
         {children}
       </main>
 
-      {/* Bottom Floating Dock matching reference UI */}
+      {/* Bottom Floating Dock matching mockup UI */}
       {!hideBottomNav && (
         <nav
           aria-label="Primary app navigation"
           className={cn(
-            "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1.5 shadow-xl shadow-violet-950/15 dark:shadow-black/70 backdrop-blur-md sm:bottom-5 sm:px-3",
+            "fixed bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-2.5 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.08)] dark:shadow-black/70 backdrop-blur-md sm:bottom-5",
             isDiscoverMap
-              ? "w-[calc(100%-1.5rem)] max-w-sm sm:max-w-md"
-              : "w-[calc(100%-1.5rem)] max-w-md"
+              ? "w-[calc(100%-1.5rem)] max-w-xs sm:max-w-sm"
+              : "w-[calc(100%-1.5rem)] max-w-sm"
           )}
         >
-          <ul className="grid grid-cols-5 items-center">
+          <ul className="grid grid-cols-5 items-center justify-items-center gap-1">
             {PRIMARY_TABS.map((tab) => {
               const Icon = tab.icon;
               const active =
                 pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+              const isProfileTab = tab.href === "/profile";
               return (
                 <li key={tab.href}>
                   <Link
                     href={tab.href}
-                    className={cn(
-                      "relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition active:scale-95",
-                      active
-                        ? "text-[var(--primary)]"
-                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                    )}
+                    aria-label={tab.label}
+                    className="group relative flex flex-col items-center justify-center gap-0.5 transition active:scale-95"
                   >
-                    {active && (
-                      <span className="absolute -top-1.5 h-1 w-8 rounded-full bg-[var(--primary)]" />
+                    {isProfileTab ? (
+                      <div
+                        className={cn(
+                          "flex h-11 w-11 items-center justify-center rounded-full p-0.5 transition",
+                          active
+                            ? "ring-2 ring-[var(--primary)] ring-offset-1 ring-offset-[var(--surface)]"
+                            : "opacity-90 group-hover:opacity-100"
+                        )}
+                      >
+                        <Avatar
+                          src={myProfile?.avatarUrl}
+                          name={myProfile?.displayName ?? currentUser?.fullName ?? "Me"}
+                          gender={myProfile?.gender}
+                          initials={currentUser ? undefined : "ME"}
+                          className="h-10 w-10 text-xs ring-0"
+                        />
+                      </div>
+                    ) : (
+                      <span
+                        className={cn(
+                          "flex h-11 w-11 items-center justify-center rounded-full border transition",
+                          active
+                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm"
+                            : "border-[var(--border)]/70 bg-[var(--surface)] text-[var(--muted-foreground)] group-hover:bg-[var(--surface-muted)] group-hover:text-[var(--foreground)]"
+                        )}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
                     )}
-                    <Icon className="h-4 w-4" />
                     {tab.href === "/chats" && unreadMessages > 0 && (
-                      <span className="absolute right-3 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-white">
+                      <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[9px] font-bold text-[var(--primary-foreground)] ring-2 ring-[var(--surface)]">
                         {unreadMessages > 99 ? "99+" : unreadMessages}
                       </span>
                     )}
-                    <span>{tab.label}</span>
+                    <span
+                      className={cn(
+                        "text-[9px] font-medium leading-none",
+                        active ? "text-[var(--foreground)]" : "text-[var(--muted-foreground)]"
+                      )}
+                    >
+                      {tab.label}
+                    </span>
                   </Link>
                 </li>
               );
@@ -283,7 +313,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         {item.label}
                       </span>
                       {item.href === "/chats" && unreadMessages > 0 && (
-                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary-foreground)]">
                           {unreadMessages > 99 ? "99+" : unreadMessages}
                         </span>
                       )}
@@ -313,7 +343,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         {item.label}
                       </span>
                       {item.href === "/notifications" && unreadNotifications > 0 && (
-                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary-foreground)]">
                           {unreadNotifications > 99 ? "99+" : unreadNotifications}
                         </span>
                       )}

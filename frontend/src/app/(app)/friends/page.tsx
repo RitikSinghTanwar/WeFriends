@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowUpRight,
   Check,
   Clock,
   Inbox,
   MapPin,
-  MessageCircle,
   Search,
   Send,
   UserMinus,
@@ -273,77 +273,77 @@ function FriendsContent() {
   );
 
   return (
-    <div ref={containerRef} className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-[var(--foreground)] sm:text-2xl">
+    <div ref={containerRef} className="mx-auto w-full max-w-3xl space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
           Friends
         </h1>
+        <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+          {friendsCount} {friendsCount === 1 ? "active connection" : "active connections"}
+        </p>
+      </div>
 
-        <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xs sm:inline-flex sm:w-auto sm:rounded-full sm:gap-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab("friends")}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
-              activeTab === "friends"
-                ? "bg-[var(--primary)] text-white"
-                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            )}
-          >
-            <Users className="h-3.5 w-3.5 shrink-0" />
-            Friends ({friendsCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("discover")}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
-              activeTab === "discover"
-                ? "bg-[var(--primary)] text-white"
-                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            )}
-          >
-            <UserPlus className="h-3.5 w-3.5 shrink-0" />
-            Find People
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("received")}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
-              activeTab === "received"
-                ? "bg-[var(--primary)] text-white"
-                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            )}
-          >
-            <Inbox className="h-3.5 w-3.5 shrink-0" />
-            Received ({receivedCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("sent")}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-3.5 sm:text-xs",
-              activeTab === "sent"
-                ? "bg-[var(--primary)] text-white"
-                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            )}
-          >
-            <Send className="h-3.5 w-3.5 shrink-0" />
-            Sent ({sentCount})
-          </button>
-        </div>
+      {/* Horizontal pill tabs matching mockup */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button
+          type="button"
+          onClick={() => setActiveTab("friends")}
+          className={cn(
+            "shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition active:scale-95",
+            activeTab === "friends"
+              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+              : "bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          )}
+        >
+          Friends ({friendsCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("discover")}
+          className={cn(
+            "shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition active:scale-95",
+            activeTab === "discover"
+              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+              : "bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          )}
+        >
+          Find People
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("received")}
+          className={cn(
+            "shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition active:scale-95",
+            activeTab === "received"
+              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+              : "bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          )}
+        >
+          Received ({receivedCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("sent")}
+          className={cn(
+            "shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition active:scale-95",
+            activeTab === "sent"
+              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+              : "bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          )}
+        >
+          Sent ({sentCount})
+        </button>
       </div>
 
       {activeTab === "friends" && (
-        <section className="space-y-4">
-          <div className="relative max-w-md">
-            <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+        <section className="space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-3 h-4 w-4 text-[var(--muted-foreground)]" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search friends by name or city..."
-              className="rounded-full bg-[var(--surface)] pl-10"
+              className="h-10 rounded-full border-transparent bg-[var(--surface-muted)] pl-10"
               aria-label="Search friends"
             />
           </div>
@@ -415,61 +415,57 @@ function FriendsContent() {
               {filteredFriends.map((friend) => (
                 <Card
                   key={friend.userId}
-                  className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                  className="flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <Link
+                    href={userProfileHref(friend.userId)}
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
                     <Avatar
                       src={friend.avatarUrl}
                       name={friend.displayName}
                       gender={friend.gender}
-                      className="h-12 w-12"
+                      className="h-12 w-12 shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <Link
-                        href={userProfileHref(friend.userId)}
-                        className="block truncate font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
-                      >
+                      <p className="truncate text-[15px] font-semibold text-[var(--foreground)]">
                         {friend.displayName}
-                      </Link>
+                      </p>
                       {(friend.areaLabel || friend.city) && (
-                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--muted-foreground)]">
-                          <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
-                          <span className="truncate">
-                            {[friend.areaLabel, friend.city]
-                              .filter(Boolean)
-                              .join(", ")}
-                          </span>
+                        <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">
+                          {[friend.areaLabel, friend.city]
+                            .filter(Boolean)
+                            .join(", ")}
                         </p>
                       )}
                     </div>
-                  </div>
+                  </Link>
 
-                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border)]/60 pt-2.5 sm:border-t-0 sm:pt-0">
+                  <div className="flex shrink-0 items-center justify-end gap-2">
                     <Button
                       type="button"
-                      variant="secondary"
                       size="sm"
-                      aria-label={`Message ${friend.displayName}`}
                       disabled={messageMutation.isPending}
                       onClick={() => messageMutation.mutate(friend.userId)}
+                      className="h-8 rounded-full px-4 text-xs font-semibold"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" />
+                      Chat
                     </Button>
                     <Link
                       href={userProfileHref(friend.userId)}
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                      aria-label={`View ${friend.displayName}'s profile`}
+                      className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
                     >
-                      View
+                      <ArrowUpRight className="h-3.5 w-3.5" />
                     </Link>
-                    <Button
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="sm"
                       aria-label={`Remove ${friend.displayName}`}
                       onClick={() => setConfirmUnfriend(friend)}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60"
                     >
-                      <UserMinus className="h-4 w-4 text-rose-600" />
-                    </Button>
+                      <UserMinus className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </Card>
               ))}
@@ -480,21 +476,21 @@ function FriendsContent() {
 
       {activeTab === "discover" && (
         <section className="space-y-4">
-          <div className="relative max-w-md">
-            <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-3 h-4 w-4 text-[var(--muted-foreground)]" />
             <Input
               value={peopleQuery}
               onChange={(e) => setPeopleQuery(e.target.value)}
               placeholder="Search people by name, city, or email..."
-              className="rounded-full bg-[var(--surface)] pl-10"
+              className="h-10 rounded-full border-transparent bg-[var(--surface-muted)] pl-10"
               aria-label="Search people on Doodle"
             />
           </div>
 
           {peopleDirectoryQuery.isLoading ? (
             <div className="grid gap-3 md:grid-cols-2">
-              <Skeleton className="h-28" />
-              <Skeleton className="h-28" />
+              <Skeleton className="h-28 rounded-2xl" />
+              <Skeleton className="h-28 rounded-2xl" />
             </div>
           ) : peopleDirectoryQuery.isError ? (
             <EmptyState
@@ -514,151 +510,104 @@ function FriendsContent() {
               description="Try another name, city, or full email address."
             />
           ) : (
-            <div data-gsap="stagger" className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-2">
               {peopleDirectoryQuery.data?.items.map((person) => {
                 const hasSent = sentTargetIds.has(person.userId);
                 const incomingReqId = receivedByUserId.get(person.userId);
-                
-                // Use original gradient backgrounds
-                const gradients = [
-                  "from-[#5B8DEF] to-[#4A7EDB]",
-                  "from-[#8B7EF8] to-[#7569E6]",
-                  "from-[#EC8C69] to-[#E67856]",
-                  "from-[#5ECFB1] to-[#4EBF9F]",
-                  "from-[#F67280] to-[#E85E6B]",
-                ];
-                const gradientIndex = person.userId.charCodeAt(0) % gradients.length;
-                
                 return (
-                  <div
+                  <Card
                     key={person.userId}
-                    className={cn(
-                      "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-lg transition-all duration-300",
-                      "hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
-                      gradients[gradientIndex]
-                    )}
+                    className="flex flex-col justify-between gap-3 rounded-2xl p-4"
                   >
-                    <div className="relative z-10 flex flex-col gap-2.5">
-                      {/* Header */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          {/* Avatar with white border */}
-                          <div className="relative shrink-0">
-                            <div className="p-1 bg-white rounded-full">
-                              <Avatar
-                                src={person.avatarUrl}
-                                name={person.displayName}
-                                gender={person.gender}
-                                className="h-12 w-12 text-sm"
-                              />
-                            </div>
-                          </div>
-                          
-                          <div className="min-w-0 flex-1">
-                            {/* Name with age badge */}
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-base font-bold text-white leading-tight">
-                                {person.displayName}
-                              </h3>
-                              {person.age && (
-                                <span className="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold text-white bg-white/20 rounded backdrop-blur-sm">
-                                  {person.age}
-                                </span>
-                              )}
-                            </div>
-                            {/* Subtitle */}
-                            <p className="text-[11px] text-white/85 truncate mt-0.5">
-                              {[person.areaLabel, person.city].filter(Boolean).join(", ") || "Location not set"}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Bio */}
-                      {person.bio && (
-                        <p className="text-[13px] leading-relaxed text-white/95 line-clamp-2 pr-2 -mt-0.5">
-                          {person.bio}
+                    <div className="flex items-start gap-3">
+                      <Avatar
+                        src={person.avatarUrl}
+                        name={person.displayName}
+                        gender={person.gender}
+                        className="h-12 w-12 shrink-0 text-sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={userProfileHref(person.userId)}
+                          className="truncate block text-[15px] font-semibold text-[var(--foreground)] hover:underline"
+                        >
+                          {person.displayName}
+                          {person.age ? `, ${person.age}` : ""}
+                        </Link>
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[var(--muted-foreground)]">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {[person.areaLabel, person.city]
+                              .filter(Boolean)
+                              .join(", ") || "Location not set"}
+                          </span>
                         </p>
-                      )}
-
-                      {/* Bottom section with actions */}
-                      <div className="flex items-center justify-between gap-3 mt-0">
-                        {/* Interest icons placeholder or shared interests */}
-                        <div className="flex items-center gap-1.5">
-                          {person.sharedInterests.slice(0, 3).map((interest, idx) => {
-                            const iconBgColors = ["bg-[#FDB755]", "bg-[#8B7EF8]", "bg-[#5B8DEF]"];
-                            const emojis: Record<string, string> = {
-                              "movies": "🎬", "food": "🍕", "coffee": "☕",
-                              "books": "📚", "fitness": "💪", "music": "🎵",
-                              "travel": "✈️", "photography": "📷", "gaming": "🎮",
-                              "art": "🎨", "tech": "💻", "technology": "💻",
-                            };
-                            const emoji = Object.keys(emojis).find(k => 
-                              interest.toLowerCase().includes(k)
-                            ) ? emojis[Object.keys(emojis).find(k => interest.toLowerCase().includes(k))!] : "⭐";
-                            
-                            return (
-                              <div
-                                key={idx}
-                                className={cn(
-                                  "flex h-9 w-9 items-center justify-center rounded-lg",
-                                  iconBgColors[idx % iconBgColors.length]
-                                )}
-                              >
-                                <span className="text-lg">{emoji}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* Action buttons */}
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <Link
-                            href={userProfileHref(person.userId)}
-                            className="inline-flex h-8 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm px-3 text-xs font-medium text-white hover:bg-white/35 transition"
-                          >
-                            View
-                          </Link>
-                          {person.isFriend ? (
-                            <button
-                              type="button"
-                              disabled={messageMutation.isPending}
-                              onClick={() => messageMutation.mutate(person.userId)}
-                              className="inline-flex h-8 items-center justify-center rounded-lg bg-white text-[var(--primary)] px-3 text-xs font-bold hover:bg-white/90 transition disabled:opacity-50"
-                            >
-                              <MessageCircle className="h-3.5 w-3.5 mr-1" />
-                              Message
-                            </button>
-                          ) : incomingReqId ? (
-                            <button
-                              type="button"
-                              disabled={acceptMutation.isPending}
-                              onClick={() => acceptMutation.mutate(incomingReqId)}
-                              className="inline-flex h-8 items-center justify-center rounded-lg bg-emerald-500 text-white px-3 text-xs font-bold hover:bg-emerald-600 transition disabled:opacity-50"
-                            >
-                              <Check className="h-3.5 w-3.5 mr-1" />
-                              Accept
-                            </button>
-                          ) : hasSent ? (
-                            <span className="inline-flex h-8 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm px-3 text-xs font-medium text-white">
-                              <Clock className="h-3 w-3 mr-1" />
-                              Requested
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={sendRequestMutation.isPending}
-                              onClick={() => sendRequestMutation.mutate(person.userId)}
-                              className="inline-flex h-8 items-center justify-center rounded-lg bg-white text-[var(--primary)] px-3 text-xs font-bold hover:bg-white/90 transition disabled:opacity-50"
-                            >
-                              <UserPlus className="h-3.5 w-3.5 mr-1" />
-                              Add Friend
-                            </button>
-                          )}
-                        </div>
+                        {person.bio && (
+                          <p className="mt-1.5 line-clamp-2 text-xs text-[var(--muted-foreground)]">
+                            {person.bio}
+                          </p>
+                        )}
                       </div>
                     </div>
-                  </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex min-w-0 flex-wrap gap-1">
+                        {person.sharedInterests.slice(0, 2).map((interest) => (
+                          <Badge key={interest} className="text-[10px]">
+                            {interest}
+                          </Badge>
+                        ))}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Link
+                          href={userProfileHref(person.userId)}
+                          aria-label={`View ${person.displayName}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                        {person.isFriend ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={messageMutation.isPending}
+                            onClick={() => messageMutation.mutate(person.userId)}
+                            className="h-8 rounded-full px-3.5 text-xs"
+                          >
+                            Chat
+                          </Button>
+                        ) : incomingReqId ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={acceptMutation.isPending}
+                            onClick={() => acceptMutation.mutate(incomingReqId)}
+                            className="h-8 rounded-full px-3.5 text-xs"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Accept
+                          </Button>
+                        ) : hasSent ? (
+                          <Badge variant="neutral" className="h-8 px-3 text-xs">
+                            <Clock className="h-3 w-3" />
+                            Requested
+                          </Badge>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={sendRequestMutation.isPending}
+                            onClick={() => sendRequestMutation.mutate(person.userId)}
+                            className="h-8 rounded-full px-3.5 text-xs"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" />
+                            Connect
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </Card>
                 );
               })}
             </div>

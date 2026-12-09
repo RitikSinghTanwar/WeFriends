@@ -7,8 +7,8 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[var(--surface-muted)] text-[var(--primary)]",
-        neutral: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+        default: "bg-[var(--surface-muted)] text-[var(--foreground)]",
+        neutral: "bg-[var(--surface-muted)] text-[var(--muted-foreground)]",
         success: "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
         warning: "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
         outline: "border border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]",

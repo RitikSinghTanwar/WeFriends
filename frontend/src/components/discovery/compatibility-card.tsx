@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { sendFriendRequest } from "@/services/friendship";
 
 export interface CompatibilityScore {
   percentage: number;
@@ -83,11 +85,26 @@ export function CompatibilityCard({
 }) {
   const gradientClass = GRADIENT_VARIANTS[index % GRADIENT_VARIANTS.length];
   const { compatibilityScore } = person;
+  const [isSending, setIsSending] = useState(false);
   
-  // Calculate stroke dasharray for circular progress - smaller circle
-  const radius = 28;
+  // Calculate stroke dasharray for circular progress
+  const radius = 30;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (compatibilityScore.percentage / 100) * circumference;
+
+  const handleConnect = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsSending(true);
+    try {
+      await sendFriendRequest(person.userId);
+      alert(`Friend request sent to ${person.displayName}!`);
+    } catch (error) {
+      alert("Failed to send friend request. Please try again.");
+      console.error("Error sending friend request:", error);
+    } finally {
+      setIsSending(false);
+    }
+  };
 
   return (
     <div className="group relative w-full">
@@ -152,48 +169,48 @@ export function CompatibilityCard({
             {person.bio || compatibilityScore.reason}
           </p>
 
-          {/* Compatibility box - SMALLER and better aligned */}
-          <div className="rounded-2xl bg-white/15 backdrop-blur-md px-3.5 py-2.5 border border-white/10">
-            <div className="flex items-center gap-3">
-              {/* Circular progress - SMALLER with visible border */}
-              <div className="relative h-14 w-14 shrink-0">
-                <svg className="h-14 w-14 -rotate-90 transform">
+          {/* Compatibility box */}
+          <div className="rounded-2xl bg-white/20 backdrop-blur-md px-4 py-3 border border-white/20">
+            <div className="flex items-center gap-3.5">
+              {/* Circular progress */}
+              <div className="relative h-[60px] w-[60px] shrink-0">
+                <svg className="h-[60px] w-[60px] -rotate-90 transform">
                   <circle
-                    cx="28"
-                    cy="28"
+                    cx="30"
+                    cy="30"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="5"
+                    strokeWidth="4"
                     fill="none"
-                    className="text-white/25"
+                    className="text-white/30"
                   />
                   <circle
-                    cx="28"
-                    cy="28"
+                    cx="30"
+                    cy="30"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="5"
+                    strokeWidth="4"
                     fill="none"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
                     strokeLinecap="round"
-                    className="text-white transition-all duration-700 drop-shadow-lg"
+                    className="text-white"
+                    style={{ filter: "drop-shadow(0 2px 4px rgba(255,255,255,0.3))" }}
                   />
                 </svg>
-                {/* Percentage text */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-xl font-black text-white leading-none drop-shadow-md">
+                  <span className="text-xl font-black text-white leading-none">
                     {compatibilityScore.percentage}%
                   </span>
                 </div>
               </div>
 
-              {/* Text - Better aligned */}
+              {/* Text */}
               <div className="flex-1 min-w-0">
-                <div className="text-[11px] font-bold text-white uppercase tracking-wide mb-0.5">
+                <div className="text-[11px] font-bold text-white uppercase tracking-wide mb-1">
                   Compatible
                 </div>
-                <p className="text-xs text-white/90 leading-snug line-clamp-2">
+                <p className="text-xs text-white/95 leading-snug line-clamp-2">
                   {compatibilityScore.reason}
                 </p>
               </div>
@@ -222,14 +239,11 @@ export function CompatibilityCard({
 
           {/* Connect Button */}
           <button
-            onClick={(e) => {
-              e.preventDefault();
-              // TODO: Implement send friend request
-              console.log('Send friend request to:', person.userId);
-            }}
-            className="w-full flex items-center justify-center px-4 py-2.5 rounded-full bg-white text-[#4A6EC9] font-bold text-sm transition-all hover:scale-105 active:scale-95 shadow-lg mt-1"
+            onClick={handleConnect}
+            disabled={isSending}
+            className="w-full flex items-center justify-center px-4 py-2.5 rounded-full bg-white text-[#4A6EC9] font-bold text-sm transition-all hover:scale-105 active:scale-95 shadow-lg mt-1 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Connect
+            {isSending ? "Sending..." : "Connect"}
           </button>
         </div>
       </div>

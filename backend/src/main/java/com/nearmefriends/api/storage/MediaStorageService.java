@@ -7,6 +7,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 public interface MediaStorageService {
 
+    String TOON_AVATAR_PREFIX = "toon:";
+
+    static boolean isToonAvatarKey(String objectKey) {
+        return objectKey != null && objectKey.startsWith(TOON_AVATAR_PREFIX);
+    }
+
     record StoredMedia(Resource resource, MediaType mediaType) {
     }
 

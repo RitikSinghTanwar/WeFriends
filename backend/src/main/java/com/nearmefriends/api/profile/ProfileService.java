@@ -9,6 +9,7 @@ import com.nearmefriends.api.profile.ProfileDtos.MyProfileResponse;
 import com.nearmefriends.api.profile.ProfileDtos.PhotoUploadResponse;
 import com.nearmefriends.api.profile.ProfileDtos.PrivacySettingsDto;
 import com.nearmefriends.api.profile.ProfileDtos.PublicProfileResponse;
+import com.nearmefriends.api.profile.ProfileDtos.SelectAvatarPresetRequest;
 import com.nearmefriends.api.profile.ProfileDtos.UpdatePrivacyRequest;
 import com.nearmefriends.api.profile.ProfileDtos.UpdateProfileRequest;
 import com.nearmefriends.api.storage.MediaStorageService;
@@ -109,7 +110,9 @@ public class ProfileService {
         if (existingKey != null) {
             profile.setAvatarKey(null);
             profileRepository.save(profile);
-            mediaStorageService.deleteMedia(existingKey);
+            if (!MediaStorageService.isToonAvatarKey(existingKey)) {
+                mediaStorageService.deleteMedia(existingKey);
+            }
         }
     }
 
@@ -117,10 +120,29 @@ public class ProfileService {
     public PhotoUploadResponse updateProfilePhoto(UUID userId, MultipartFile file) {
         User user = findActiveUserOrThrow(userId);
         UserProfile profile = getOrCreateProfile(user);
+        String previousKey = profile.getAvatarKey();
         String objectKey = mediaStorageService.storeProfilePhoto(userId, file);
         profile.setAvatarKey(objectKey);
         profileRepository.save(profile);
+        if (previousKey != null && !MediaStorageService.isToonAvatarKey(previousKey)) {
+            mediaStorageService.deleteMedia(previousKey);
+        }
         return new PhotoUploadResponse(mediaStorageService.resolveMediaUrl(objectKey));
+    }
+
+    @Transactional
+    public PhotoUploadResponse selectAvatarPreset(UUID userId, SelectAvatarPresetRequest request) {
+        User user = findActiveUserOrThrow(userId);
+        UserProfile profile = getOrCreateProfile(user);
+        String previousKey = profile.getAvatarKey();
+        String presetKey = MediaStorageService.TOON_AVATAR_PREFIX
+            + request.presetId().trim().toLowerCase(Locale.ROOT);
+        profile.setAvatarKey(presetKey);
+        profileRepository.save(profile);
+        if (previousKey != null && !MediaStorageService.isToonAvatarKey(previousKey)) {
+            mediaStorageService.deleteMedia(previousKey);
+        }
+        return new PhotoUploadResponse(mediaStorageService.resolveMediaUrl(presetKey));
     }
 
     @Transactional(readOnly = true)

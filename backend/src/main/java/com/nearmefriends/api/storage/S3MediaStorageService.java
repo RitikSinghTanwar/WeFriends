@@ -117,6 +117,7 @@ public class S3MediaStorageService implements MediaStorageService {
     @Override
     public String resolveMediaUrl(String objectKey) {
         if (objectKey == null || objectKey.isBlank()) return null;
+        if (MediaStorageService.isToonAvatarKey(objectKey)) return objectKey;
         // Return a URL that goes through our backend proxy
         return "/api/v1/media/" + objectKey;
     }

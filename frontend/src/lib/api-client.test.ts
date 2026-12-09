@@ -13,6 +13,12 @@ describe("api-client utilities", () => {
     expect(resolveBackendMediaUrl("api/v1/media/avatar-1.png")).toBe(
       "http://localhost:8080/api/v1/media/avatar-1.png"
     );
+    expect(resolveBackendMediaUrl("toon:sunny")?.startsWith("data:image/svg+xml")).toBe(
+      true
+    );
+    expect(resolveBackendMediaUrl("data:image/svg+xml;utf8,%3Csvg/%3E")).toBe(
+      "data:image/svg+xml;utf8,%3Csvg/%3E"
+    );
   });
 
   it("builds static-export-safe profile hrefs", () => {

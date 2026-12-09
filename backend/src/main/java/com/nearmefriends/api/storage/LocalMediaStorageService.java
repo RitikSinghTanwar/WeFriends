@@ -133,6 +133,9 @@ public class LocalMediaStorageService implements MediaStorageService {
         if (objectKey == null || objectKey.isBlank()) {
             return null;
         }
+        if (MediaStorageService.isToonAvatarKey(objectKey)) {
+            return objectKey;
+        }
         return "/api/v1/media/" + objectKey;
     }
 

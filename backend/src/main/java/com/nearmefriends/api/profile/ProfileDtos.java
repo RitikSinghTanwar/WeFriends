@@ -3,6 +3,7 @@ package com.nearmefriends.api.profile;
 import com.nearmefriends.api.interest.InterestDtos.InterestDto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -200,6 +201,16 @@ public final class ProfileDtos {
     }
 
     public record PhotoUploadResponse(String avatarUrl) {
+    }
+
+    public record SelectAvatarPresetRequest(
+        @NotBlank(message = "Avatar preset is required")
+        @Pattern(
+            regexp = "^[a-zA-Z0-9_-]{2,48}$",
+            message = "Avatar preset may contain 2-48 letters, digits, hyphens, or underscores"
+        )
+        String presetId
+    ) {
     }
 }
 

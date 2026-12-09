@@ -1,3 +1,5 @@
+import { resolveToonAvatarUrl } from "@/lib/dicebear";
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ||
   "http://localhost:8080";
@@ -217,7 +219,14 @@ export function userProfileHref(userId: string): string {
 
 export function resolveBackendMediaUrl(path?: string | null): string | null {
   if (!path) return null;
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  if (path.startsWith("toon:")) return resolveToonAvatarUrl(path);
+  if (
+    path.startsWith("http://") ||
+    path.startsWith("https://") ||
+    path.startsWith("data:")
+  ) {
+    return path;
+  }
   return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 

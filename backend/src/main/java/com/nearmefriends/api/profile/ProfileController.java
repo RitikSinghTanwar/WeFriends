@@ -4,6 +4,7 @@ import com.nearmefriends.api.profile.ProfileDtos.MyProfileResponse;
 import com.nearmefriends.api.profile.ProfileDtos.PhotoUploadResponse;
 import com.nearmefriends.api.profile.ProfileDtos.PrivacySettingsDto;
 import com.nearmefriends.api.profile.ProfileDtos.PublicProfileResponse;
+import com.nearmefriends.api.profile.ProfileDtos.SelectAvatarPresetRequest;
 import com.nearmefriends.api.profile.ProfileDtos.UpdatePrivacyRequest;
 import com.nearmefriends.api.profile.ProfileDtos.UpdateProfileRequest;
 import com.nearmefriends.api.security.AuthenticatedUser;
@@ -69,6 +70,14 @@ public class ProfileController {
         @RequestParam("file") MultipartFile file
     ) {
         return profileService.updateProfilePhoto(principal.userId(), file);
+    }
+
+    @PutMapping("/me/avatar-preset")
+    public PhotoUploadResponse selectAvatarPreset(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @Valid @RequestBody SelectAvatarPresetRequest request
+    ) {
+        return profileService.selectAvatarPreset(principal.userId(), request);
     }
 
     @GetMapping("/{userId}")

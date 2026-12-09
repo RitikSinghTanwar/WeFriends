@@ -13,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { AvatarCropModal } from "@/components/profile/avatar-crop-modal";
+import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,10 +21,11 @@ import { Input } from "@/components/ui/input";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api-client";
 import { animateWizardStep } from "@/lib/gsap-animations";
-import { dicebearUrl } from "@/lib/dicebear";
+import { dicebearUrl, extractToonPresetId } from "@/lib/dicebear";
 import { cn } from "@/lib/utils";
 import {
   replaceMyInterests,
+  selectMyAvatarPreset,
   updateMyProfile,
   uploadMyProfilePhoto,
   type InterestDto,
@@ -128,12 +130,37 @@ export function ProfileOnboardingWizard({
       setLocalAvatarUrl(res.avatarUrl);
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       pushToast({ title: "Profile photo uploaded" });
     },
     onError: (err) => {
       pushToast({
         title: "Photo upload failed",
         description: err instanceof ApiError ? err.message : "Please upload a PNG or JPEG under 5 MB.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const selectAvatarPresetMutation = useMutation({
+    mutationFn: (presetId: string) => selectMyAvatarPreset(presetId),
+    onSuccess: (res) => {
+      setLocalAvatarUrl(res.avatarUrl);
+      void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
+      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      pushToast({ title: "Avatar updated" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not save avatar",
+        description: err instanceof ApiError ? err.message : "Please try again.",
         variant: "warning",
       });
     },
@@ -178,7 +205,8 @@ export function ProfileOnboardingWizard({
   const busy =
     saveProfileStepMutation.isPending ||
     saveInterestsMutation.isPending ||
-    uploadPhotoMutation.isPending;
+    uploadPhotoMutation.isPending ||
+    selectAvatarPresetMutation.isPending;
 
   const effectiveGender = gender.trim() || profile.gender;
   const dicebearFallback = dicebearUrl(
@@ -186,7 +214,9 @@ export function ProfileOnboardingWizard({
     effectiveGender
   );
   const displayAvatar = localAvatarUrl || dicebearFallback;
-  const hasRealPhoto = Boolean(localAvatarUrl);
+  const hasChosenPreset = Boolean(extractToonPresetId(localAvatarUrl));
+  const hasUploadedPhoto = Boolean(localAvatarUrl && !hasChosenPreset);
+  const hasCustomAvatar = Boolean(localAvatarUrl);
 
   return (
     <>
@@ -214,7 +244,7 @@ export function ProfileOnboardingWizard({
               {step === 1 && "Set a display name, a short bio, and your city."}
               {step === 2 && "Choose an option below — you can change this anytime."}
               {step === 3 && "Select a few hobbies so friends with shared vibes can find you."}
-              {step === 4 && "Your avatar is auto-generated from your gender. Upload your own photo or keep it."}
+              {step === 4 && "Pick your avatar or upload a photo."}
             </CardDescription>
           </div>
 
@@ -348,23 +378,43 @@ export function ProfileOnboardingWizard({
                     name={displayName || profile.displayName}
                     className="h-28 w-28 text-3xl shadow-md"
                   />
-                  {uploadPhotoMutation.isPending && (
+                  {(uploadPhotoMutation.isPending || selectAvatarPresetMutation.isPending) && (
                     <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40">
                       <Loader2 className="h-6 w-6 animate-spin text-white" />
                     </div>
                   )}
                 </div>
 
-                {hasRealPhoto ? (
+                {hasUploadedPhoto ? (
                   <p className="flex items-center gap-1 text-sm font-medium text-green-600 dark:text-green-400">
                     <Check className="h-4 w-4" />
                     Photo uploaded — looking great!
                   </p>
+                ) : hasChosenPreset ? (
+                  <p className="flex items-center gap-1 text-sm font-medium text-green-600 dark:text-green-400">
+                    <Check className="h-4 w-4" />
+                    Avatar selected — you can change it anytime!
+                  </p>
                 ) : (
                   <p className="text-xs text-[var(--muted-foreground)]">
-                    Auto-generated from your gender. Upload your own or keep this one.
+                    Choose an illustrated avatar below or upload your own photo.
                   </p>
                 )}
+
+                <div className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3">
+                  <ToonAvatarPicker
+                    selectedAvatarUrl={localAvatarUrl}
+                    pendingPresetId={
+                      selectAvatarPresetMutation.isPending
+                        ? selectAvatarPresetMutation.variables
+                        : null
+                    }
+                    disabled={busy}
+                    onSelectPreset={(presetId) =>
+                      selectAvatarPresetMutation.mutate(presetId)
+                    }
+                  />
+                </div>
 
                 <input
                   ref={fileInputRef}
@@ -377,7 +427,7 @@ export function ProfileOnboardingWizard({
                   type="button"
                   variant="outline"
                   size="md"
-                  disabled={uploadPhotoMutation.isPending}
+                  disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {uploadPhotoMutation.isPending ? (
@@ -385,7 +435,7 @@ export function ProfileOnboardingWizard({
                   ) : (
                     <Upload className="h-4 w-4" />
                   )}
-                  {hasRealPhoto ? "Change Photo" : "Upload Your Own Photo"}
+                  {hasUploadedPhoto ? "Change Photo" : "Upload Your Own Photo"}
                 </Button>
                 <p className="text-xs text-[var(--muted-foreground)]">
                   PNG or JPEG · max 5 MB · cropped to circle
@@ -439,7 +489,7 @@ export function ProfileOnboardingWizard({
                   onClick={() => { pushToast({ title: "Profile setup complete!" }); finishWizard(true); }}
                 >
                   <Check className="h-3.5 w-3.5" />
-                  {hasRealPhoto ? "Finish" : "Looks good, continue"}
+                  {hasCustomAvatar ? "Finish" : "Looks good, continue"}
                 </Button>
               )}
             </div>

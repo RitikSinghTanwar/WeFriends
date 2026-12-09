@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
@@ -11,6 +13,7 @@ import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
 import com.nearmefriends.api.interest.InterestDtos.InterestDto;
 import com.nearmefriends.api.interest.InterestService;
+import com.nearmefriends.api.profile.ProfileDtos.SelectAvatarPresetRequest;
 import com.nearmefriends.api.profile.ProfileDtos.UpdateProfileRequest;
 import com.nearmefriends.api.storage.MediaStorageService;
 import com.nearmefriends.api.user.User;
@@ -166,6 +169,42 @@ class ProfileServiceTest {
         var myProfile = profileService.getMyProfile(userId);
         assertEquals("Aarav Sharma", myProfile.displayName());
         assertEquals(ProfileVisibility.PUBLIC_NEARBY, myProfile.privacySettings().profileVisibility());
+    }
+
+    @Test
+    void selectAvatarPresetStoresToonKeyAndDeletesUploadedPhotoOnly() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(activeUser(userId)));
+
+        UserProfile profile = new UserProfile();
+        profile.setUserId(userId);
+        profile.setDisplayName("Aarav Sharma");
+        profile.setAvatarKey("avatar-old.jpg");
+        when(profileRepository.findById(userId)).thenReturn(Optional.of(profile));
+        when(profileRepository.save(any(UserProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(mediaStorageService.resolveMediaUrl("toon:sunny")).thenReturn("toon:sunny");
+
+        var response = profileService.selectAvatarPreset(userId, new SelectAvatarPresetRequest("Sunny"));
+        assertEquals("toon:sunny", response.avatarUrl());
+        assertEquals("toon:sunny", profile.getAvatarKey());
+        verify(mediaStorageService).deleteMedia("avatar-old.jpg");
+    }
+
+    @Test
+    void deleteProfilePhotoClearsToonPresetWithoutDeletingMediaFile() {
+        UUID userId = UUID.randomUUID();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(activeUser(userId)));
+
+        UserProfile profile = new UserProfile();
+        profile.setUserId(userId);
+        profile.setDisplayName("Aarav Sharma");
+        profile.setAvatarKey("toon:milo");
+        when(profileRepository.findById(userId)).thenReturn(Optional.of(profile));
+        when(profileRepository.save(any(UserProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        profileService.deleteProfilePhoto(userId);
+        assertNull(profile.getAvatarKey());
+        verify(mediaStorageService, never()).deleteMedia("toon:milo");
     }
 
     private User activeUser(UUID userId) {

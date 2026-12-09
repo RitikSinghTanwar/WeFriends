@@ -122,6 +122,16 @@ export async function uploadMyProfilePhoto(
   return z.object({ avatarUrl: z.string() }).parse(data);
 }
 
+export async function selectMyAvatarPreset(
+  presetId: string
+): Promise<{ avatarUrl: string }> {
+  const data = await apiFetch<unknown>("/api/v1/users/me/avatar-preset", {
+    method: "PUT",
+    body: JSON.stringify({ presetId }),
+  });
+  return z.object({ avatarUrl: z.string() }).parse(data);
+}
+
 export async function deleteMyProfilePhoto(): Promise<void> {
   await apiFetch<void>("/api/v1/users/me/profile-photo", { method: "DELETE" });
 }

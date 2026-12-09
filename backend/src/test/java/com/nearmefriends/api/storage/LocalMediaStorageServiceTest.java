@@ -111,5 +111,11 @@ class LocalMediaStorageServiceTest {
         assertEquals(MediaType.IMAGE_PNG, loaded.mediaType());
         assertNotNull(loaded.resource());
     }
+
+    @Test
+    void resolvesToonPresetKeyDirectlyWithoutMediaPrefix() {
+        assertEquals("toon:sunny", storageService.resolveMediaUrl("toon:sunny"));
+        assertEquals("/api/v1/media/avatar-1.png", storageService.resolveMediaUrl("avatar-1.png"));
+    }
 }
 

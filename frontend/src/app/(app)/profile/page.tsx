@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { AvatarCropModal } from "@/components/profile/avatar-crop-modal";
 import { ProfileOnboardingWizard } from "@/components/profile/profile-onboarding-wizard";
+import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import {
   fetchInterestsCatalog,
   fetchMyProfile,
   replaceMyInterests,
+  selectMyAvatarPreset,
   updateMyProfile,
   uploadMyProfilePhoto,
 } from "@/services/profile";
@@ -86,6 +88,7 @@ function ProfileContent() {
   const showOnboarding = onboardingOverride ?? onboardingParam;
   const setShowOnboarding = (open: boolean) => setOnboardingOverride(open);
   const [editOpen, setEditOpen] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [interestsOpen, setInterestsOpen] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [gender, setGender] = useState("");
@@ -120,6 +123,16 @@ function ProfileContent() {
     setInterestsOpen(true);
   };
 
+  const invalidateAvatarQueries = () => {
+    void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
+    void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+    void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+    void queryClient.invalidateQueries({ queryKey: ["friends"] });
+    void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  };
+
   const updateProfileMutation = useMutation({
     mutationFn: () => {
       const cleanedDisplayName = displayName.trim();
@@ -149,12 +162,7 @@ function ProfileContent() {
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(["my-profile"], updated);
-      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
-      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
-      void queryClient.invalidateQueries({ queryKey: ["friends"] });
-      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      invalidateAvatarQueries();
       setEditOpen(false);
       pushToast({ title: "Profile updated" });
     },
@@ -170,13 +178,7 @@ function ProfileContent() {
   const uploadPhotoMutation = useMutation({
     mutationFn: uploadMyProfilePhoto,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
-      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
-      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
-      void queryClient.invalidateQueries({ queryKey: ["friends"] });
-      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      invalidateAvatarQueries();
       pushToast({ title: "Profile photo uploaded" });
     },
     onError: (err) => {
@@ -189,17 +191,26 @@ function ProfileContent() {
     },
   });
 
+  const selectAvatarPresetMutation = useMutation({
+    mutationFn: selectMyAvatarPreset,
+    onSuccess: () => {
+      invalidateAvatarQueries();
+      pushToast({ title: "Avatar updated" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not update avatar",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
   const deletePhotoMutation = useMutation({
     mutationFn: deleteMyProfilePhoto,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
-      void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
-      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
-      void queryClient.invalidateQueries({ queryKey: ["friends"] });
-      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      pushToast({ title: "Profile photo removed" });
+      invalidateAvatarQueries();
+      pushToast({ title: "Custom avatar removed" });
     },
     onError: (err) => {
       pushToast({
@@ -290,6 +301,87 @@ function ProfileContent() {
           : prev
     );
   };
+
+  const avatarBusy =
+    uploadPhotoMutation.isPending ||
+    deletePhotoMutation.isPending ||
+    selectAvatarPresetMutation.isPending;
+
+  const renderAvatarControls = (
+    inputRef: React.RefObject<HTMLInputElement | null>,
+    onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void,
+    onDone?: () => void
+  ) => (
+    <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+      <div className="flex items-center gap-4">
+        <Avatar
+          src={profile?.avatarUrl}
+          name={profile?.displayName ?? ""}
+          gender={profile?.gender}
+          className="h-14 w-14 shrink-0 text-lg shadow-sm"
+        />
+        <div className="flex flex-wrap gap-2">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/png,image/jpeg"
+            className="hidden"
+            onChange={onFileChange}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={avatarBusy}
+            onClick={() => inputRef.current?.click()}
+          >
+            {uploadPhotoMutation.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Camera className="h-3.5 w-3.5" />
+            )}
+            Upload Photo
+          </Button>
+          {profile?.avatarUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={avatarBusy}
+              onClick={() => deletePhotoMutation.mutate()}
+              className="text-red-500 hover:text-red-600"
+            >
+              {deletePhotoMutation.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              Reset
+            </Button>
+          )}
+        </div>
+      </div>
+      <ToonAvatarPicker
+        selectedAvatarUrl={profile?.avatarUrl}
+        pendingPresetId={
+          selectAvatarPresetMutation.isPending
+            ? selectAvatarPresetMutation.variables
+            : null
+        }
+        disabled={avatarBusy}
+        onSelectPreset={(presetId) => {
+          selectAvatarPresetMutation.mutate(presetId);
+        }}
+      />
+      {onDone && (
+        <div className="flex justify-end pt-1">
+          <Button type="button" size="sm" onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div ref={containerRef} className="space-y-5">
@@ -427,6 +519,15 @@ function ProfileContent() {
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAvatarPickerOpen(true)}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Choose Avatar
+                </Button>
                 <Button type="button" variant="primary" size="sm" onClick={openEditModal}>
                   <Edit3 className="h-3.5 w-3.5" />
                   Edit Profile
@@ -508,55 +609,8 @@ function ProfileContent() {
           }}
           className="space-y-3"
         >
-          {/* Photo section */}
-          <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-            <Avatar
-              src={profile?.avatarUrl}
-              name={profile?.displayName ?? ""}
-              gender={profile?.gender}
-              className="h-14 w-14 shrink-0 text-lg shadow-sm"
-            />
-            <div className="flex flex-wrap gap-2">
-              <input
-                ref={editFileInputRef}
-                type="file"
-                accept="image/png,image/jpeg"
-                className="hidden"
-                onChange={handleEditFileChange}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={uploadPhotoMutation.isPending || deletePhotoMutation.isPending}
-                onClick={() => editFileInputRef.current?.click()}
-              >
-                {uploadPhotoMutation.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Camera className="h-3.5 w-3.5" />
-                )}
-                {profile?.avatarUrl ? "Change Photo" : "Upload Photo"}
-              </Button>
-              {profile?.avatarUrl && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={deletePhotoMutation.isPending || uploadPhotoMutation.isPending}
-                  onClick={() => deletePhotoMutation.mutate()}
-                  className="text-red-500 hover:text-red-600"
-                >
-                  {deletePhotoMutation.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
-                  )}
-                  Remove
-                </Button>
-              )}
-            </div>
-          </div>
+          {/* Photo & Avatar section */}
+          {renderAvatarControls(editFileInputRef, handleEditFileChange)}
           <div>
             <label className="mb-1 block text-xs font-medium">Display Name</label>
             <Input
@@ -696,6 +750,20 @@ function ProfileContent() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Choose Avatar Modal */}
+      <Modal
+        open={avatarPickerOpen}
+        onClose={() => setAvatarPickerOpen(false)}
+        title="Choose Your Avatar"
+        description="Pick an illustrated avatar style or upload your own profile photo."
+      >
+        {renderAvatarControls(
+          fileInputRef,
+          handleFileChange,
+          () => setAvatarPickerOpen(false)
+        )}
       </Modal>
     </div>
   );

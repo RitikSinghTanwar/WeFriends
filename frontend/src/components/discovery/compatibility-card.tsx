@@ -27,13 +27,13 @@ export interface CompatibilityCardPerson {
   profileHref: string;
 }
 
-// Gradient backgrounds matching the reference image
+// Gradient backgrounds - DARKER versions
 const GRADIENT_VARIANTS = [
-  "from-[#5B8DEF] to-[#4A7EDB]", // Blue
-  "from-[#8B7EF8] to-[#7569E6]", // Purple
-  "from-[#EC8C69] to-[#E67856]", // Orange
-  "from-[#5ECFB1] to-[#4EBF9F]", // Teal
-  "from-[#F67280] to-[#E85E6B]", // Pink
+  "from-[#4A6FCD] to-[#3A5FA5]", // Darker Blue
+  "from-[#7260D4] to-[#5F4FBA]", // Darker Purple
+  "from-[#D97550] to-[#C25D3D]", // Darker Orange
+  "from-[#48B595] to-[#3A9478]", // Darker Teal
+  "from-[#E0576A] to-[#C74456]", // Darker Pink
 ];
 
 // Icon background colors matching the reference
@@ -85,7 +85,7 @@ export function CompatibilityCard({
   const { compatibilityScore } = person;
   
   // Calculate stroke dasharray for circular progress
-  const radius = 32;
+  const radius = 26;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (compatibilityScore.percentage / 100) * circumference;
 
@@ -96,13 +96,13 @@ export function CompatibilityCard({
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-lg transition-all duration-300",
+          "relative overflow-hidden rounded-[24px] bg-gradient-to-br p-3.5 shadow-lg transition-all duration-300",
           "hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
           gradientClass
         )}
       >
         {/* Content */}
-        <div className="relative z-10 flex flex-col gap-2.5">
+        <div className="relative z-10 flex flex-col gap-2">
           {/* Header: Avatar + Name + Arrow */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -148,33 +148,33 @@ export function CompatibilityCard({
           </div>
 
           {/* Compatibility reason text */}
-          <p className="text-[13px] leading-relaxed text-white/95 line-clamp-2 pr-2 -mt-0.5">
+          <p className="text-xs leading-snug text-white/95 line-clamp-1 pr-2 -mt-0.5">
             {compatibilityScore.reason}
           </p>
 
           {/* Bottom section: Compatibility score + Interest icons */}
           <div className="flex items-center justify-between gap-3 mt-0">
             {/* Circular compatibility percentage */}
-            <div className="flex items-center gap-2.5">
-              <div className="relative h-[70px] w-[70px] shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="relative h-[60px] w-[60px] shrink-0">
                 {/* Background circle */}
-                <svg className="h-[70px] w-[70px] -rotate-90 transform">
+                <svg className="h-[60px] w-[60px] -rotate-90 transform">
                   <circle
-                    cx="35"
-                    cy="35"
+                    cx="30"
+                    cy="30"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="5"
+                    strokeWidth="4"
                     fill="none"
                     className="text-white/25"
                   />
                   {/* Progress circle */}
                   <circle
-                    cx="35"
-                    cy="35"
+                    cx="30"
+                    cy="30"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="5"
+                    strokeWidth="4"
                     fill="none"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
@@ -184,14 +184,14 @@ export function CompatibilityCard({
                 </svg>
                 {/* Percentage text */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-[22px] font-black text-white">
+                  <span className="text-lg font-black text-white">
                     {compatibilityScore.percentage}%
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-col">
-                <span className="text-[9px] font-bold text-white/90 uppercase tracking-wider">
+                <span className="text-[8px] font-bold text-white/90 uppercase tracking-wider">
                   Compatible
                 </span>
               </div>
@@ -203,11 +203,11 @@ export function CompatibilityCard({
                 <div
                   key={idx}
                   className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-lg",
+                    "flex h-8 w-8 items-center justify-center rounded-lg",
                     ICON_BG_COLORS[idx % ICON_BG_COLORS.length]
                   )}
                 >
-                  <span className="text-lg">
+                  <span className="text-base">
                     {getInterestEmoji(interest)}
                   </span>
                 </div>

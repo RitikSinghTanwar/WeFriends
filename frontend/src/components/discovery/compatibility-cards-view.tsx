@@ -86,40 +86,34 @@ export function CompatibilityCardsView({
 
     cardsInitialized.current = true;
 
-    const cardWrappers = gsap.utils.toArray<HTMLElement>(".card-wrapper");
     const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card");
 
-    cardWrappers.forEach((wrapper, i) => {
-      const card = cards[i];
-      if (!card) return;
-
-      let scale = 1;
-      let rotation = 0;
-
-      // All cards except the last one get scaled and rotated
-      if (i !== cards.length - 1) {
-        scale = 0.9 + 0.025 * i;
-        rotation = -10;
-      }
-
-      gsap.to(card, {
-        scale: scale,
-        rotationX: rotation,
-        transformOrigin: "top center",
-        ease: "none",
-        force3D: true,
-        scrollTrigger: {
-          trigger: wrapper,
-          start: `top ${70 + 15 * i}`,
-          end: "bottom 650",
-          endTrigger: ".cards-wrapper",
-          pin: wrapper,
+    cards.forEach((card, i) => {
+      // All cards except the last one get pinned and animated
+      if (i < cards.length - 1) {
+        ScrollTrigger.create({
+          trigger: card,
+          start: "top 80px",
+          end: () => `+=${card.offsetHeight * (cards.length - i - 1)}`,
+          pin: true,
           pinSpacing: false,
-          scrub: 0.5,
           invalidateOnRefresh: true,
-          anticipatePin: 1,
-        },
-      });
+        });
+
+        gsap.to(card, {
+          scale: 0.9 - (0.015 * i),
+          rotateX: -5,
+          transformOrigin: "top center",
+          ease: "none",
+          scrollTrigger: {
+            trigger: card,
+            start: "top 80px",
+            end: () => `+=${card.offsetHeight}`,
+            scrub: 0.5,
+            invalidateOnRefresh: true,
+          },
+        });
+      }
     });
 
     return () => {
@@ -157,7 +151,7 @@ export function CompatibilityCardsView({
       <div className="h-20" />
 
       {/* Cards wrapper */}
-      <div ref={wrapperRef} className="cards-wrapper relative mx-auto w-full max-w-md px-4">
+      <div ref={wrapperRef} className="cards-wrapper relative mx-auto w-full max-w-md px-4" style={{ perspective: "1000px" }}>
         {/* Header */}
         <div className="mb-8 text-center">
           <h2 className="text-lg font-bold text-[var(--foreground)]">
@@ -172,16 +166,13 @@ export function CompatibilityCardsView({
         {compatibilityProfiles.map((profile, index) => (
           <div
             key={profile.userId}
-            className="card-wrapper mb-12 w-full"
+            className="compatibility-card mb-6 w-full"
             style={{ 
-              perspective: "500px",
-              willChange: "transform",
-              transform: "translateZ(0)"
+              transformStyle: "preserve-3d",
+              willChange: "transform"
             }}
           >
-            <div className="compatibility-card" style={{ willChange: "transform" }}>
-              <CompatibilityCard person={profile} index={index} />
-            </div>
+            <CompatibilityCard person={profile} index={index} />
           </div>
         ))}
       </div>

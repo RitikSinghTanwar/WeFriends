@@ -6,6 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { sendFriendRequest } from "@/services/friendship";
+import { toast } from "sonner";
 
 export interface CompatibilityScore {
   percentage: number;
@@ -27,6 +28,8 @@ export interface CompatibilityCardPerson {
   profession?: string | null;
   compatibilityScore: CompatibilityScore;
   profileHref: string;
+  isFriend?: boolean;
+  hasPendingRequest?: boolean;
 }
 
 // Gradient backgrounds - Darker colors
@@ -86,25 +89,38 @@ export function CompatibilityCard({
   const gradientClass = GRADIENT_VARIANTS[index % GRADIENT_VARIANTS.length];
   const { compatibilityScore } = person;
   const [isSending, setIsSending] = useState(false);
+  const [requestSent, setRequestSent] = useState(person.hasPendingRequest || false);
   
   // Calculate stroke dasharray for circular progress
-  const radius = 30;
+  const radius = 32;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (compatibilityScore.percentage / 100) * circumference;
 
   const handleConnect = async (e: React.MouseEvent) => {
     e.preventDefault();
+    if (isSending || requestSent || person.isFriend) return;
+    
     setIsSending(true);
     try {
       await sendFriendRequest(person.userId);
-      alert(`Friend request sent to ${person.displayName}!`);
+      setRequestSent(true);
+      toast.success(`Friend request sent to ${person.displayName}!`);
     } catch (error) {
-      alert("Failed to send friend request. Please try again.");
+      toast.error("Failed to send friend request");
       console.error("Error sending friend request:", error);
     } finally {
       setIsSending(false);
     }
   };
+
+  const getButtonText = () => {
+    if (person.isFriend) return "Friends";
+    if (requestSent) return "Request Sent";
+    if (isSending) return "Sending...";
+    return "Connect";
+  };
+
+  const isButtonDisabled = person.isFriend || requestSent || isSending;
 
   return (
     <div className="group relative w-full">
@@ -172,34 +188,37 @@ export function CompatibilityCard({
           {/* Compatibility box */}
           <div className="rounded-2xl bg-white/20 backdrop-blur-md px-4 py-3 border border-white/20">
             <div className="flex items-center gap-3.5">
-              {/* Circular progress */}
-              <div className="relative h-[60px] w-[60px] shrink-0">
-                <svg className="h-[60px] w-[60px] -rotate-90 transform">
+              {/* Circular progress - BIGGER and MORE VISIBLE */}
+              <div className="relative h-16 w-16 shrink-0">
+                <svg className="h-16 w-16 -rotate-90 transform">
+                  {/* Background circle - MORE VISIBLE */}
                   <circle
-                    cx="30"
-                    cy="30"
+                    cx="32"
+                    cy="32"
                     r={radius}
                     stroke="currentColor"
-                    strokeWidth="4"
+                    strokeWidth="6"
                     fill="none"
-                    className="text-white/30"
+                    className="text-white/40"
                   />
+                  {/* Progress circle - BRIGHT WHITE */}
                   <circle
-                    cx="30"
-                    cy="30"
+                    cx="32"
+                    cy="32"
                     r={radius}
-                    stroke="currentColor"
-                    strokeWidth="4"
+                    stroke="white"
+                    strokeWidth="6"
                     fill="none"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
                     strokeLinecap="round"
-                    className="text-white"
-                    style={{ filter: "drop-shadow(0 2px 4px rgba(255,255,255,0.3))" }}
+                    style={{ 
+                      filter: "drop-shadow(0 0 4px rgba(255,255,255,0.8))",
+                    }}
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-xl font-black text-white leading-none">
+                  <span className="text-xl font-black text-white leading-none" style={{ textShadow: "0 2px 4px rgba(0,0,0,0.3)" }}>
                     {compatibilityScore.percentage}%
                   </span>
                 </div>
@@ -240,10 +259,15 @@ export function CompatibilityCard({
           {/* Connect Button */}
           <button
             onClick={handleConnect}
-            disabled={isSending}
-            className="w-full flex items-center justify-center px-4 py-2.5 rounded-full bg-white text-[#4A6EC9] font-bold text-sm transition-all hover:scale-105 active:scale-95 shadow-lg mt-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={isButtonDisabled}
+            className={cn(
+              "w-full flex items-center justify-center px-4 py-2.5 rounded-full font-bold text-sm transition-all shadow-lg mt-1",
+              isButtonDisabled
+                ? "bg-white/50 text-white/70 cursor-not-allowed"
+                : "bg-white text-[#4A6EC9] hover:scale-105 active:scale-95"
+            )}
           >
-            {isSending ? "Sending..." : "Connect"}
+            {getButtonText()}
           </button>
         </div>
       </div>

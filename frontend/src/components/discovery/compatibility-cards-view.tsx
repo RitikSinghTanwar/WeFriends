@@ -85,28 +85,25 @@ export function CompatibilityCardsView({
     // Clear any existing triggers
     ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
 
-    // Wait for DOM to be ready
-    const timeoutId = setTimeout(() => {
+    const ctx = gsap.context(() => {
       const cards = gsap.utils.toArray<HTMLElement>(".compatibility-card-item");
       
       cards.forEach((card, i) => {
         if (i < cards.length - 1) {
           ScrollTrigger.create({
             trigger: card,
-            start: "top 90px",
-            endTrigger: ".cards-container",
-            end: `bottom top+=${90 + (cards.length - i) * 10}px`,
+            start: "top 80px",
+            end: "bottom 80px",
             pin: true,
             pinSpacing: false,
-            id: `card-${i}`,
+            scrub: true,
           });
         }
       });
-    }, 50);
+    }, wrapperRef);
 
     return () => {
-      clearTimeout(timeoutId);
-      ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
+      ctx.revert();
     };
   }, [compatibilityProfiles]);
 
@@ -136,13 +133,13 @@ export function CompatibilityCardsView({
   return (
     <div className="h-full w-full overflow-y-auto overflow-x-hidden">
       {/* Cards container */}
-      <div ref={wrapperRef} className="cards-container relative w-full" style={{ paddingTop: "90px", paddingBottom: "50vh" }}>
+      <div ref={wrapperRef} className="cards-container relative w-full" style={{ paddingTop: "80px", paddingBottom: "100vh" }}>
         {/* Stacked cards with GSAP ScrollTrigger */}
         <div className="mx-auto w-full max-w-md px-4">
           {compatibilityProfiles.map((profile, index) => (
             <div
               key={profile.userId}
-              className="compatibility-card-item relative w-full mb-4"
+              className="compatibility-card-item relative w-full mb-6"
             >
               <CompatibilityCard person={profile} index={index} />
             </div>

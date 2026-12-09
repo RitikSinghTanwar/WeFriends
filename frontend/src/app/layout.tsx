@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { AppProviders } from "@/components/providers/app-providers";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as SonnerToaster } from "sonner";
 import "./globals.css";
 
 const dynaPuff = localFont({
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AppProviders>
           {children}
           <Toaster />
+          <SonnerToaster position="top-center" />
         </AppProviders>
       </body>
     </html>

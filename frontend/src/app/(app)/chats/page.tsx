@@ -786,11 +786,14 @@ function ChatsWorkspace() {
     return () => setChatThreadOpen(false);
   }, [effectiveSelectedId, setChatThreadOpen]);
 
+  const closingThreadManuallyRef = useRef(false);
+
   // Intercept browser back-swipe on mobile: when a thread is open, close it cleanly without leaving orphan entries
   useEffect(() => {
     if (!effectiveSelectedId || typeof window === "undefined") return;
 
     let poppedByBrowser = false;
+    closingThreadManuallyRef.current = false;
     window.history.pushState({ ...(window.history.state ?? {}), chatThread: effectiveSelectedId }, "");
 
     const handlePopState = (e: PopStateEvent) => {
@@ -807,7 +810,12 @@ function ChatsWorkspace() {
     window.addEventListener("popstate", handlePopState);
     return () => {
       window.removeEventListener("popstate", handlePopState);
-      if (!poppedByBrowser && window.history.state?.chatThread === effectiveSelectedId) {
+      if (
+        !poppedByBrowser &&
+        closingThreadManuallyRef.current &&
+        window.history.state?.chatThread === effectiveSelectedId
+      ) {
+        closingThreadManuallyRef.current = false;
         window.history.back();
       }
     };
@@ -822,6 +830,9 @@ function ChatsWorkspace() {
   }, []);
 
   const selectConversation = useCallback((convId: string | null) => {
+    if (convId === null) {
+      closingThreadManuallyRef.current = true;
+    }
     setSelectedConvId(convId);
     setReplyingTo(null);
     setShowScrollToBottom(false);

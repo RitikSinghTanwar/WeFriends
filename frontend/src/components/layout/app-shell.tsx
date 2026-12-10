@@ -54,28 +54,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isAuthenticated = Boolean(currentUser);
   useNotificationStream(isAuthenticated, currentUser?.id);
 
-  // Close drawer cleanly on mobile back button / Escape instead of exiting the screen
+  // Auto-close drawer cleanly whenever route changes
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname, setDrawerOpen]);
+
+  // Close drawer on Escape key; avoid manipulating browser history so drawer links navigate reliably
   useEffect(() => {
     if (!drawerOpen || typeof window === "undefined") return;
-    let popped = false;
-    window.history.pushState({ ...(window.history.state ?? {}), navDrawer: true }, "");
-    const onPopState = () => {
-      popped = true;
-      setDrawerOpen(false);
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDrawerOpen(false);
       }
     };
-    window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
-      if (!popped && window.history.state?.navDrawer) {
-        window.history.back();
-      }
     };
   }, [drawerOpen, setDrawerOpen]);
 
@@ -325,7 +319,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      onClick={() => setDrawerOpen(false)}
+                      onClick={() => setTimeout(() => setDrawerOpen(false), 0)}
                       className={cn(
                         "flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
                         active
@@ -355,7 +349,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      onClick={() => setDrawerOpen(false)}
+                      onClick={() => setTimeout(() => setDrawerOpen(false), 0)}
                       className={cn(
                         "flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
                         active
@@ -380,7 +374,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ) && (
                   <Link
                     href="/admin"
-                    onClick={() => setDrawerOpen(false)}
+                    onClick={() => setTimeout(() => setDrawerOpen(false), 0)}
                     className={cn(
                       "flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
                       pathname === "/admin"

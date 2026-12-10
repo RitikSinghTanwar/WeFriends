@@ -144,12 +144,12 @@ public class ActivityPinService {
         conv.setCreatedByUserId(actorId);
         conv.setManageMode(GroupManageMode.ANYONE);
         conv.setRequestStatus(ConversationRequestStatus.ACCEPTED);
-        Conversation savedConv = conversationRepository.save(conv);
+        Conversation savedConv = conversationRepository.saveAndFlush(conv);
 
         ConversationMember adminMember = new ConversationMember();
         adminMember.setId(new ConversationMemberId(savedConv.getId(), actorId));
         adminMember.setRole(GroupMemberRole.ADMIN);
-        memberRepository.save(adminMember);
+        memberRepository.saveAndFlush(adminMember);
 
         UUID pinId = pinRepository.insertPin(
             actorId,

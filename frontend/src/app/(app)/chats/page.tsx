@@ -44,6 +44,7 @@ import {
 import { CameraCaptureModal } from "@/components/chats/camera-capture-modal";
 import { GroupAvatar } from "@/components/chats/group-avatar";
 import { GroupInfoModal } from "@/components/chats/group-info-modal";
+import { LiveLocationMapModal } from "@/components/chats/live-location-map-modal";
 import { LiveLocationModal } from "@/components/chats/live-location-modal";
 import { LocationMessageCard } from "@/components/chats/location-message-card";
 import { PhotoSendModal } from "@/components/chats/photo-send-modal";
@@ -104,6 +105,7 @@ import {
   type StickerProvider,
 } from "@/services/chat";
 import { fetchFriends } from "@/services/friendship";
+import { haversineMeters } from "@/services/geo";
 import { useUiStore } from "@/store/ui-store";
 
 function formatShortTime(iso?: string | null): string {
@@ -162,6 +164,7 @@ function ChatMessageBubble({
   onDelete,
   onVotePoll,
   onOpenViewOnce,
+  onOpenLiveMap,
   onStopLocation,
   onJumpToMessage,
 }: {
@@ -177,6 +180,7 @@ function ChatMessageBubble({
   onDelete: (messageId: string) => void;
   onVotePoll: (pollId: string, optionId: string) => void;
   onOpenViewOnce: (messageId: string) => void;
+  onOpenLiveMap: (messageId: string) => void;
   onStopLocation: (messageId: string) => void;
   onJumpToMessage: (messageId: string) => void;
 }) {
@@ -573,6 +577,7 @@ function ChatMessageBubble({
                 <LocationMessageCard
                   location={msg.location}
                   isMine={isMine}
+                  onOpenLiveMap={() => onOpenLiveMap(msg.id)}
                   onStopSharing={() => onStopLocation(msg.id)}
                 />
                 <div
@@ -762,10 +767,11 @@ function ChatsWorkspace() {
     baseParam: string | null;
     convId: string | null;
   } | null>(null);
-  const selectedConvId =
-    manualSelection && manualSelection.baseParam === initialConversationId
-      ? manualSelection.convId
-      : initialConversationId;
+  const hasManualOverride =
+    manualSelection !== null && manualSelection.baseParam === initialConversationId;
+  const selectedConvId = hasManualOverride
+    ? manualSelection.convId
+    : initialConversationId;
   const setSelectedConvId = useCallback(
     (convId: string | null) => {
       setManualSelection({ baseParam: initialConversationId, convId });
@@ -790,6 +796,7 @@ function ChatsWorkspace() {
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [trackedLocationMsgId, setTrackedLocationMsgId] = useState<string | null>(null);
   const [doodleModalOpen, setDoodleModalOpen] = useState(false);
   const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
   const [viewOnceViewer, setViewOnceViewer] = useState<{
@@ -819,16 +826,17 @@ function ChatsWorkspace() {
   const lastScrolledConvRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
 
-  const effectiveSelectedId = selectedConvId ?? initialConversationId;
+  const effectiveSelectedId = selectedConvId;
 
   useEffect(() => {
     setChatThreadOpen(Boolean(effectiveSelectedId));
     return () => setChatThreadOpen(false);
   }, [effectiveSelectedId, setChatThreadOpen]);
 
-  const closingThreadManuallyRef = useRef(false);
+  const pushedInboxGuardRef = useRef(false);
 
   const handlePopStateCallback = useCallback(() => {
+    pushedInboxGuardRef.current = false;
     setSelectedConvId(null);
     setReplyingTo(null);
     setShowScrollToBottom(false);
@@ -836,34 +844,31 @@ function ChatsWorkspace() {
     prependAnchorRef.current = null;
   }, [setSelectedConvId]);
 
-  // Intercept browser back-swipe on mobile: when a thread is open, close it cleanly without leaving orphan entries
+  // Push a single lightweight history guard only when opening a thread from the /chats inbox
+  // so mobile hardware Back returns to the inbox instead of colliding with ?conversationId routes.
   useEffect(() => {
-    if (!effectiveSelectedId || typeof window === "undefined") return;
+    if (typeof window === "undefined" || !effectiveSelectedId) return;
 
-    let poppedByBrowser = false;
-    closingThreadManuallyRef.current = false;
-    window.history.pushState({ ...(window.history.state ?? {}), chatThread: effectiveSelectedId }, "");
+    if (!initialConversationId && !pushedInboxGuardRef.current && !window.history.state?.chatInboxGuard) {
+      pushedInboxGuardRef.current = true;
+      window.history.pushState({ ...(window.history.state ?? {}), chatInboxGuard: true }, "");
+    }
 
-    const handlePopState = (e: PopStateEvent) => {
-      if (!e.state?.chatThread) {
-        poppedByBrowser = true;
-        handlePopStateCallback();
-      }
+    const handlePopState = () => {
+      handlePopStateCallback();
     };
 
     window.addEventListener("popstate", handlePopState);
     return () => {
       window.removeEventListener("popstate", handlePopState);
-      if (
-        !poppedByBrowser &&
-        closingThreadManuallyRef.current &&
-        window.history.state?.chatThread === effectiveSelectedId
-      ) {
-        closingThreadManuallyRef.current = false;
-        window.history.back();
-      }
     };
-  }, [effectiveSelectedId, handlePopStateCallback]);
+  }, [effectiveSelectedId, initialConversationId, handlePopStateCallback]);
+
+  useEffect(() => {
+    return () => {
+      pushedInboxGuardRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const expiryTimers = typingExpiryTimersRef.current;
@@ -874,16 +879,20 @@ function ChatsWorkspace() {
   }, []);
 
   const selectConversation = useCallback((convId: string | null) => {
-    if (convId === null) {
-      closingThreadManuallyRef.current = true;
-    }
     setSelectedConvId(convId);
+    setTrackedLocationMsgId(null);
     setReplyingTo(null);
     setShowScrollToBottom(false);
     isNearBottomRef.current = true;
     prependAnchorRef.current = null;
-    if (convId === null && searchParams.get("conversationId")) {
-      router.replace("/chats");
+    if (convId === null) {
+      if (searchParams.get("conversationId")) {
+        pushedInboxGuardRef.current = false;
+        router.replace("/chats");
+      } else if (pushedInboxGuardRef.current && typeof window !== "undefined") {
+        pushedInboxGuardRef.current = false;
+        window.history.back();
+      }
     }
   }, [router, searchParams, setSelectedConvId]);
 
@@ -1598,51 +1607,91 @@ function ChatsWorkspace() {
     );
   }, [messagesQuery.data?.pages, liveMessagesByConv, activeId]);
 
+  const outgoingLocationKey = useMemo(() => {
+    return combinedMessages
+      .filter(
+        (m) =>
+          m.messageType === "LOCATION" &&
+          m.senderId === currentUser?.id &&
+          m.location &&
+          !m.location.expired &&
+          !m.deleted
+      )
+      .map((m) => `${m.id}:${m.location?.expiresAt ?? ""}`)
+      .join("|");
+  }, [combinedMessages, currentUser?.id]);
+
   useEffect(() => {
-    if (!activeId || !currentUser?.id) return;
-    const outgoingLocations = combinedMessages.filter(
-      (m) =>
-        m.messageType === "LOCATION" &&
-        m.senderId === currentUser.id &&
-        m.location &&
-        !m.location.expired &&
-        !m.deleted
-    );
-    if (
-      outgoingLocations.length === 0 ||
-      typeof navigator === "undefined" ||
-      !navigator.geolocation
-    ) {
+    if (!activeId || !currentUser?.id || !outgoingLocationKey) return;
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
       return;
     }
 
-    const interval = setInterval(() => {
+    const activeShares = outgoingLocationKey
+      .split("|")
+      .filter(Boolean)
+      .map((entry) => {
+        const idx = entry.indexOf(":");
+        return {
+          id: entry.slice(0, idx),
+          expiresAt: entry.slice(idx + 1),
+        };
+      });
+    if (activeShares.length === 0) return;
+
+    let lastSentAt = 0;
+    let lastCoords: { latitude: number; longitude: number } | null = null;
+
+    const pushPosition = (pos: GeolocationPosition) => {
       const now = Date.now();
-      const stillActive = outgoingLocations.filter(
-        (m) =>
-          m.location?.expiresAt &&
-          new Date(m.location.expiresAt).getTime() > now
+      const stillActive = activeShares.filter(
+        (s) => s.expiresAt && new Date(s.expiresAt).getTime() > now
       );
       if (stillActive.length === 0) return;
 
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          for (const locMsg of stillActive) {
-            void updateLiveLocation(activeId, locMsg.id, {
-              latitude: pos.coords.latitude,
-              longitude: pos.coords.longitude,
-            })
-              .then((updated) => applyUpdatedMessage(updated))
-              .catch(() => {});
-          }
-        },
-        () => {},
-        { enableHighAccuracy: true, timeout: 8_000, maximumAge: 10_000 }
-      );
-    }, 20_000);
+      const movedMeters = lastCoords
+        ? haversineMeters(
+            lastCoords.latitude,
+            lastCoords.longitude,
+            pos.coords.latitude,
+            pos.coords.longitude
+          )
+        : Number.POSITIVE_INFINITY;
 
-    return () => clearInterval(interval);
-  }, [activeId, applyUpdatedMessage, combinedMessages, currentUser?.id]);
+      if (now - lastSentAt < 4_000) return;
+      if (movedMeters < 5 && now - lastSentAt < 15_000) return;
+
+      lastSentAt = now;
+      lastCoords = {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      };
+
+      for (const locMsg of stillActive) {
+        void updateLiveLocation(activeId, locMsg.id, {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        })
+          .then((updated) => applyUpdatedMessage(updated))
+          .catch(() => {});
+      }
+    };
+
+    const watchId = navigator.geolocation.watchPosition(pushPosition, () => {}, {
+      enableHighAccuracy: true,
+      timeout: 10_000,
+      maximumAge: 4_000,
+    });
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [activeId, applyUpdatedMessage, currentUser?.id, outgoingLocationKey]);
+
+  const trackedLocationMsg = useMemo(() => {
+    if (!trackedLocationMsgId) return null;
+    return combinedMessages.find((m) => m.id === trackedLocationMsgId) ?? null;
+  }, [combinedMessages, trackedLocationMsgId]);
 
   const scrollToNewest = useCallback((behavior: ScrollBehavior = "smooth") => {
     const container = messagesContainerRef.current;
@@ -2414,6 +2463,9 @@ function ChatsWorkspace() {
                                 messageId,
                               });
                             }}
+                            onOpenLiveMap={(messageId) => {
+                              setTrackedLocationMsgId(messageId);
+                            }}
                             onStopLocation={(messageId) => {
                               if (!activeId) return;
                               updateLocationMutation.mutate({
@@ -3118,6 +3170,24 @@ function ChatsWorkspace() {
                 payload,
               })
             }
+          />
+
+          <LiveLocationMapModal
+            key={trackedLocationMsg?.id ?? "closed"}
+            open={Boolean(trackedLocationMsg?.location)}
+            location={trackedLocationMsg?.location ?? null}
+            senderName={
+              trackedLocationMsg?.senderDisplayName ??
+              activeConversation?.peer.displayName ??
+              "Friend"
+            }
+            senderAvatarUrl={
+              trackedLocationMsg?.senderAvatarUrl ??
+              activeConversation?.peer.avatarUrl
+            }
+            senderGender={activeConversation?.peer.gender}
+            isMine={trackedLocationMsg?.senderId === currentUser?.id}
+            onClose={() => setTrackedLocationMsgId(null)}
           />
 
           <DoodleCanvasModal

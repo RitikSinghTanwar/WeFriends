@@ -1,0 +1,91 @@
+package com.nearmefriends.api.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class OpenStreetMapServiceTest {
+
+    private final OpenStreetMapService service = new OpenStreetMapService();
+
+    @Test
+    void parsesAndCategorizesOverpassPlaces() {
+        String sampleJson = """
+            {
+              "elements": [
+                {
+                  "type": "node",
+                  "id": 101,
+                  "lat": 12.9716,
+                  "lon": 77.5946,
+                  "tags": { "name": "Cubbon Park", "leisure": "park" }
+                },
+                {
+                  "type": "way",
+                  "id": 202,
+                  "center": { "lat": 12.9722, "lon": 77.5955 },
+                  "tags": { "name": "Third Wave Coffee", "amenity": "cafe" }
+                },
+                {
+                  "type": "node",
+                  "id": 303,
+                  "lat": 12.9730,
+                  "lon": 77.5960,
+                  "tags": { "name": "MG Road Metro", "railway": "subway_entrance" }
+                },
+                {
+                  "type": "node",
+                  "id": 404,
+                  "lat": 12.9740,
+                  "lon": 77.5970,
+                  "tags": { "amenity": "cafe" }
+                }
+              ]
+            }
+            """;
+
+        var places = service.parseOverpassResponse(sampleJson, 12.9716, 77.5946);
+        assertEquals(3, places.size());
+        assertEquals("Cubbon Park", places.get(0).name());
+        assertEquals("park", places.get(0).category());
+        assertEquals("Third Wave Coffee", places.get(1).name());
+        assertEquals("cafe", places.get(1).category());
+        assertEquals("MG Road Metro", places.get(2).name());
+        assertEquals("transit", places.get(2).category());
+    }
+
+    @Test
+    void parsesOsrmFootRouteAndFallsBackCleanly() {
+        String osrmJson = """
+            {
+              "code": "Ok",
+              "routes": [
+                {
+                  "distance": 524.5,
+                  "duration": 388.2,
+                  "geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                      [77.5946, 12.9716],
+                      [77.5958, 12.9724],
+                      [77.5971, 12.9732]
+                    ]
+                  }
+                }
+              ]
+            }
+            """;
+
+        var route = service.parseOsrmResponse(osrmJson);
+        assertTrue(route.routed());
+        assertEquals(524.5, route.distanceMeters());
+        assertEquals(3, route.coordinates().size());
+
+        var fallback = OpenStreetMapService.fallbackRoute(12.9716, 77.5946, 12.9760, 77.5980, 610.0);
+        assertFalse(fallback.routed());
+        assertEquals(2, fallback.coordinates().size());
+        assertTrue(fallback.durationSeconds() > 0);
+    }
+}

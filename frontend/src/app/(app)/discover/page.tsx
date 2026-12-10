@@ -74,6 +74,7 @@ import {
   type NearbySearchResponse,
   type ProfileReactionType,
 } from "@/services/discovery";
+import { formatDistanceLabel, haversineMeters, type PlacePoiDto } from "@/services/geo";
 import {
   acceptFriendRequest,
   fetchFriends,
@@ -130,7 +131,9 @@ export default function DiscoverPage() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<NearbyMapMarkerDto | null>(null);
   const [selectedPin, setSelectedPin] = useState<ActivityPinDto | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<PlacePoiDto | null>(null);
   const [dropPinModalOpen, setDropPinModalOpen] = useState(false);
+  const [pinPrefillLabel, setPinPrefillLabel] = useState<string | null>(null);
   const [doodleTarget, setDoodleTarget] = useState<{
     userId: string;
     displayName: string;
@@ -820,14 +823,22 @@ export default function DiscoverPage() {
           activityPins={activePins}
           selectedPinId={activePinCard?.id ?? null}
           onSelectPin={(pin) => {
+            setSelectedPlace(null);
             setSelectedPin(pin);
             setCardDismissed(true);
           }}
           onSelectMarker={(marker) => {
+            setSelectedPlace(null);
             setSelectedPin(null);
             setCardDismissed(false);
             setSelectedMarker(marker);
             setFocusMarker(marker);
+          }}
+          placesEnabled={isAuthenticated}
+          onSelectPlace={(place) => {
+            setSelectedPin(null);
+            setCardDismissed(true);
+            setSelectedPlace(place);
           }}
           onDropPin={() => {
             if (!isAuthenticated) {
@@ -837,6 +848,7 @@ export default function DiscoverPage() {
               });
               return;
             }
+            setPinPrefillLabel(null);
             setDropPinModalOpen(true);
           }}
           fullScreen
@@ -992,6 +1004,67 @@ export default function DiscoverPage() {
         {geoError && (
           <div className="pointer-events-auto absolute left-3 top-28 z-20 rounded-full border border-rose-200 dark:border-rose-900 bg-[var(--surface)]/95 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 shadow-md sm:left-5">
             {geoError}
+          </div>
+        )}
+
+        {/* Selected Local Place (OSM POI) Card */}
+        {selectedPlace && !activePinCard && (
+          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-88">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl backdrop-blur-md">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[var(--primary)]">
+                    <MapPin className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[var(--foreground)]">
+                      {selectedPlace.name}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                      {selectedPlace.tagLabel} ·{" "}
+                      {formatDistanceLabel(
+                        haversineMeters(
+                          mapCenterLat,
+                          mapCenterLng,
+                          selectedPlace.latitude,
+                          selectedPlace.longitude
+                        )
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlace(null)}
+                  aria-label="Close place details"
+                  className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    if (!isAuthenticated) {
+                      pushToast({
+                        title: "Sign in to drop an Activity Pin",
+                        variant: "info",
+                      });
+                      return;
+                    }
+                    setPinPrefillLabel(selectedPlace.name);
+                    setSelectedPlace(null);
+                    setDropPinModalOpen(true);
+                  }}
+                  className="rounded-full px-4"
+                >
+                  Drop Pin Here
+                </Button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1209,10 +1282,16 @@ export default function DiscoverPage() {
         />
 
         <DropPinModal
+          key={dropPinModalOpen ? (pinPrefillLabel ?? "open") : "closed"}
           open={dropPinModalOpen}
-          defaultAreaLabel={myProfile?.areaLabel ?? myProfile?.city ?? currentUser?.city}
+          defaultAreaLabel={
+            pinPrefillLabel ?? myProfile?.areaLabel ?? myProfile?.city ?? currentUser?.city
+          }
           submitting={dropPinMutation.isPending}
-          onClose={() => setDropPinModalOpen(false)}
+          onClose={() => {
+            setDropPinModalOpen(false);
+            setPinPrefillLabel(null);
+          }}
           onSubmit={(payload) => dropPinMutation.mutate(payload)}
         />
 

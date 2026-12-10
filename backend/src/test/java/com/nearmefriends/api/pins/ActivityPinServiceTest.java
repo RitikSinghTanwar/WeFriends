@@ -105,7 +105,7 @@ class ActivityPinServiceTest {
             .thenReturn(Optional.empty());
         when(pinRepository.countActiveByCreator(eq(creatorId), any())).thenReturn(0L);
         when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
-        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> {
+        when(conversationRepository.saveAndFlush(any(Conversation.class))).thenAnswer(inv -> {
             Conversation c = inv.getArgument(0);
             c.setId(convId);
             return c;
@@ -147,6 +147,7 @@ class ActivityPinServiceTest {
         assertEquals(convId, joined.conversationId());
         assertEquals(2, joined.participantCount());
         verify(pinRepository).addJoin(pinId, joinerId);
-        verify(memberRepository, org.mockito.Mockito.times(2)).save(any(ConversationMember.class));
+        verify(memberRepository).saveAndFlush(any(ConversationMember.class));
+        verify(memberRepository).save(any(ConversationMember.class));
     }
 }

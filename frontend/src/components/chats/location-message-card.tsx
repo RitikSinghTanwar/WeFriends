@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, MapPin, Square } from "lucide-react";
+import { ExternalLink, MapPin, Navigation, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { LocationShareViewDto } from "@/services/chat";
 
@@ -19,11 +19,13 @@ export function LocationMessageCard({
   location,
   isMine,
   stopping,
+  onOpenLiveMap,
   onStopSharing,
 }: {
   location: LocationShareViewDto;
   isMine: boolean;
   stopping?: boolean;
+  onOpenLiveMap?: () => void;
   onStopSharing?: () => void;
 }) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -42,7 +44,7 @@ export function LocationMessageCard({
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
 
   return (
-    <div className="min-w-[220px] space-y-2">
+    <div className="min-w-[225px] space-y-2">
       <div className="flex items-start gap-2.5">
         <div
           className={cn(
@@ -76,7 +78,23 @@ export function LocationMessageCard({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {onOpenLiveMap && (
+          <button
+            type="button"
+            onClick={onOpenLiveMap}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition",
+              isMine
+                ? "bg-[var(--primary-foreground)] text-[var(--primary)] hover:opacity-90"
+                : "bg-[#2563eb] text-white hover:bg-[#1d4ed8]"
+            )}
+          >
+            <Navigation className="h-3 w-3" />
+            {isExpired ? "View Map" : "Live Map"}
+          </button>
+        )}
+
         <a
           href={mapsHref}
           target="_blank"
@@ -89,7 +107,7 @@ export function LocationMessageCard({
           )}
         >
           <ExternalLink className="h-3 w-3" />
-          Open Map
+          Google Maps
         </a>
 
         {isMine && !isExpired && onStopSharing && (

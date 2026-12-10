@@ -11,6 +11,7 @@ import {
 import { dicebearUrl } from "@/lib/dicebear";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
 import type { NearbyMapMarkerDto } from "@/services/discovery";
+import { fetchNearbyPlaces, haversineMeters, type PlacePoiDto } from "@/services/geo";
 import type { ActivityPinDto } from "@/services/pins";
 import { type AppTheme, useUiStore } from "@/store/ui-store";
 
@@ -106,6 +107,56 @@ function createEmptyGeoCollection(): GeoJSON.FeatureCollection<GeoJSON.Polygon> 
   return {
     type: "FeatureCollection",
     features: [],
+  };
+}
+
+function createEmptyPlacesGeoCollection(): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: [],
+  };
+}
+
+function placePoiEmoji(category: string): string {
+  switch (category) {
+    case "park":
+      return "🌳";
+    case "cafe":
+      return "☕";
+    case "food":
+      return "🍽️";
+    case "shop":
+      return "🛍️";
+    case "transit":
+      return "🚇";
+    case "fitness":
+      return "🏋️";
+    case "entertainment":
+      return "🎬";
+    case "study":
+      return "📚";
+    default:
+      return "📍";
+  }
+}
+
+function placesToGeoJson(places: PlacePoiDto[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: places.map((place) => ({
+      type: "Feature",
+      geometry: {
+        type: "Point",
+        coordinates: [place.longitude, place.latitude],
+      },
+      properties: {
+        id: place.id,
+        name: place.name,
+        category: place.category,
+        tagLabel: place.tagLabel,
+        label: `${placePoiEmoji(place.category)} ${place.name}`,
+      },
+    })),
   };
 }
 
@@ -343,6 +394,8 @@ export function NearbyMap({
   onSelectPin,
   onSelectMarker,
   onDropPin,
+  placesEnabled = false,
+  onSelectPlace,
   fullScreen = true,
 }: {
   centerLatitude: number;
@@ -356,6 +409,8 @@ export function NearbyMap({
   onSelectPin?: (pin: ActivityPinDto) => void;
   onSelectMarker: (marker: NearbyMapMarkerDto) => void;
   onDropPin?: () => void;
+  placesEnabled?: boolean;
+  onSelectPlace?: (place: PlacePoiDto) => void;
   fullScreen?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -369,6 +424,11 @@ export function NearbyMap({
   const selectedPinIdRef = useRef<string | null | undefined>(selectedPinId);
   const onSelectRef = useRef(onSelectMarker);
   const onSelectPinRef = useRef(onSelectPin);
+  const onSelectPlaceRef = useRef(onSelectPlace);
+  const placesEnabledRef = useRef(placesEnabled);
+  const placesCacheDataRef = useRef<PlacePoiDto[]>([]);
+  const lastPlacesQueryRef = useRef<{ lat: number; lng: number } | null>(null);
+  const placesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const centerRef = useRef({ lat: centerLatitude, lng: centerLongitude, radiusKm });
   const storeTheme = useUiStore((state) => state.theme);
   const resolvedTheme: AppTheme =
@@ -458,6 +518,8 @@ export function NearbyMap({
     selectedPinIdRef.current = selectedPinId;
     onSelectRef.current = onSelectMarker;
     onSelectPinRef.current = onSelectPin;
+    onSelectPlaceRef.current = onSelectPlace;
+    placesEnabledRef.current = placesEnabled;
     renderDomPins();
   }, [
     markers,
@@ -466,6 +528,8 @@ export function NearbyMap({
     selectedPinId,
     onSelectMarker,
     onSelectPin,
+    onSelectPlace,
+    placesEnabled,
     renderDomPins,
   ]);
 
@@ -563,6 +627,96 @@ export function NearbyMap({
           },
         });
       }
+
+      if (!map.getSource("osm-places")) {
+        map.addSource("osm-places", {
+          type: "geojson",
+          data:
+            placesCacheDataRef.current.length > 0
+              ? placesToGeoJson(placesCacheDataRef.current)
+              : createEmptyPlacesGeoCollection(),
+        });
+        map.addLayer({
+          id: "osm-places-circle",
+          type: "circle",
+          source: "osm-places",
+          minzoom: 12.2,
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.2, 3.2, 15.5, 5.5],
+            "circle-color": [
+              "match",
+              ["get", "category"],
+              "park",
+              "#10b981",
+              "cafe",
+              "#f59e0b",
+              "food",
+              "#f97316",
+              "shop",
+              "#8b5cf6",
+              "transit",
+              "#3b82f6",
+              "fitness",
+              "#ec4899",
+              "entertainment",
+              "#ec4899",
+              "#6366f1",
+            ],
+            "circle-stroke-width": 1.4,
+            "circle-stroke-color": isDark ? "#18181f" : "#ffffff",
+            "circle-opacity": 0.9,
+          },
+        });
+        map.addLayer({
+          id: "osm-places-label",
+          type: "symbol",
+          source: "osm-places",
+          minzoom: 13.4,
+          layout: {
+            "text-field": ["get", "label"],
+            "text-size": 11,
+            "text-offset": [0, 0.9],
+            "text-anchor": "top",
+            "text-max-width": 11,
+            "text-allow-overlap": false,
+          },
+          paint: {
+            "text-color": isDark ? "#e4e4e7" : "#27272a",
+            "text-halo-color": isDark ? "#09090b" : "#fbf8f3",
+            "text-halo-width": 1.5,
+          },
+        });
+      }
+    };
+
+    const refreshPlacesForViewport = () => {
+      if (!placesEnabledRef.current) return;
+      const zoom = map.getZoom();
+      if (zoom < 12.2) return;
+      const c = map.getCenter();
+      const prevQuery = lastPlacesQueryRef.current;
+      if (
+        prevQuery &&
+        haversineMeters(prevQuery.lat, prevQuery.lng, c.lat, c.lng) < 300
+      ) {
+        return;
+      }
+      if (placesDebounceRef.current) {
+        clearTimeout(placesDebounceRef.current);
+      }
+      placesDebounceRef.current = setTimeout(() => {
+        lastPlacesQueryRef.current = { lat: c.lat, lng: c.lng };
+        const radiusMeters = zoom >= 14.5 ? 900 : 1600;
+        void fetchNearbyPlaces(c.lat, c.lng, radiusMeters)
+          .then((res) => {
+            placesCacheDataRef.current = res.places;
+            const src = map.getSource("osm-places") as
+              | maplibregl.GeoJSONSource
+              | undefined;
+            src?.setData(placesToGeoJson(res.places));
+          })
+          .catch(() => {});
+      }, 420);
     };
 
     map.on("sourcedata", (e) => {
@@ -617,6 +771,33 @@ export function NearbyMap({
       map.resize();
       addRadiusLayers();
       renderDomPins();
+      refreshPlacesForViewport();
+    });
+
+    const handlePlaceLayerClick = (
+      e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }
+    ) => {
+      const feature = e.features?.[0];
+      if (!feature || feature.geometry.type !== "Point") return;
+      const props = feature.properties ?? {};
+      const coords = feature.geometry.coordinates;
+      onSelectPlaceRef.current?.({
+        id: String(props.id ?? ""),
+        name: String(props.name ?? "Place"),
+        category: String(props.category ?? "shop"),
+        tagLabel: String(props.tagLabel ?? "Place"),
+        longitude: Number(coords[0]),
+        latitude: Number(coords[1]),
+      });
+    };
+
+    map.on("click", "osm-places-circle", handlePlaceLayerClick);
+    map.on("click", "osm-places-label", handlePlaceLayerClick);
+    map.on("mouseenter", "osm-places-circle", () => {
+      map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", "osm-places-circle", () => {
+      map.getCanvas().style.cursor = "";
     });
 
     const resizeObserver = new ResizeObserver(() => {
@@ -624,8 +805,14 @@ export function NearbyMap({
     });
     resizeObserver.observe(containerEl);
 
-    map.on("zoomend", renderDomPins);
-    map.on("moveend", renderDomPins);
+    map.on("zoomend", () => {
+      renderDomPins();
+      refreshPlacesForViewport();
+    });
+    map.on("moveend", () => {
+      renderDomPins();
+      refreshPlacesForViewport();
+    });
 
     const centerMarker = new maplibregl.Marker({
       element: createCenterDotElement(),
@@ -638,6 +825,9 @@ export function NearbyMap({
     centerMarkerRef.current = centerMarker;
 
     return () => {
+      if (placesDebounceRef.current) {
+        clearTimeout(placesDebounceRef.current);
+      }
       resizeObserver.disconnect();
       for (const m of domMarkersRef.current) {
         m.remove();

@@ -2533,7 +2533,7 @@ function ChatsWorkspace() {
                             onClick={() => setPlusMenuOpen(false)}
                             className="fixed inset-0 z-20"
                           />
-                          <div className="absolute bottom-full left-3 z-30 mb-2 grid w-64 grid-cols-3 gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-2xl">
+                          <div className="absolute bottom-full right-3 z-30 mb-2 grid w-64 grid-cols-3 gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-2xl">
                             <button
                               type="button"
                               onClick={() => {
@@ -2607,64 +2607,67 @@ function ChatsWorkspace() {
                         </>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStickerPickerOpen(false);
-                          setPlusMenuOpen((prev) => !prev);
-                        }}
-                        aria-label="Open attachment options"
-                        title="Poll, Photos, Camera, Location, Documents"
-                        className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition",
-                          plusMenuOpen
-                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
-                            : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]/80"
-                        )}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPlusMenuOpen(false);
-                          setStickerPickerOpen((prev) => !prev);
-                        }}
-                        aria-label="Open stickers"
-                        title="Stickers (Motion, Characters, KLIPY)"
-                        className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition",
-                          stickerPickerOpen
-                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
-                            : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]/80"
-                        )}
-                      >
-                        <Sticker className="h-4 w-4" />
-                      </button>
-
-                      <Input
-                        ref={composerInputRef}
-                        value={draft}
-                        onChange={(e) => handleDraftChange(e.target.value)}
-                        onBlur={() => {
-                          if (activeId) emitTyping(activeId, false);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape" && replyingTo) {
-                            setReplyingTo(null);
+                      <div className="flex h-11 min-w-0 flex-1 items-center gap-1 rounded-full bg-[var(--surface-muted)] pl-4 pr-1.5 focus-within:ring-2 focus-within:ring-[var(--primary)]/40">
+                        <input
+                          ref={composerInputRef}
+                          value={draft}
+                          onChange={(e) => handleDraftChange(e.target.value)}
+                          onBlur={() => {
+                            if (activeId) emitTyping(activeId, false);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape" && replyingTo) {
+                              setReplyingTo(null);
+                            }
+                          }}
+                          placeholder={
+                            replyingTo
+                              ? "Write a reply..."
+                              : isOutgoingPendingRequest
+                                ? "Write your 1st message request..."
+                                : "Write a message..."
                           }
-                        }}
-                        placeholder={
-                          replyingTo
-                            ? "Write a reply..."
-                            : isOutgoingPendingRequest
-                              ? "Write your 1st message request..."
-                              : "Write a message..."
-                        }
-                        maxLength={2000}
-                        className="h-11 rounded-full border-transparent bg-[var(--surface-muted)] px-4"
-                      />
+                          maxLength={2000}
+                          className="h-full min-w-0 flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlusMenuOpen(false);
+                            setStickerPickerOpen((prev) => !prev);
+                          }}
+                          aria-label="Open stickers"
+                          title="Stickers"
+                          className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition",
+                            stickerPickerOpen
+                              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                              : "text-[var(--muted-foreground)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
+                          )}
+                        >
+                          <Sticker className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStickerPickerOpen(false);
+                            setPlusMenuOpen((prev) => !prev);
+                          }}
+                          aria-label="Open attachment options"
+                          title="Poll, Photos, Camera, Location, Documents"
+                          className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition",
+                            plusMenuOpen
+                              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                              : "text-[var(--muted-foreground)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
+                          )}
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+
                       <Button
                         type="submit"
                         size="icon"

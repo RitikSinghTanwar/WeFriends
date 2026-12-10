@@ -39,7 +39,7 @@ export function LocationMessageCard({
   const isExpired =
     location.expired ||
     (location.expiresAt ? new Date(location.expiresAt).getTime() <= nowMs : true);
-  const mapsHref = `https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=16/${location.latitude}/${location.longitude}`;
+  const mapsHref = `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
 
   return (
     <div className="min-w-[220px] space-y-2">

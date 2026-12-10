@@ -105,18 +105,18 @@ public class KlipyStickerService {
                 String id = textOrFallback(entry.path("id"), textOrFallback(entry.path("slug"), UUID.randomUUID().toString()));
                 String title = textOrFallback(entry.path("title"), "Sticker");
                 String mediaUrl = firstNonBlankUrl(
-                    entry.path("file").path("hd").path("webp").path("url").asText(null),
-                    entry.path("file").path("md").path("webp").path("url").asText(null),
-                    entry.path("file").path("sm").path("webp").path("url").asText(null),
-                    entry.path("image").path("url").asText(null),
-                    entry.path("file").path("hd").path("gif").path("url").asText(null),
-                    entry.path("file").path("hd").path("png").path("url").asText(null),
-                    entry.path("preview").path("url").asText(null)
+                    nodeUrl(entry.path("file").path("hd").path("webp").path("url")),
+                    nodeUrl(entry.path("file").path("md").path("webp").path("url")),
+                    nodeUrl(entry.path("file").path("sm").path("webp").path("url")),
+                    nodeUrl(entry.path("image").path("url")),
+                    nodeUrl(entry.path("file").path("hd").path("gif").path("url")),
+                    nodeUrl(entry.path("file").path("hd").path("png").path("url")),
+                    nodeUrl(entry.path("preview").path("url"))
                 );
                 String previewUrl = firstNonBlankUrl(
-                    entry.path("preview").path("url").asText(null),
-                    entry.path("file").path("sm").path("webp").path("url").asText(null),
-                    entry.path("file").path("xs").path("webp").path("url").asText(null),
+                    nodeUrl(entry.path("preview").path("url")),
+                    nodeUrl(entry.path("file").path("sm").path("webp").path("url")),
+                    nodeUrl(entry.path("file").path("xs").path("webp").path("url")),
                     mediaUrl
                 );
                 if (mediaUrl == null || mediaUrl.isBlank()) {
@@ -130,8 +130,14 @@ public class KlipyStickerService {
         return new KlipyStickerSearchResponse(true, items, hasNext);
     }
 
+    private static String nodeUrl(JsonNode node) {
+        return node != null && !node.isMissingNode() && !node.isNull() && node.isString()
+            ? node.asString()
+            : null;
+    }
+
     private static String textOrFallback(JsonNode node, String fallback) {
-        String val = node.isMissingNode() || node.isNull() ? "" : node.asText("");
+        String val = node == null || node.isMissingNode() || node.isNull() ? "" : node.asString("");
         return val.isBlank() ? fallback : val;
     }
 

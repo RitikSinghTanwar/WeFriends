@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Search, Sparkles, Sticker, X } from "lucide-react";
-import { LottiePlayer } from "@/components/chats/lottie-player";
+import { Flame, Loader2, Search, Sparkles, Sticker, X } from "lucide-react";
+import { MotionStickerThumb } from "@/components/chats/sticker-message";
 import { Input } from "@/components/ui/input";
 import {
+  BONUS_REACTION_STICKERS,
   getOpenPeepsStickerUri,
   MOTION_STICKERS,
   OPEN_PEEPS_STICKERS,
@@ -27,23 +28,37 @@ export function StickerPickerPanel({
     animated: boolean;
   }) => void;
 }) {
-  const [tab, setTab] = useState<"motion" | "static" | "klipy">("motion");
-  const [klipySearch, setKlipySearch] = useState("");
+  const [tab, setTab] = useState<"motion" | "static" | "more">("motion");
+  const [searchTerm, setSearchTerm] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
 
   const klipyQuery = useQuery({
     queryKey: ["klipy-stickers", submittedQuery],
     queryFn: () => fetchKlipyStickers(submittedQuery, 1, 24),
-    enabled: open && tab === "klipy",
+    enabled: open && tab === "more",
     staleTime: 60_000,
     retry: false,
   });
 
   if (!open) return null;
 
+  const q = searchTerm.trim().toLowerCase();
+  const filteredMotion = q
+    ? MOTION_STICKERS.filter((s) => s.label.toLowerCase().includes(q))
+    : MOTION_STICKERS;
+  const filteredStatic = q
+    ? OPEN_PEEPS_STICKERS.filter((s) => s.label.toLowerCase().includes(q))
+    : OPEN_PEEPS_STICKERS;
+  const filteredBonus = q
+    ? BONUS_REACTION_STICKERS.filter((s) => s.label.toLowerCase().includes(q))
+    : BONUS_REACTION_STICKERS;
+
+  const klipyConfigured = Boolean(klipyQuery.data?.configured && !klipyQuery.isError);
+  const klipyItems = klipyConfigured ? (klipyQuery.data?.items ?? []) : [];
+
   return (
     <div className="border-b border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <div className="inline-flex rounded-full bg-[var(--surface-muted)] p-0.5 text-xs font-semibold">
           <button
             type="button"
@@ -56,7 +71,7 @@ export function StickerPickerPanel({
             )}
           >
             <Sparkles className="h-3 w-3" />
-            Motion
+            Motion ({MOTION_STICKERS.length})
           </button>
           <button
             type="button"
@@ -69,19 +84,20 @@ export function StickerPickerPanel({
             )}
           >
             <Sticker className="h-3 w-3" />
-            Characters
+            Characters ({OPEN_PEEPS_STICKERS.length})
           </button>
           <button
             type="button"
-            onClick={() => setTab("klipy")}
+            onClick={() => setTab("more")}
             className={cn(
               "inline-flex items-center gap-1 rounded-full px-3 py-1 transition",
-              tab === "klipy"
+              tab === "more"
                 ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs"
                 : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             )}
           >
-            KLIPY
+            <Flame className="h-3 w-3" />
+            {klipyConfigured ? "KLIPY" : `Vibes (${BONUS_REACTION_STICKERS.length})`}
           </button>
         </div>
 
@@ -95,9 +111,41 @@ export function StickerPickerPanel({
         </button>
       </div>
 
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (tab === "more") {
+            setSubmittedQuery(searchTerm.trim());
+          }
+        }}
+        className="mb-2.5 flex items-center gap-2"
+      >
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder={
+              tab === "more" && klipyConfigured
+                ? "Search KLIPY stickers..."
+                : "Filter stickers..."
+            }
+            className="h-8 rounded-full pl-8 text-xs"
+          />
+        </div>
+        {tab === "more" && klipyConfigured && (
+          <button
+            type="submit"
+            className="h-8 rounded-full bg-[var(--primary)] px-3 text-xs font-semibold text-[var(--primary-foreground)]"
+          >
+            Search
+          </button>
+        )}
+      </form>
+
       {tab === "motion" && (
-        <div className="grid max-h-56 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
-          {MOTION_STICKERS.map((st) => (
+        <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
+          {filteredMotion.map((st) => (
             <button
               key={st.id}
               type="button"
@@ -111,10 +159,8 @@ export function StickerPickerPanel({
               }
               className="flex flex-col items-center rounded-2xl border border-[var(--border)]/70 bg-[var(--surface-muted)]/40 p-2 transition hover:border-[var(--primary)] hover:bg-[var(--surface-muted)] active:scale-95"
             >
-              <div className="h-14 w-14">
-                <LottiePlayer animationData={st.animationData} className="h-full w-full" />
-              </div>
-              <span className="mt-0.5 text-[10px] font-semibold text-[var(--foreground)]">
+              <MotionStickerThumb def={st} />
+              <span className="mt-1 truncate max-w-full text-[10px] font-semibold text-[var(--foreground)]">
                 {st.label}
               </span>
             </button>
@@ -123,8 +169,8 @@ export function StickerPickerPanel({
       )}
 
       {tab === "static" && (
-        <div className="grid max-h-56 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
-          {OPEN_PEEPS_STICKERS.map((st) => (
+        <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
+          {filteredStatic.map((st) => (
             <button
               key={st.id}
               type="button"
@@ -154,52 +200,15 @@ export function StickerPickerPanel({
         </div>
       )}
 
-      {tab === "klipy" && (
-        <div className="space-y-2.5">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSubmittedQuery(klipySearch.trim());
-            }}
-            className="flex items-center gap-2"
-          >
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-              <Input
-                value={klipySearch}
-                onChange={(e) => setKlipySearch(e.target.value)}
-                placeholder="Search KLIPY stickers..."
-                className="h-8 rounded-full pl-8 text-xs"
-              />
-            </div>
-            <button
-              type="submit"
-              className="h-8 rounded-full bg-[var(--primary)] px-3 text-xs font-semibold text-[var(--primary-foreground)]"
-            >
-              Search
-            </button>
-          </form>
-
+      {tab === "more" && (
+        <>
           {klipyQuery.isLoading ? (
-            <div className="flex h-40 items-center justify-center">
+            <div className="flex h-44 items-center justify-center">
               <Loader2 className="h-5 w-5 animate-spin text-[var(--primary)]" />
             </div>
-          ) : klipyQuery.data && !klipyQuery.data.configured ? (
-            <div className="flex h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] px-4 text-center text-xs text-[var(--muted-foreground)]">
-              <p className="font-semibold text-[var(--foreground)]">
-                KLIPY API key not configured
-              </p>
-              <p className="mt-1">
-                Set <code className="rounded bg-[var(--surface-muted)] px-1">KLIPY_API_KEY</code> on the backend to browse live animated &amp; static KLIPY stickers. Motion (Lottie) and Open Peeps stickers above work offline right now!
-              </p>
-            </div>
-          ) : (klipyQuery.data?.items ?? []).length === 0 ? (
-            <div className="flex h-40 items-center justify-center text-xs text-[var(--muted-foreground)]">
-              No stickers found. Try another keyword!
-            </div>
-          ) : (
-            <div className="grid max-h-48 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
-              {(klipyQuery.data?.items ?? []).map((item) => (
+          ) : klipyConfigured && klipyItems.length > 0 ? (
+            <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
+              {klipyItems.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -224,8 +233,38 @@ export function StickerPickerPanel({
                 </button>
               ))}
             </div>
+          ) : (
+            <div className="grid max-h-60 grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
+              {filteredBonus.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() =>
+                    onSelect({
+                      provider: "OPEN_PEEPS",
+                      stickerId: st.id,
+                      stickerUrl: null,
+                      animated: false,
+                    })
+                  }
+                  className="flex flex-col items-center rounded-2xl border border-[var(--border)]/70 bg-[var(--surface-muted)]/40 p-2 transition hover:border-[var(--primary)] hover:bg-[var(--surface-muted)] active:scale-95"
+                >
+                  <div className="h-14 w-14 overflow-hidden rounded-2xl border-2 border-white bg-white shadow-2xs">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getOpenPeepsStickerUri(st.id)}
+                      alt={st.label}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <span className="mt-1 truncate max-w-full text-[10px] font-semibold text-[var(--foreground)]">
+                    {st.label}
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
-        </div>
+        </>
       )}
     </div>
   );

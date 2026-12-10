@@ -368,7 +368,25 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   queryKey: ["chat-unread-count"],
                 });
               }
+            } else if (event.eventType === "POLL_UPDATED" && event.message) {
+              const updatedMsg = event.message;
+              queryClient.setQueryData<InfiniteData<MessagePageResponseDto>>(
+                ["conversation-messages", event.conversationId],
+                (prev) => {
+                  if (!prev) return prev;
+                  return {
+                    ...prev,
+                    pages: prev.pages.map((page) => ({
+                      ...page,
+                      items: page.items.map((item) =>
+                        item.id === updatedMsg.id ? updatedMsg : item
+                      ),
+                    })),
+                  };
+                }
+              );
             } else if (
+              event.eventType === "GROUP_UPDATED" ||
               event.eventType === "REQUEST_ACCEPTED" ||
               event.eventType === "REQUEST_REJECTED"
             ) {

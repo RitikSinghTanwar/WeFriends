@@ -13,8 +13,11 @@ import {
 import {
   ArrowDown,
   ArrowLeft,
+  BarChart3,
+  Camera,
   Check,
   CheckCheck,
+  Info,
   Loader2,
   MessageCircle,
   Phone,
@@ -22,10 +25,17 @@ import {
   Reply,
   Search,
   Send,
+  ShieldAlert,
+  Sparkles,
   Users,
   Video,
   X,
 } from "lucide-react";
+import { GroupAvatar } from "@/components/chats/group-avatar";
+import { GroupInfoModal } from "@/components/chats/group-info-modal";
+import { PollComposerModal } from "@/components/chats/poll-composer-modal";
+import { PollMessageCard } from "@/components/chats/poll-message-card";
+import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -52,8 +62,12 @@ import {
   sendRestMessage,
   sendTypingSignal,
   toggleMessageReaction,
+  uploadGroupPhoto,
+  voteChatPoll,
   type ChatErrorEventDto,
   type ChatStreamEventDto,
+  type ConversationSummaryDto,
+  type GroupManageMode,
   type MessagePageResponseDto,
   type MessageViewDto,
 } from "@/services/chat";
@@ -105,6 +119,7 @@ function ChatMessageBubble({
   highlighted,
   onReply,
   onReact,
+  onVotePoll,
   onJumpToMessage,
 }: {
   msg: MessageViewDto;
@@ -115,6 +130,7 @@ function ChatMessageBubble({
   highlighted: boolean;
   onReply: (msg: MessageViewDto) => void;
   onReact: (messageId: string, emoji: string) => void;
+  onVotePoll: (pollId: string, optionId: string) => void;
   onJumpToMessage: (messageId: string) => void;
 }) {
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
@@ -317,28 +333,56 @@ function ChatMessageBubble({
                 </p>
               </button>
             )}
-            {/* Message text + IST timestamp on the same row */}
-            <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
-              <span className="min-w-0 whitespace-pre-wrap break-words">
-                {msg.body}
-              </span>
-              <span
-                className={cn(
-                  "ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] leading-none pb-0.5",
-                  isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
-                )}
-              >
-                <span>{formatShortTime(msg.createdAt)}</span>
-                {isMine &&
-                  (msg.status === "READ" ? (
-                    <CheckCheck className="h-3 w-3 opacity-90" />
-                  ) : msg.status === "DELIVERED" ? (
-                    <CheckCheck className="h-3 w-3" />
-                  ) : (
-                    <Check className="h-3 w-3" />
-                  ))}
-              </span>
-            </div>
+            {msg.messageType === "POLL" && msg.poll ? (
+              <div className="space-y-1.5">
+                <PollMessageCard
+                  poll={msg.poll}
+                  isMine={isMine}
+                  currentUserId={currentUserId}
+                  disabled={!canReply}
+                  onVote={onVotePoll}
+                />
+                <div
+                  className={cn(
+                    "flex items-center justify-end gap-1 whitespace-nowrap text-[10px] leading-none",
+                    isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </div>
+              </div>
+            ) : (
+              /* Message text + IST timestamp on the same row */
+              <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
+                <span className="min-w-0 whitespace-pre-wrap break-words">
+                  {msg.body}
+                </span>
+                <span
+                  className={cn(
+                    "ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] leading-none pb-0.5",
+                    isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </span>
+              </div>
+            )}
           </div>
 
           {msg.reactions && msg.reactions.length > 0 && (
@@ -450,9 +494,17 @@ function ChatsWorkspace() {
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [storyViewerIdx, setStoryViewerIdx] = useState<number | null>(null);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [groupInfoOpen, setGroupInfoOpen] = useState(false);
+  const [pollModalOpen, setPollModalOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
+  const [groupManageMode, setGroupManageMode] = useState<GroupManageMode>("ADMIN_ONLY");
+  const [groupAvatarPresetId, setGroupAvatarPresetId] = useState<string | null>(null);
+  const [groupAvatarFile, setGroupAvatarFile] = useState<File | null>(null);
+  const [groupAvatarPreview, setGroupAvatarPreview] = useState<string | null>(null);
+  const [showCreateGroupAvatars, setShowCreateGroupAvatars] = useState(false);
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [friendSearch, setFriendSearch] = useState("");
+  const groupPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(isAuthenticated);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingExpiryTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -565,14 +617,29 @@ function ChatsWorkspace() {
   );
 
   const createGroupMutation = useMutation({
-    mutationFn: () =>
-      createGroupConversation({
+    mutationFn: async () => {
+      const created = await createGroupConversation({
         title: groupName.trim(),
         memberIds: selectedFriendIds,
-      }),
+        manageMode: groupManageMode,
+        avatarPresetId: groupAvatarFile ? null : groupAvatarPresetId,
+      });
+      if (groupAvatarFile) {
+        return uploadGroupPhoto(created.id, groupAvatarFile);
+      }
+      return created;
+    },
     onSuccess: async (created) => {
       setGroupModalOpen(false);
       setGroupName("");
+      setGroupManageMode("ADMIN_ONLY");
+      setGroupAvatarPresetId(null);
+      setGroupAvatarFile(null);
+      if (groupAvatarPreview) {
+        URL.revokeObjectURL(groupAvatarPreview);
+      }
+      setGroupAvatarPreview(null);
+      setShowCreateGroupAvatars(false);
       setSelectedFriendIds([]);
       setFriendSearch("");
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -587,6 +654,19 @@ function ChatsWorkspace() {
       });
     },
   });
+
+  const applyUpdatedConversation = useCallback(
+    (updated: ConversationSummaryDto) => {
+      queryClient.setQueryData<ConversationSummaryDto[]>(["conversations"], (prev) => {
+        if (!prev) return [updated];
+        const exists = prev.some((c) => c.id === updated.id);
+        return exists
+          ? prev.map((c) => (c.id === updated.id ? updated : c))
+          : [updated, ...prev];
+      });
+    },
+    [queryClient]
+  );
 
   useEffect(() => {
     if (activeId && (activeConversation?.unreadCount ?? 0) > 0) {
@@ -740,6 +820,28 @@ function ChatsWorkspace() {
     },
   });
 
+  const votePollMutation = useMutation({
+    mutationFn: ({
+      convId,
+      pollId,
+      optionId,
+    }: {
+      convId: string;
+      pollId: string;
+      optionId: string;
+    }) => voteChatPoll(convId, pollId, optionId),
+    onSuccess: (updated) => {
+      applyUpdatedMessage(updated);
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not record vote",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
   const handleConversationEvent = useCallback(
     (event: ChatStreamEventDto) => {
       if (event.eventType === "MESSAGE" && event.message) {
@@ -754,7 +856,10 @@ function ChatsWorkspace() {
         } else {
           void queryClient.invalidateQueries({ queryKey: ["conversations"] });
         }
-      } else if (event.eventType === "REACTION" && event.message) {
+      } else if (
+        (event.eventType === "REACTION" || event.eventType === "POLL_UPDATED") &&
+        event.message
+      ) {
         applyUpdatedMessage(event.message);
       } else if (
         event.eventType === "TYPING" &&
@@ -770,6 +875,7 @@ function ChatsWorkspace() {
           queryKey: ["conversation-messages", event.conversationId],
         });
       } else if (
+        event.eventType === "GROUP_UPDATED" ||
         event.eventType === "REQUEST_ACCEPTED" ||
         event.eventType === "REQUEST_REJECTED"
       ) {
@@ -798,7 +904,10 @@ function ChatsWorkspace() {
         ) {
           void markConversationRead(event.conversationId);
         }
-      } else if (event.eventType === "REACTION" && event.message) {
+      } else if (
+        (event.eventType === "REACTION" || event.eventType === "POLL_UPDATED") &&
+        event.message
+      ) {
         applyUpdatedMessage(event.message);
         return;
       } else if (
@@ -813,6 +922,7 @@ function ChatsWorkspace() {
       ) {
         applyDeliveryStatus(event.conversationId, event.eventType);
       } else if (
+        event.eventType === "GROUP_UPDATED" ||
         event.eventType === "REQUEST_ACCEPTED" ||
         event.eventType === "REQUEST_REJECTED"
       ) {
@@ -1065,6 +1175,7 @@ function ChatsWorkspace() {
     return items.filter(
       (c) =>
         c.peer.displayName.toLowerCase().includes(q) ||
+        (c.title?.toLowerCase().includes(q) ?? false) ||
         (c.lastMessagePreview?.toLowerCase().includes(q) ?? false)
     );
   }, [inboxTab, incomingRequests, primaryConversations, searchQuery]);
@@ -1162,6 +1273,8 @@ function ChatsWorkspace() {
         readAt: null,
         createdAt: new Date().toISOString(),
         reactions: [],
+        messageType: "TEXT",
+        poll: null,
         replyTo: replyTarget
           ? {
               messageId: replyTarget.id,
@@ -1371,9 +1484,11 @@ function ChatsWorkspace() {
                   >
                     <div className="relative shrink-0">
                       {conv.type === "GROUP" ? (
-                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">
-                          <Users className="h-5 w-5" />
-                        </div>
+                        <GroupAvatar
+                          avatarUrl={conv.avatarUrl ?? conv.peer.avatarUrl}
+                          title={conv.title || conv.peer.displayName}
+                          className="h-11 w-11"
+                        />
                       ) : hasPeerStory ? (
                         <button
                           type="button"
@@ -1493,25 +1608,31 @@ function ChatsWorkspace() {
                   {(() => {
                     if (activeConversation.type === "GROUP") {
                       return (
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">
-                            <Users className="h-5 w-5" />
-                          </div>
+                        <button
+                          type="button"
+                          onClick={() => setGroupInfoOpen(true)}
+                          className="flex min-w-0 items-center gap-2.5 rounded-2xl pr-2 text-left transition hover:opacity-85"
+                        >
+                          <GroupAvatar
+                            avatarUrl={
+                              activeConversation.avatarUrl ?? activeConversation.peer.avatarUrl
+                            }
+                            title={
+                              activeConversation.title || activeConversation.peer.displayName
+                            }
+                            className="h-10 w-10"
+                          />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-bold text-[var(--foreground)]">
                               {activeConversation.title || activeConversation.peer.displayName}
                             </p>
                             <p className="truncate text-[11px] text-[var(--muted-foreground)]">
-                              {activeConversation.memberCount} members
-                              {activeConversation.members.length > 0
-                                ? ` • ${activeConversation.members
-                                    .slice(0, 3)
-                                    .map((m) => m.displayName.split(" ")[0])
-                                    .join(", ")}`
-                                : ""}
+                              {activeConversation.memberCount}{" "}
+                              {activeConversation.memberCount === 1 ? "member" : "members"} •
+                              Tap to view members & settings
                             </p>
                           </div>
-                        </div>
+                        </button>
                       );
                     }
                     const headerStoryIdx =
@@ -1581,6 +1702,17 @@ function ChatsWorkspace() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {activeConversation.type === "GROUP" && (
+                    <button
+                      type="button"
+                      onClick={() => setGroupInfoOpen(true)}
+                      aria-label="Group info and members"
+                      title="Group info & members"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                    >
+                      <Info className="h-4 w-4" />
+                    </button>
+                  )}
                   {canCallActivePeer && (
                     <>
                       <button
@@ -1675,6 +1807,14 @@ function ChatsWorkspace() {
                               convId: activeId,
                               messageId,
                               emoji,
+                            });
+                          }}
+                          onVotePoll={(pollId, optionId) => {
+                            if (!activeId) return;
+                            votePollMutation.mutate({
+                              convId: activeId,
+                              pollId,
+                              optionId,
                             });
                           }}
                           onJumpToMessage={handleJumpToMessage}
@@ -1823,6 +1963,15 @@ function ChatsWorkspace() {
                       }}
                       className="flex items-center gap-2 p-3"
                     >
+                      <button
+                        type="button"
+                        onClick={() => setPollModalOpen(true)}
+                        aria-label="Create poll"
+                        title="Create a poll"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]/80"
+                      >
+                        <BarChart3 className="h-4 w-4" />
+                      </button>
                       <Input
                         ref={composerInputRef}
                         value={draft}
@@ -1865,9 +2014,12 @@ function ChatsWorkspace() {
 
       <Modal
         open={groupModalOpen}
-        onClose={() => setGroupModalOpen(false)}
+        onClose={() => {
+          setGroupModalOpen(false);
+          setShowCreateGroupAvatars(false);
+        }}
         title="Create Group with Friends"
-        description="Name your group and choose friends to add."
+        description="Name your group, set a group profile & controls, and add friends."
       >
         <form
           onSubmit={(e) => {
@@ -1877,6 +2029,72 @@ function ChatsWorkspace() {
           }}
           className="space-y-4"
         >
+          {/* Optional Group Profile Photo / Avatar */}
+          <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/35 p-3">
+            <GroupAvatar
+              avatarUrl={
+                groupAvatarPreview ||
+                (groupAvatarPresetId ? `toon:${groupAvatarPresetId.toLowerCase()}` : null)
+              }
+              title={groupName.trim() || "Friends Group"}
+              className="h-16 w-16"
+              iconClassName="h-6 w-6"
+            />
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <input
+                ref={groupPhotoInputRef}
+                type="file"
+                accept="image/png,image/jpeg"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    if (groupAvatarPreview) URL.revokeObjectURL(groupAvatarPreview);
+                    setGroupAvatarFile(file);
+                    setGroupAvatarPreview(URL.createObjectURL(file));
+                    setGroupAvatarPresetId(null);
+                  }
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => groupPhotoInputRef.current?.click()}
+                className="h-7 rounded-full px-3 text-xs"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Upload Photo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCreateGroupAvatars((prev) => !prev)}
+                className="h-7 rounded-full px-3 text-xs"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {showCreateGroupAvatars ? "Hide Avatars" : "Choose Avatar"}
+              </Button>
+            </div>
+            {showCreateGroupAvatars && (
+              <div className="w-full pt-1">
+                <ToonAvatarPicker
+                  selectedAvatarUrl={
+                    groupAvatarPresetId ? `toon:${groupAvatarPresetId.toLowerCase()}` : null
+                  }
+                  onSelectPreset={(presetId) => {
+                    if (groupAvatarPreview) URL.revokeObjectURL(groupAvatarPreview);
+                    setGroupAvatarPreview(null);
+                    setGroupAvatarFile(null);
+                    setGroupAvatarPresetId(presetId);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[var(--foreground)]">
               Group Name
@@ -1889,6 +2107,50 @@ function ChatsWorkspace() {
               maxLength={80}
               required
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[var(--foreground)]">
+              Group Controls
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setGroupManageMode("ADMIN_ONLY")}
+                className={cn(
+                  "flex flex-col items-start rounded-2xl border p-2.5 text-left transition",
+                  groupManageMode === "ADMIN_ONLY"
+                    ? "border-[var(--primary)] bg-[var(--primary)]/10"
+                    : "border-[var(--border)] hover:bg-[var(--surface-muted)]/60"
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[var(--primary)]" />
+                  Admin only
+                </span>
+                <span className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+                  Only admins manage group & members
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupManageMode("ANYONE")}
+                className={cn(
+                  "flex flex-col items-start rounded-2xl border p-2.5 text-left transition",
+                  groupManageMode === "ANYONE"
+                    ? "border-[var(--primary)] bg-[var(--primary)]/10"
+                    : "border-[var(--border)] hover:bg-[var(--surface-muted)]/60"
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
+                  <Users className="h-3.5 w-3.5 text-[var(--primary)]" />
+                  Anyone
+                </span>
+                <span className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+                  Any member can edit or manage
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -1994,6 +2256,35 @@ function ChatsWorkspace() {
           </div>
         </form>
       </Modal>
+
+      {activeConversation && activeConversation.type === "GROUP" && (
+        <GroupInfoModal
+          key={`${activeConversation.id}:${groupInfoOpen ? "open" : "closed"}`}
+          open={groupInfoOpen}
+          onClose={() => setGroupInfoOpen(false)}
+          conversation={activeConversation}
+          currentUserId={currentUser?.id}
+          friends={friendsQuery.data ?? []}
+          onUpdated={applyUpdatedConversation}
+          onLeftGroup={() => {
+            selectConversation(null);
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+          }}
+        />
+      )}
+
+      {activeId && (
+        <PollComposerModal
+          open={pollModalOpen}
+          conversationId={activeId}
+          onClose={() => setPollModalOpen(false)}
+          onCreated={(createdMsg) => {
+            justSentRef.current = true;
+            appendLiveMessage(createdMsg);
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+          }}
+        />
+      )}
 
       {storyViewerIdx !== null && (
         <StoryViewerModal

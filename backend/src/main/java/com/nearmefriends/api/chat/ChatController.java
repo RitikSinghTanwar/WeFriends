@@ -1,8 +1,11 @@
 package com.nearmefriends.api.chat;
 
+import com.nearmefriends.api.chat.ChatDtos.AddGroupMembersRequest;
 import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
 import com.nearmefriends.api.chat.ChatDtos.CreateGroupConversationRequest;
+import com.nearmefriends.api.chat.ChatDtos.CreatePollRequest;
+import com.nearmefriends.api.chat.ChatDtos.GroupAvatarPresetRequest;
 import com.nearmefriends.api.chat.ChatDtos.IceServerConfig;
 import com.nearmefriends.api.chat.ChatDtos.IceServersResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
@@ -12,6 +15,9 @@ import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.StartConversationRequest;
 import com.nearmefriends.api.chat.ChatDtos.TypingSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
+import com.nearmefriends.api.chat.ChatDtos.UpdateGroupMemberRoleRequest;
+import com.nearmefriends.api.chat.ChatDtos.UpdateGroupSettingsRequest;
+import com.nearmefriends.api.chat.ChatDtos.VotePollRequest;
 import com.nearmefriends.api.config.CallProperties;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -21,15 +27,20 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @Profile("!dev-no-db")
@@ -79,6 +90,90 @@ public class ChatController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(chatService.createGroupConversation(principal.userId(), request));
+    }
+
+    @PatchMapping("/{conversationId}/group")
+    public ConversationSummary updateGroupSettings(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody UpdateGroupSettingsRequest request
+    ) {
+        return chatService.updateGroupSettings(principal.userId(), conversationId, request);
+    }
+
+    @PostMapping(value = "/{conversationId}/group/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ConversationSummary uploadGroupPhoto(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @RequestParam("file") MultipartFile file
+    ) {
+        return chatService.updateGroupPhoto(principal.userId(), conversationId, file);
+    }
+
+    @PutMapping("/{conversationId}/group/avatar-preset")
+    public ConversationSummary selectGroupAvatarPreset(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody GroupAvatarPresetRequest request
+    ) {
+        return chatService.selectGroupAvatarPreset(principal.userId(), conversationId, request);
+    }
+
+    @DeleteMapping("/{conversationId}/group/photo")
+    public ConversationSummary deleteGroupPhoto(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId
+    ) {
+        return chatService.deleteGroupPhoto(principal.userId(), conversationId);
+    }
+
+    @PostMapping("/{conversationId}/group/members")
+    public ConversationSummary addGroupMembers(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody AddGroupMembersRequest request
+    ) {
+        return chatService.addGroupMembers(principal.userId(), conversationId, request);
+    }
+
+    @DeleteMapping("/{conversationId}/group/members/{memberId}")
+    public ResponseEntity<Void> removeGroupMember(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID memberId
+    ) {
+        chatService.removeGroupMember(principal.userId(), conversationId, memberId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{conversationId}/group/members/{memberId}/role")
+    public ConversationSummary updateGroupMemberRole(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID memberId,
+        @Valid @RequestBody UpdateGroupMemberRoleRequest request
+    ) {
+        return chatService.updateGroupMemberRole(principal.userId(), conversationId, memberId, request);
+    }
+
+    @PostMapping("/{conversationId}/polls")
+    public ResponseEntity<MessageView> createPoll(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody CreatePollRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(chatService.createPoll(principal.userId(), conversationId, request));
+    }
+
+    @PostMapping("/{conversationId}/polls/{pollId}/vote")
+    public MessageView votePoll(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID pollId,
+        @Valid @RequestBody VotePollRequest request
+    ) {
+        return chatService.votePoll(principal.userId(), conversationId, pollId, request);
     }
 
     @GetMapping("/{conversationId}/messages")

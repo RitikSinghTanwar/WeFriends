@@ -33,6 +33,10 @@ public class ChatMessage {
     @Column(nullable = false, length = 24)
     private MessageStatus status = MessageStatus.SENT;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "message_type", nullable = false, length = 24)
+    private MessageType messageType = MessageType.TEXT;
+
     @Column(name = "delivered_at")
     private Instant deliveredAt;
 
@@ -88,6 +92,14 @@ public class ChatMessage {
 
     public void setStatus(MessageStatus status) {
         this.status = status;
+    }
+
+    public MessageType getMessageType() {
+        return messageType != null ? messageType : MessageType.TEXT;
+    }
+
+    public void setMessageType(MessageType messageType) {
+        this.messageType = messageType != null ? messageType : MessageType.TEXT;
     }
 
     public Instant getDeliveredAt() {

@@ -34,6 +34,13 @@ public class Conversation {
     @Column(name = "created_by_user_id")
     private UUID createdByUserId;
 
+    @Column(name = "avatar_key", length = 255)
+    private String avatarKey;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "manage_mode", nullable = false, length = 24)
+    private GroupManageMode manageMode = GroupManageMode.ADMIN_ONLY;
+
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
@@ -128,6 +135,22 @@ public class Conversation {
 
     public void setCreatedByUserId(UUID createdByUserId) {
         this.createdByUserId = createdByUserId;
+    }
+
+    public String getAvatarKey() {
+        return avatarKey;
+    }
+
+    public void setAvatarKey(String avatarKey) {
+        this.avatarKey = avatarKey;
+    }
+
+    public GroupManageMode getManageMode() {
+        return manageMode != null ? manageMode : GroupManageMode.ADMIN_ONLY;
+    }
+
+    public void setManageMode(GroupManageMode manageMode) {
+        this.manageMode = manageMode != null ? manageMode : GroupManageMode.ADMIN_ONLY;
     }
 
     public Instant getCreatedAt() {

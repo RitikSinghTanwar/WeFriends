@@ -3,6 +3,7 @@ package com.nearmefriends.api.chat;
 import com.nearmefriends.api.common.ReactionUtils.ReactionBadge;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +26,94 @@ public final class ChatDtos {
         String title,
         @NotNull(message = "Select at least one friend for the group")
         @Size(min = 1, max = 25, message = "A group can include 1 to 25 friends")
+        List<UUID> memberIds,
+        GroupManageMode manageMode,
+        @Pattern(
+            regexp = "^[a-zA-Z0-9_-]{2,48}$",
+            message = "Avatar preset may contain 2-48 letters, digits, hyphens, or underscores"
+        )
+        String avatarPresetId
+    ) {
+        public CreateGroupConversationRequest(String title, List<UUID> memberIds) {
+            this(title, memberIds, GroupManageMode.ADMIN_ONLY, null);
+        }
+    }
+
+    public record UpdateGroupSettingsRequest(
+        @Size(min = 2, max = 80, message = "Group name must be between 2 and 80 characters")
+        String title,
+        GroupManageMode manageMode
+    ) {
+    }
+
+    public record GroupAvatarPresetRequest(
+        @NotBlank(message = "Avatar preset is required")
+        @Pattern(
+            regexp = "^[a-zA-Z0-9_-]{2,48}$",
+            message = "Avatar preset may contain 2-48 letters, digits, hyphens, or underscores"
+        )
+        String presetId
+    ) {
+    }
+
+    public record AddGroupMembersRequest(
+        @NotNull(message = "Select at least one friend to add")
+        @Size(min = 1, max = 25, message = "You can add 1 to 25 friends at a time")
         List<UUID> memberIds
+    ) {
+    }
+
+    public record UpdateGroupMemberRoleRequest(
+        @NotNull(message = "Role is required")
+        GroupMemberRole role
+    ) {
+    }
+
+    public record CreatePollRequest(
+        @NotBlank(message = "Poll question is required")
+        @Size(max = 240, message = "Poll question cannot exceed 240 characters")
+        String question,
+        @NotNull(message = "Poll options are required")
+        @Size(min = 2, max = 8, message = "Poll must have between 2 and 8 options")
+        List<String> options,
+        boolean allowMultiple
+    ) {
+    }
+
+    public record VotePollRequest(
+        @NotNull(message = "Option ID is required")
+        UUID optionId
+    ) {
+    }
+
+    public record PollOptionView(
+        UUID id,
+        String optionText,
+        long voteCount,
+        boolean votedByViewer,
+        List<UUID> voterIds
+    ) {
+    }
+
+    public record PollView(
+        UUID id,
+        String question,
+        boolean allowMultiple,
+        boolean closed,
+        long totalVotes,
+        UUID createdByUserId,
+        List<PollOptionView> options
+    ) {
+    }
+
+    public record GroupMemberSummary(
+        UUID userId,
+        String displayName,
+        String avatarUrl,
+        String gender,
+        boolean online,
+        GroupMemberRole role,
+        boolean creator
     ) {
     }
 
@@ -78,8 +166,42 @@ public final class ChatDtos {
         ReplyPreview replyTo,
         List<ReactionBadge> reactions,
         String senderDisplayName,
-        String senderAvatarUrl
+        String senderAvatarUrl,
+        MessageType messageType,
+        PollView poll
     ) {
+        public MessageView(
+            UUID id,
+            UUID conversationId,
+            UUID senderId,
+            String body,
+            MessageStatus status,
+            Instant deliveredAt,
+            Instant readAt,
+            Instant createdAt,
+            ReplyPreview replyTo,
+            List<ReactionBadge> reactions,
+            String senderDisplayName,
+            String senderAvatarUrl
+        ) {
+            this(
+                id,
+                conversationId,
+                senderId,
+                body,
+                status,
+                deliveredAt,
+                readAt,
+                createdAt,
+                replyTo,
+                reactions,
+                senderDisplayName,
+                senderAvatarUrl,
+                MessageType.TEXT,
+                null
+            );
+        }
+
         public MessageView(
             UUID id,
             UUID conversationId,
@@ -92,7 +214,7 @@ public final class ChatDtos {
             ReplyPreview replyTo,
             List<ReactionBadge> reactions
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, reactions, null, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, reactions, null, null, MessageType.TEXT, null);
         }
 
         public MessageView(
@@ -106,7 +228,7 @@ public final class ChatDtos {
             Instant createdAt,
             ReplyPreview replyTo
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of(), null, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of(), null, null, MessageType.TEXT, null);
         }
 
         public MessageView(
@@ -119,7 +241,7 @@ public final class ChatDtos {
             Instant readAt,
             Instant createdAt
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of(), null, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of(), null, null, MessageType.TEXT, null);
         }
     }
 
@@ -134,8 +256,44 @@ public final class ChatDtos {
         ConversationType type,
         String title,
         int memberCount,
-        List<ChatPeerSummary> members
+        List<ChatPeerSummary> members,
+        String avatarUrl,
+        GroupManageMode manageMode,
+        GroupMemberRole viewerRole,
+        List<GroupMemberSummary> groupMembers
     ) {
+        public ConversationSummary(
+            UUID id,
+            ChatPeerSummary peer,
+            String lastMessagePreview,
+            Instant lastMessageAt,
+            long unreadCount,
+            ConversationRequestStatus requestStatus,
+            UUID requestedByUserId,
+            ConversationType type,
+            String title,
+            int memberCount,
+            List<ChatPeerSummary> members
+        ) {
+            this(
+                id,
+                peer,
+                lastMessagePreview,
+                lastMessageAt,
+                unreadCount,
+                requestStatus,
+                requestedByUserId,
+                type,
+                title,
+                memberCount,
+                members,
+                null,
+                type == ConversationType.GROUP ? GroupManageMode.ADMIN_ONLY : null,
+                null,
+                List.of()
+            );
+        }
+
         public ConversationSummary(
             UUID id,
             ChatPeerSummary peer,
@@ -156,7 +314,11 @@ public final class ChatDtos {
                 ConversationType.DIRECT,
                 null,
                 2,
-                peer != null ? List.of(peer) : List.of()
+                peer != null ? List.of(peer) : List.of(),
+                null,
+                null,
+                null,
+                List.of()
             );
         }
 
@@ -178,7 +340,11 @@ public final class ChatDtos {
                 ConversationType.DIRECT,
                 null,
                 2,
-                peer != null ? List.of(peer) : List.of()
+                peer != null ? List.of(peer) : List.of(),
+                null,
+                null,
+                null,
+                List.of()
             );
         }
     }

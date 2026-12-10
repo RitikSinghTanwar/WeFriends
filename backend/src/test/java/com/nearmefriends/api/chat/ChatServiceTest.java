@@ -525,6 +525,206 @@ class ChatServiceTest {
         assertEquals(ConversationType.GROUP, created.type());
         assertEquals("Weekend Crew", created.title());
         assertEquals(2, created.memberCount());
+        assertEquals(GroupManageMode.ADMIN_ONLY, created.manageMode());
+        assertEquals(GroupMemberRole.ADMIN, created.viewerRole());
+    }
+
+    @Test
+    void groupManageModeControlsRenameAndRemoveAndAutoPromotesLastAdmin() {
+        UUID admin = UUID.randomUUID();
+        UUID member1 = UUID.randomUUID();
+        UUID member2 = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setType(ConversationType.GROUP);
+        conv.setTitle("Old Name");
+        conv.setCreatedByUserId(admin);
+        conv.setManageMode(GroupManageMode.ADMIN_ONLY);
+        conv.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+
+        ConversationMember cmAdmin = member(convId, admin);
+        cmAdmin.setRole(GroupMemberRole.ADMIN);
+        ConversationMember cm1 = member(convId, member1);
+        cm1.setRole(GroupMemberRole.MEMBER);
+        ConversationMember cm2 = member(convId, member2);
+        cm2.setRole(GroupMemberRole.MEMBER);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(cmAdmin, cm1, cm2));
+
+        // Member cannot rename or remove when mode is ADMIN_ONLY
+        assertThrows(
+            ForbiddenException.class,
+            () -> chatService.updateGroupSettings(
+                member1,
+                convId,
+                new com.nearmefriends.api.chat.ChatDtos.UpdateGroupSettingsRequest("Hijack", null)
+            )
+        );
+        assertThrows(
+            ForbiddenException.class,
+            () -> chatService.removeGroupMember(member1, convId, member2)
+        );
+
+        // Admin switches mode to ANYONE and selects toon avatar
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findAllById(any())).thenReturn(List.of(
+            activeUser(admin, "Admin"),
+            activeUser(member1, "Member One"),
+            activeUser(member2, "Member Two")
+        ));
+        var updated = chatService.updateGroupSettings(
+            admin,
+            convId,
+            new com.nearmefriends.api.chat.ChatDtos.UpdateGroupSettingsRequest("Renamed Group", GroupManageMode.ANYONE)
+        );
+        assertEquals("Renamed Group", updated.title());
+        assertEquals(GroupManageMode.ANYONE, updated.manageMode());
+
+        when(mediaStorageService.resolveMediaUrl("toon:milo")).thenReturn("toon:milo");
+        var withAvatar = chatService.selectGroupAvatarPreset(
+            member1,
+            convId,
+            new com.nearmefriends.api.chat.ChatDtos.GroupAvatarPresetRequest("Milo")
+        );
+        assertEquals("toon:milo", withAvatar.avatarUrl());
+
+        // In ANYONE mode, member1 can remove member2, and when admin leaves, member1 gets auto-promoted
+        chatService.removeGroupMember(member1, convId, member2);
+        verify(memberRepository).delete(cm2);
+
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(cmAdmin, cm1));
+        chatService.removeGroupMember(admin, convId, admin);
+        verify(memberRepository).delete(cmAdmin);
+        assertEquals(GroupMemberRole.ADMIN, cm1.getRole());
+    }
+
+    @Test
+    void createPollAndVoteUpdatesOptionsAndBroadcasts() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        ChatPollRepository pollRepo = org.mockito.Mockito.mock(ChatPollRepository.class);
+        ChatPollOptionRepository optionRepo = org.mockito.Mockito.mock(ChatPollOptionRepository.class);
+        ChatPollVoteRepository voteRepo = org.mockito.Mockito.mock(ChatPollVoteRepository.class);
+
+        ChatService pollService = new ChatService(
+            conversationRepository,
+            memberRepository,
+            messageRepository,
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            presenceService,
+            messagingTemplate,
+            eventPublisher,
+            null,
+            pollRepo,
+            optionRepo,
+            voteRepo
+        );
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setType(ConversationType.GROUP);
+        conv.setTitle("Trip Plans");
+        conv.setCreatedByUserId(alice);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(member(convId, alice), member(convId, bob)));
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findAllById(any())).thenReturn(List.of(activeUser(alice, "Alice")));
+
+        UUID msgId = UUID.randomUUID();
+        when(messageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(msgId);
+            m.setCreatedAt(Instant.now());
+            return m;
+        });
+
+        UUID pollId = UUID.randomUUID();
+        when(pollRepo.save(any(ChatPoll.class))).thenAnswer(inv -> {
+            ChatPoll p = inv.getArgument(0);
+            p.setId(pollId);
+            return p;
+        });
+
+        UUID opt1Id = UUID.randomUUID();
+        UUID opt2Id = UUID.randomUUID();
+        when(optionRepo.saveAll(any())).thenAnswer(inv -> {
+            List<ChatPollOption> list = inv.getArgument(0);
+            list.get(0).setId(opt1Id);
+            list.get(1).setId(opt2Id);
+            return list;
+        });
+
+        var createdMsg = pollService.createPoll(
+            alice,
+            convId,
+            new com.nearmefriends.api.chat.ChatDtos.CreatePollRequest(
+                "Coffee or Dinner?",
+                List.of("Coffee", "Dinner"),
+                false
+            )
+        );
+        assertEquals(MessageType.POLL, createdMsg.messageType());
+        assertEquals("Coffee or Dinner?", createdMsg.poll().question());
+        assertEquals(2, createdMsg.poll().options().size());
+        assertEquals(0, createdMsg.poll().totalVotes());
+
+        ChatPoll storedPoll = new ChatPoll();
+        storedPoll.setId(pollId);
+        storedPoll.setConversationId(convId);
+        storedPoll.setMessageId(msgId);
+        storedPoll.setQuestion("Coffee or Dinner?");
+        storedPoll.setAllowMultiple(false);
+        storedPoll.setClosed(false);
+
+        ChatPollOption o1 = new ChatPollOption();
+        o1.setId(opt1Id);
+        o1.setPollId(pollId);
+        o1.setOptionText("Coffee");
+        o1.setSortOrder(0);
+        ChatPollOption o2 = new ChatPollOption();
+        o2.setId(opt2Id);
+        o2.setPollId(pollId);
+        o2.setOptionText("Dinner");
+        o2.setSortOrder(1);
+
+        ChatMessage storedMsg = new ChatMessage();
+        storedMsg.setId(msgId);
+        storedMsg.setConversationId(convId);
+        storedMsg.setSenderId(alice);
+        storedMsg.setMessageType(MessageType.POLL);
+        storedMsg.setBody("Coffee or Dinner?");
+        storedMsg.setCreatedAt(Instant.now());
+
+        when(pollRepo.findById(pollId)).thenReturn(Optional.of(storedPoll));
+        when(optionRepo.findByPollIdOrderBySortOrderAsc(pollId)).thenReturn(List.of(o1, o2));
+        when(voteRepo.findByIdPollId(pollId)).thenReturn(List.of());
+        when(voteRepo.save(any(ChatPollVote.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(messageRepository.findById(msgId)).thenReturn(Optional.of(storedMsg));
+
+        var voted = pollService.votePoll(
+            bob,
+            convId,
+            pollId,
+            new com.nearmefriends.api.chat.ChatDtos.VotePollRequest(opt2Id)
+        );
+        assertEquals(1, voted.poll().totalVotes());
+        assertEquals(0, voted.poll().options().get(0).voteCount());
+        assertEquals(1, voted.poll().options().get(1).voteCount());
+        assertTrue(voted.poll().options().get(1).votedByViewer());
+        verify(messagingTemplate, org.mockito.Mockito.times(2)).convertAndSend(
+            eq("/topic/conversations/" + convId),
+            any(com.nearmefriends.api.chat.ChatDtos.ChatStreamEvent.class)
+        );
     }
 
     private static ConversationMember member(UUID convId, UUID userId) {

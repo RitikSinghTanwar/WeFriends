@@ -30,6 +30,38 @@ export const messageReactionBadgeSchema = z.object({
   reactorIds: z.array(z.string()).default([]),
 });
 
+export const groupManageModeSchema = z.enum(["ADMIN_ONLY", "ANYONE"]);
+export const groupMemberRoleSchema = z.enum(["ADMIN", "MEMBER"]);
+export const messageTypeSchema = z.enum(["TEXT", "POLL"]);
+
+export const pollOptionViewSchema = z.object({
+  id: z.string(),
+  optionText: z.string(),
+  voteCount: z.number(),
+  votedByViewer: z.boolean(),
+  voterIds: z.array(z.string()).default([]),
+});
+
+export const pollViewSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  allowMultiple: z.boolean(),
+  closed: z.boolean(),
+  totalVotes: z.number(),
+  createdByUserId: z.string(),
+  options: z.array(pollOptionViewSchema),
+});
+
+export const groupMemberSummarySchema = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+  avatarUrl: z.string().nullable().optional(),
+  gender: z.string().nullable().optional(),
+  online: z.boolean(),
+  role: groupMemberRoleSchema,
+  creator: z.boolean().default(false),
+});
+
 export const messageViewSchema = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -43,6 +75,8 @@ export const messageViewSchema = z.object({
   reactions: z.array(messageReactionBadgeSchema).default([]),
   senderDisplayName: z.string().nullable().optional(),
   senderAvatarUrl: z.string().nullable().optional(),
+  messageType: messageTypeSchema.default("TEXT"),
+  poll: pollViewSchema.nullable().optional(),
 });
 
 export const conversationRequestStatusSchema = z.enum([
@@ -65,6 +99,10 @@ export const conversationSummarySchema = z.object({
   title: z.string().nullable().optional(),
   memberCount: z.number().default(2),
   members: z.array(chatPeerSummarySchema).default([]),
+  avatarUrl: z.string().nullable().optional(),
+  manageMode: groupManageModeSchema.nullable().optional(),
+  viewerRole: groupMemberRoleSchema.nullable().optional(),
+  groupMembers: z.array(groupMemberSummarySchema).default([]),
 });
 
 export const messagePageResponseSchema = z.object({
@@ -78,6 +116,8 @@ export const chatStreamEventSchema = z.object({
   eventType: z.enum([
     "MESSAGE",
     "REACTION",
+    "POLL_UPDATED",
+    "GROUP_UPDATED",
     "TYPING",
     "DELIVERED",
     "READ",
@@ -133,6 +173,12 @@ export const iceServersResponseSchema = z.object({
 });
 
 export type MessageStatus = z.infer<typeof messageStatusSchema>;
+export type GroupManageMode = z.infer<typeof groupManageModeSchema>;
+export type GroupMemberRole = z.infer<typeof groupMemberRoleSchema>;
+export type MessageType = z.infer<typeof messageTypeSchema>;
+export type PollOptionViewDto = z.infer<typeof pollOptionViewSchema>;
+export type PollViewDto = z.infer<typeof pollViewSchema>;
+export type GroupMemberSummaryDto = z.infer<typeof groupMemberSummarySchema>;
 export type ChatPeerSummaryDto = z.infer<typeof chatPeerSummarySchema>;
 export type ReplyPreviewDto = z.infer<typeof replyPreviewSchema>;
 export type MessageViewDto = z.infer<typeof messageViewSchema>;
@@ -181,12 +227,147 @@ export async function startOrGetConversation(
 export async function createGroupConversation(payload: {
   title: string;
   memberIds: string[];
+  manageMode?: GroupManageMode;
+  avatarPresetId?: string | null;
 }): Promise<ConversationSummaryDto> {
   const data = await apiFetch<unknown>("/api/v1/conversations/groups", {
     method: "POST",
     body: JSON.stringify(payload),
   });
   return conversationSummarySchema.parse(data);
+}
+
+export async function updateGroupSettings(
+  conversationId: string,
+  payload: {
+    title?: string;
+    manageMode?: GroupManageMode;
+  }
+): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/group`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function uploadGroupPhoto(
+  conversationId: string,
+  file: File
+): Promise<ConversationSummaryDto> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/group/photo`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function selectGroupAvatarPreset(
+  conversationId: string,
+  presetId: string
+): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/group/avatar-preset`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ presetId }),
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function deleteGroupPhoto(
+  conversationId: string
+): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/group/photo`,
+    {
+      method: "DELETE",
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function addGroupMembers(
+  conversationId: string,
+  memberIds: string[]
+): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/group/members`,
+    {
+      method: "POST",
+      body: JSON.stringify({ memberIds }),
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function removeGroupMember(
+  conversationId: string,
+  memberId: string
+): Promise<void> {
+  await apiFetch<void>(
+    `/api/v1/conversations/${conversationId}/group/members/${memberId}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+export async function updateGroupMemberRole(
+  conversationId: string,
+  memberId: string,
+  role: GroupMemberRole
+): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/group/members/${memberId}/role`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ role }),
+    }
+  );
+  return conversationSummarySchema.parse(data);
+}
+
+export async function createChatPoll(
+  conversationId: string,
+  payload: {
+    question: string;
+    options: string[];
+    allowMultiple: boolean;
+  }
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/polls`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function voteChatPoll(
+  conversationId: string,
+  pollId: string,
+  optionId: string
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/polls/${pollId}/vote`,
+    {
+      method: "POST",
+      body: JSON.stringify({ optionId }),
+    }
+  );
+  return messageViewSchema.parse(data);
 }
 
 export async function fetchConversationMessages(

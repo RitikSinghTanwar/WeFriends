@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ChatPollRepository extends JpaRepository<ChatPoll, UUID> {
 
     List<ChatPoll> findByMessageIdIn(Collection<UUID> messageIds);
+
+    void deleteByMessageId(UUID messageId);
 }

@@ -59,6 +59,37 @@ public class LocalMediaStorageService implements MediaStorageService {
     }
 
     @Override
+    public StoredAttachment storeChatAttachment(UUID userId, MultipartFile file, boolean imageOnly) {
+        MediaAttachmentHelper.PreparedAttachment prepared =
+            MediaAttachmentHelper.prepareChatAttachment(userId, file, imageOnly);
+        String objectKey = prepared.objectKey();
+        MediaType mediaType = prepared.mediaType();
+        byte[] bytes = prepared.bytes();
+        if (storedMediaRepository != null) {
+            StoredMediaEntity entity = new StoredMediaEntity();
+            entity.setObjectKey(objectKey);
+            entity.setContentType(mediaType.toString());
+            entity.setData(bytes);
+            storedMediaRepository.save(entity);
+        }
+        try {
+            Files.createDirectories(rootDir);
+            Path targetPath = resolveSafePath(objectKey);
+            Files.write(targetPath, bytes);
+        } catch (IOException ex) {
+            if (storedMediaRepository == null) {
+                throw new IllegalStateException("Failed to store chat attachment", ex);
+            }
+        }
+        return new StoredAttachment(
+            objectKey,
+            prepared.fileName(),
+            mediaType.toString(),
+            bytes.length
+        );
+    }
+
+    @Override
     public void deleteMedia(String objectKey) {
         if (objectKey == null || objectKey.isBlank()) return;
         if (storedMediaRepository != null) {
@@ -115,7 +146,7 @@ public class LocalMediaStorageService implements MediaStorageService {
     @Override
     public StoredMedia loadMedia(String objectKey) {
         Path path = resolveSafePath(objectKey);
-        MediaType defaultType = objectKey.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+        MediaType defaultType = MediaAttachmentHelper.resolveMediaType(objectKey);
         if (Files.exists(path) && Files.isRegularFile(path)) {
             return new StoredMedia(new FileSystemResource(path), defaultType);
         }

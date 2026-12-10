@@ -32,7 +32,57 @@ export const messageReactionBadgeSchema = z.object({
 
 export const groupManageModeSchema = z.enum(["ADMIN_ONLY", "ANYONE"]);
 export const groupMemberRoleSchema = z.enum(["ADMIN", "MEMBER"]);
-export const messageTypeSchema = z.enum(["TEXT", "POLL"]);
+export const messageTypeSchema = z.enum([
+  "TEXT",
+  "POLL",
+  "STICKER",
+  "IMAGE",
+  "DOCUMENT",
+  "LOCATION",
+  "DELETED",
+]);
+
+export const stickerProviderSchema = z.enum(["LOTTIE", "OPEN_PEEPS", "KLIPY"]);
+
+export const stickerPayloadSchema = z.object({
+  provider: stickerProviderSchema,
+  stickerId: z.string(),
+  stickerUrl: z.string().nullable().optional(),
+  animated: z.boolean().default(false),
+});
+
+export const attachmentViewSchema = z.object({
+  mediaUrl: z.string().nullable().optional(),
+  fileName: z.string().nullable().optional(),
+  mimeType: z.string().nullable().optional(),
+  sizeBytes: z.number().nullable().optional(),
+  viewOnce: z.boolean().default(false),
+  viewedAt: z.string().nullable().optional(),
+  viewedByUserId: z.string().nullable().optional(),
+});
+
+export const locationShareViewSchema = z.object({
+  latitude: z.number(),
+  longitude: z.number(),
+  label: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+  updatedAt: z.string().nullable().optional(),
+  expired: z.boolean().default(false),
+});
+
+export const klipyStickerItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  url: z.string(),
+  previewUrl: z.string().nullable().optional(),
+  animated: z.boolean().default(true),
+});
+
+export const klipyStickerSearchResponseSchema = z.object({
+  configured: z.boolean(),
+  items: z.array(klipyStickerItemSchema),
+  hasNext: z.boolean().default(false),
+});
 
 export const pollOptionViewSchema = z.object({
   id: z.string(),
@@ -77,6 +127,16 @@ export const messageViewSchema = z.object({
   senderAvatarUrl: z.string().nullable().optional(),
   messageType: messageTypeSchema.default("TEXT"),
   poll: pollViewSchema.nullable().optional(),
+  sticker: stickerPayloadSchema.nullable().optional(),
+  attachment: attachmentViewSchema.nullable().optional(),
+  location: locationShareViewSchema.nullable().optional(),
+  deleted: z.boolean().default(false),
+});
+
+export const viewOncePhotoResponseSchema = z.object({
+  message: messageViewSchema,
+  dataUrl: z.string(),
+  mimeType: z.string(),
 });
 
 export const conversationRequestStatusSchema = z.enum([
@@ -117,6 +177,8 @@ export const chatStreamEventSchema = z.object({
     "MESSAGE",
     "REACTION",
     "POLL_UPDATED",
+    "MESSAGE_UPDATED",
+    "MESSAGE_DELETED",
     "GROUP_UPDATED",
     "TYPING",
     "DELIVERED",
@@ -178,6 +240,15 @@ export type GroupMemberRole = z.infer<typeof groupMemberRoleSchema>;
 export type MessageType = z.infer<typeof messageTypeSchema>;
 export type PollOptionViewDto = z.infer<typeof pollOptionViewSchema>;
 export type PollViewDto = z.infer<typeof pollViewSchema>;
+export type StickerProvider = z.infer<typeof stickerProviderSchema>;
+export type StickerPayloadDto = z.infer<typeof stickerPayloadSchema>;
+export type AttachmentViewDto = z.infer<typeof attachmentViewSchema>;
+export type LocationShareViewDto = z.infer<typeof locationShareViewSchema>;
+export type KlipyStickerItemDto = z.infer<typeof klipyStickerItemSchema>;
+export type KlipyStickerSearchResponseDto = z.infer<
+  typeof klipyStickerSearchResponseSchema
+>;
+export type ViewOncePhotoResponseDto = z.infer<typeof viewOncePhotoResponseSchema>;
 export type GroupMemberSummaryDto = z.infer<typeof groupMemberSummarySchema>;
 export type ChatPeerSummaryDto = z.infer<typeof chatPeerSummarySchema>;
 export type ReplyPreviewDto = z.infer<typeof replyPreviewSchema>;
@@ -476,6 +547,138 @@ export async function sendCallSignalRest(
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export const MAX_CHAT_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+export async function deleteChatMessage(
+  conversationId: string,
+  messageId: string
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/messages/${messageId}`,
+    {
+      method: "DELETE",
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function sendChatSticker(
+  conversationId: string,
+  payload: {
+    provider: StickerProvider;
+    stickerId: string;
+    stickerUrl?: string | null;
+    animated: boolean;
+  }
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/stickers`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function sendChatAttachment(
+  conversationId: string,
+  file: File,
+  options: {
+    imageOnly: boolean;
+    viewOnce?: boolean;
+    caption?: string;
+  }
+): Promise<MessageViewDto> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const params = new URLSearchParams({
+    imageOnly: String(options.imageOnly),
+    viewOnce: String(Boolean(options.viewOnce)),
+  });
+  if (options.caption?.trim()) {
+    params.set("caption", options.caption.trim());
+  }
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/attachments?${params.toString()}`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function openViewOncePhoto(
+  conversationId: string,
+  messageId: string
+): Promise<ViewOncePhotoResponseDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/messages/${messageId}/view-once`,
+    {
+      method: "POST",
+    }
+  );
+  return viewOncePhotoResponseSchema.parse(data);
+}
+
+export async function shareLiveLocation(
+  conversationId: string,
+  payload: {
+    latitude: number;
+    longitude: number;
+    label?: string;
+    durationMinutes: number;
+  }
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/location`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function updateLiveLocation(
+  conversationId: string,
+  messageId: string,
+  payload: {
+    latitude?: number;
+    longitude?: number;
+    stopSharing?: boolean;
+  }
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/location/${messageId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function fetchKlipyStickers(
+  query = "",
+  page = 1,
+  perPage = 24
+): Promise<KlipyStickerSearchResponseDto> {
+  const params = new URLSearchParams({
+    page: String(page),
+    perPage: String(perPage),
+  });
+  if (query.trim()) {
+    params.set("q", query.trim());
+  }
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/stickers/klipy?${params.toString()}`,
+    { cache: "no-store" }
+  );
+  return klipyStickerSearchResponseSchema.parse(data);
 }
 
 export async function fetchCallIceServers(): Promise<RTCIceServer[]> {

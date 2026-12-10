@@ -13,12 +13,19 @@ import {
 import {
   ArrowDown,
   ArrowLeft,
+  Ban,
   BarChart3,
   Camera,
   Check,
   CheckCheck,
+  Download,
+  Eye,
+  EyeOff,
+  FileText,
+  Image as ImageIcon,
   Info,
   Loader2,
+  MapPin,
   MessageCircle,
   Phone,
   Plus,
@@ -27,14 +34,23 @@ import {
   Send,
   ShieldAlert,
   Sparkles,
+  Sticker,
+  Trash2,
   Users,
   Video,
   X,
 } from "lucide-react";
+import { CameraCaptureModal } from "@/components/chats/camera-capture-modal";
 import { GroupAvatar } from "@/components/chats/group-avatar";
 import { GroupInfoModal } from "@/components/chats/group-info-modal";
+import { LiveLocationModal } from "@/components/chats/live-location-modal";
+import { LocationMessageCard } from "@/components/chats/location-message-card";
+import { PhotoSendModal } from "@/components/chats/photo-send-modal";
 import { PollComposerModal } from "@/components/chats/poll-composer-modal";
 import { PollMessageCard } from "@/components/chats/poll-message-card";
+import { StickerMessage } from "@/components/chats/sticker-message";
+import { StickerPickerPanel } from "@/components/chats/sticker-picker";
+import { ViewOncePhotoModal } from "@/components/chats/view-once-photo-modal";
 import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
@@ -48,20 +64,27 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useChatStomp } from "@/hooks/use-chat-stomp";
 import { useStoryTrays } from "@/hooks/use-stories";
-import { ApiError, userProfileHref } from "@/lib/api-client";
+import { ApiError, resolveBackendMediaUrl, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { startCall, useCallStore, type CallHistoryEntry } from "@/lib/webrtc-call";
 import {
   acceptMessageRequest,
   createGroupConversation,
+  deleteChatMessage,
   fetchConversationMessages,
   fetchConversations,
   markConversationRead,
+  MAX_CHAT_ATTACHMENT_BYTES,
   MESSAGE_REACTION_EMOJIS,
+  openViewOncePhoto,
   rejectMessageRequest,
+  sendChatAttachment,
+  sendChatSticker,
   sendRestMessage,
   sendTypingSignal,
+  shareLiveLocation,
   toggleMessageReaction,
+  updateLiveLocation,
   uploadGroupPhoto,
   voteChatPoll,
   type ChatErrorEventDto,
@@ -70,6 +93,7 @@ import {
   type GroupManageMode,
   type MessagePageResponseDto,
   type MessageViewDto,
+  type StickerProvider,
 } from "@/services/chat";
 import { fetchFriends } from "@/services/friendship";
 import { useUiStore } from "@/store/ui-store";
@@ -110,6 +134,13 @@ function TypingDots({ size = "sm" }: { size?: "sm" | "md" }) {
   );
 }
 
+function formatBytesShort(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function ChatMessageBubble({
   msg,
   isMine,
@@ -117,9 +148,13 @@ function ChatMessageBubble({
   currentUserId,
   peerDisplayName,
   highlighted,
+  canDelete,
   onReply,
   onReact,
+  onDelete,
   onVotePoll,
+  onOpenViewOnce,
+  onStopLocation,
   onJumpToMessage,
 }: {
   msg: MessageViewDto;
@@ -128,9 +163,13 @@ function ChatMessageBubble({
   currentUserId?: string;
   peerDisplayName: string;
   highlighted: boolean;
+  canDelete: boolean;
   onReply: (msg: MessageViewDto) => void;
   onReact: (messageId: string, emoji: string) => void;
+  onDelete: (messageId: string) => void;
   onVotePoll: (pollId: string, optionId: string) => void;
+  onOpenViewOnce: (messageId: string) => void;
+  onStopLocation: (messageId: string) => void;
   onJumpToMessage: (messageId: string) => void;
 }) {
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
@@ -140,7 +179,9 @@ function ChatMessageBubble({
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const canReply = !msg.id.startsWith("temp-");
+  const isDeleted = msg.deleted || msg.messageType === "DELETED";
+  const canReply = !msg.id.startsWith("temp-") && !isDeleted;
+  const canOpenActions = canReply || (canDelete && !msg.id.startsWith("temp-") && !isDeleted);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current) {
@@ -239,7 +280,7 @@ function ChatMessageBubble({
         )}
       >
         <div className="relative min-w-0">
-          {pickerOpen && canReply && (
+          {pickerOpen && canOpenActions && (
             <>
               <div
                 aria-hidden="true"
@@ -266,13 +307,30 @@ function ChatMessageBubble({
                     {emoji}
                   </button>
                 ))}
+                {canDelete && (
+                  <>
+                    <span className="mx-0.5 h-5 w-px bg-[var(--border)]" />
+                    <button
+                      type="button"
+                      aria-label="Delete message"
+                      title="Delete message"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        onDelete(msg.id);
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition hover:bg-rose-500/15"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
               </div>
             </>
           )}
 
           <div
             onPointerDown={(e) => {
-              if (!canReply || e.button === 2) return;
+              if (!canOpenActions || e.button === 2) return;
               clearLongPress();
               pressOriginRef.current = { x: e.clientX, y: e.clientY };
               longPressTimerRef.current = setTimeout(() => {
@@ -293,7 +351,7 @@ function ChatMessageBubble({
             onPointerUp={clearLongPress}
             onPointerCancel={clearLongPress}
             onContextMenu={(e) => {
-              if (!canReply) return;
+              if (!canOpenActions) return;
               e.preventDefault();
               clearLongPress();
               setPickerOpen(true);
@@ -302,19 +360,23 @@ function ChatMessageBubble({
               if (canReply) onReact(msg.id, "❤️");
             }}
             className={cn(
-              "min-w-0 cursor-pointer rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
-              isMine
-                ? "rounded-br-sm bg-[var(--primary)] text-[var(--primary-foreground)]"
-                : "rounded-bl-sm border border-[var(--border)]/70 bg-[var(--surface-muted)] text-[var(--foreground)]",
+              "min-w-0 cursor-pointer rounded-2xl text-sm transition",
+              msg.messageType === "STICKER" && !isDeleted
+                ? "p-1 bg-transparent shadow-none"
+                : isDeleted
+                  ? "border border-[var(--border)]/60 bg-[var(--surface-muted)]/60 px-3.5 py-2 text-[var(--muted-foreground)] italic"
+                  : isMine
+                    ? "rounded-br-sm bg-[var(--primary)] px-3.5 py-2 text-[var(--primary-foreground)] shadow-2xs"
+                    : "rounded-bl-sm border border-[var(--border)]/70 bg-[var(--surface-muted)] px-3.5 py-2 text-[var(--foreground)] shadow-2xs",
               highlighted && "ring-2 ring-amber-400 ring-offset-2"
             )}
           >
-            {isGroup && !isMine && msg.senderDisplayName && (
+            {isGroup && !isMine && !isDeleted && msg.senderDisplayName && (
               <p className="mb-0.5 text-[11px] font-semibold text-[var(--foreground)] opacity-75">
                 {msg.senderDisplayName}
               </p>
             )}
-            {msg.replyTo && (
+            {msg.replyTo && !isDeleted && (
               <button
                 type="button"
                 onClick={() => onJumpToMessage(msg.replyTo!.messageId)}
@@ -333,7 +395,196 @@ function ChatMessageBubble({
                 </p>
               </button>
             )}
-            {msg.messageType === "POLL" && msg.poll ? (
+            {isDeleted ? (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span className="inline-flex items-center gap-1.5">
+                  <Ban className="h-3.5 w-3.5 opacity-70" />
+                  <span>This message was deleted</span>
+                </span>
+                <span className="ml-auto text-[10px] not-italic opacity-70">
+                  {formatShortTime(msg.createdAt)}
+                </span>
+              </div>
+            ) : msg.messageType === "STICKER" && msg.sticker ? (
+              <div className="space-y-1">
+                <StickerMessage sticker={msg.sticker} />
+                <div
+                  className={cn(
+                    "flex items-center justify-end gap-1 whitespace-nowrap text-[10px] leading-none text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </div>
+              </div>
+            ) : msg.messageType === "IMAGE" && msg.attachment ? (
+              <div className="space-y-1.5">
+                {msg.attachment.viewOnce ? (
+                  msg.attachment.viewedAt ? (
+                    <div
+                      className={cn(
+                        "flex items-center gap-2 rounded-xl border px-3 py-2 text-xs italic opacity-80",
+                        isMine
+                          ? "border-white/25 bg-white/10"
+                          : "border-[var(--border)] bg-[var(--surface)]"
+                      )}
+                    >
+                      <EyeOff className="h-4 w-4 shrink-0" />
+                      <span>Opened</span>
+                    </div>
+                  ) : isMine ? (
+                    <div className="flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/70 text-[10px] font-bold">
+                        1
+                      </span>
+                      <span>View-once photo sent</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenViewOnce(msg.id);
+                      }}
+                      className="flex items-center gap-2.5 rounded-xl border border-[var(--primary)]/40 bg-[var(--surface)] px-3.5 py-2.5 text-left text-xs font-semibold text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                    >
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[11px] font-bold text-[var(--primary-foreground)]">
+                        1
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Eye className="h-3.5 w-3.5 text-[var(--primary)]" />
+                        Tap to view photo once
+                      </span>
+                    </button>
+                  )
+                ) : msg.attachment.mediaUrl ? (
+                  <a
+                    href={resolveBackendMediaUrl(msg.attachment.mediaUrl) ?? undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block overflow-hidden rounded-xl"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={resolveBackendMediaUrl(msg.attachment.mediaUrl) ?? ""}
+                      alt={msg.attachment.fileName || "Photo"}
+                      className="max-h-64 w-full rounded-xl object-cover"
+                    />
+                  </a>
+                ) : null}
+                {msg.body &&
+                  msg.body !== "Photo" &&
+                  msg.body !== "View-once photo" && (
+                    <p className="whitespace-pre-wrap break-words text-sm">
+                      {msg.body}
+                    </p>
+                  )}
+                <div
+                  className={cn(
+                    "flex items-center justify-end gap-1 whitespace-nowrap text-[10px] leading-none",
+                    isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </div>
+              </div>
+            ) : msg.messageType === "DOCUMENT" && msg.attachment ? (
+              <div className="min-w-[210px] space-y-1.5">
+                <div
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-xl border px-3 py-2",
+                    isMine
+                      ? "border-white/25 bg-white/10"
+                      : "border-[var(--border)] bg-[var(--surface)]"
+                  )}
+                >
+                  <FileText className="h-5 w-5 shrink-0 opacity-90" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold">
+                      {msg.attachment.fileName || msg.body}
+                    </p>
+                    {msg.attachment.sizeBytes != null && (
+                      <p className="text-[10px] opacity-75">
+                        {formatBytesShort(msg.attachment.sizeBytes)}
+                      </p>
+                    )}
+                  </div>
+                  {msg.attachment.mediaUrl && (
+                    <a
+                      href={resolveBackendMediaUrl(msg.attachment.mediaUrl) ?? undefined}
+                      download={msg.attachment.fileName || "document"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Download ${msg.attachment.fileName || "document"}`}
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition",
+                        isMine
+                          ? "bg-white/20 text-white hover:bg-white/30"
+                          : "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]"
+                      )}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                </div>
+                <div
+                  className={cn(
+                    "flex items-center justify-end gap-1 whitespace-nowrap text-[10px] leading-none",
+                    isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </div>
+              </div>
+            ) : msg.messageType === "LOCATION" && msg.location ? (
+              <div className="space-y-1.5">
+                <LocationMessageCard
+                  location={msg.location}
+                  isMine={isMine}
+                  onStopSharing={() => onStopLocation(msg.id)}
+                />
+                <div
+                  className={cn(
+                    "flex items-center justify-end gap-1 whitespace-nowrap text-[10px] leading-none",
+                    isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </div>
+              </div>
+            ) : msg.messageType === "POLL" && msg.poll ? (
               <div className="space-y-1.5">
                 <PollMessageCard
                   poll={msg.poll}
@@ -496,6 +747,17 @@ function ChatsWorkspace() {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [pollModalOpen, setPollModalOpen] = useState(false);
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
+  const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
+  const [viewOnceViewer, setViewOnceViewer] = useState<{
+    dataUrl: string;
+    senderName?: string | null;
+  } | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const documentInputRef = useRef<HTMLInputElement | null>(null);
   const [groupName, setGroupName] = useState("");
   const [groupManageMode, setGroupManageMode] = useState<GroupManageMode>("ADMIN_ONLY");
   const [groupAvatarPresetId, setGroupAvatarPresetId] = useState<string | null>(null);
@@ -842,6 +1104,152 @@ function ChatsWorkspace() {
     },
   });
 
+  const deleteMessageMutation = useMutation({
+    mutationFn: ({
+      convId,
+      messageId,
+    }: {
+      convId: string;
+      messageId: string;
+    }) => deleteChatMessage(convId, messageId),
+    onSuccess: (deletedMsg) => {
+      applyUpdatedMessage(deletedMsg);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not delete message",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const sendStickerMutation = useMutation({
+    mutationFn: ({
+      convId,
+      payload,
+    }: {
+      convId: string;
+      payload: {
+        provider: StickerProvider;
+        stickerId: string;
+        stickerUrl?: string | null;
+        animated: boolean;
+      };
+    }) => sendChatSticker(convId, payload),
+    onSuccess: (created) => {
+      justSentRef.current = true;
+      setStickerPickerOpen(false);
+      appendLiveMessage(created);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not send sticker",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const sendAttachmentMutation = useMutation({
+    mutationFn: ({
+      convId,
+      file,
+      imageOnly,
+      viewOnce,
+      caption,
+    }: {
+      convId: string;
+      file: File;
+      imageOnly: boolean;
+      viewOnce?: boolean;
+      caption?: string;
+    }) => sendChatAttachment(convId, file, { imageOnly, viewOnce, caption }),
+    onSuccess: (created) => {
+      justSentRef.current = true;
+      setPendingPhotoFile(null);
+      setCameraModalOpen(false);
+      appendLiveMessage(created);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not send file",
+        description: err instanceof ApiError ? err.message : "File must be smaller than 5 MB.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const openViewOnceMutation = useMutation({
+    mutationFn: ({
+      convId,
+      messageId,
+    }: {
+      convId: string;
+      messageId: string;
+    }) => openViewOncePhoto(convId, messageId),
+    onSuccess: (res) => {
+      applyUpdatedMessage(res.message);
+      setViewOnceViewer({
+        dataUrl: res.dataUrl,
+        senderName: res.message.senderDisplayName,
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not open photo",
+        description: err instanceof ApiError ? err.message : "This view-once photo is unavailable.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const shareLocationMutation = useMutation({
+    mutationFn: ({
+      convId,
+      payload,
+    }: {
+      convId: string;
+      payload: {
+        latitude: number;
+        longitude: number;
+        label?: string;
+        durationMinutes: number;
+      };
+    }) => shareLiveLocation(convId, payload),
+    onSuccess: (created) => {
+      justSentRef.current = true;
+      setLocationModalOpen(false);
+      appendLiveMessage(created);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not share location",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const updateLocationMutation = useMutation({
+    mutationFn: ({
+      convId,
+      messageId,
+      payload,
+    }: {
+      convId: string;
+      messageId: string;
+      payload: { latitude?: number; longitude?: number; stopSharing?: boolean };
+    }) => updateLiveLocation(convId, messageId, payload),
+    onSuccess: (updated) => {
+      applyUpdatedMessage(updated);
+    },
+  });
+
   const handleConversationEvent = useCallback(
     (event: ChatStreamEventDto) => {
       if (event.eventType === "MESSAGE" && event.message) {
@@ -857,10 +1265,16 @@ function ChatsWorkspace() {
           void queryClient.invalidateQueries({ queryKey: ["conversations"] });
         }
       } else if (
-        (event.eventType === "REACTION" || event.eventType === "POLL_UPDATED") &&
+        (event.eventType === "REACTION" ||
+          event.eventType === "POLL_UPDATED" ||
+          event.eventType === "MESSAGE_UPDATED" ||
+          event.eventType === "MESSAGE_DELETED") &&
         event.message
       ) {
         applyUpdatedMessage(event.message);
+        if (event.eventType === "MESSAGE_DELETED") {
+          void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        }
       } else if (
         event.eventType === "TYPING" &&
         event.actorId !== currentUser?.id
@@ -905,10 +1319,16 @@ function ChatsWorkspace() {
           void markConversationRead(event.conversationId);
         }
       } else if (
-        (event.eventType === "REACTION" || event.eventType === "POLL_UPDATED") &&
+        (event.eventType === "REACTION" ||
+          event.eventType === "POLL_UPDATED" ||
+          event.eventType === "MESSAGE_UPDATED" ||
+          event.eventType === "MESSAGE_DELETED") &&
         event.message
       ) {
         applyUpdatedMessage(event.message);
+        if (event.eventType === "MESSAGE_DELETED") {
+          void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        }
         return;
       } else if (
         event.eventType === "TYPING" &&
@@ -1095,6 +1515,52 @@ function ChatsWorkspace() {
     );
   }, [messagesQuery.data?.pages, liveMessagesByConv, activeId]);
 
+  useEffect(() => {
+    if (!activeId || !currentUser?.id) return;
+    const outgoingLocations = combinedMessages.filter(
+      (m) =>
+        m.messageType === "LOCATION" &&
+        m.senderId === currentUser.id &&
+        m.location &&
+        !m.location.expired &&
+        !m.deleted
+    );
+    if (
+      outgoingLocations.length === 0 ||
+      typeof navigator === "undefined" ||
+      !navigator.geolocation
+    ) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const stillActive = outgoingLocations.filter(
+        (m) =>
+          m.location?.expiresAt &&
+          new Date(m.location.expiresAt).getTime() > now
+      );
+      if (stillActive.length === 0) return;
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          for (const locMsg of stillActive) {
+            void updateLiveLocation(activeId, locMsg.id, {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            })
+              .then((updated) => applyUpdatedMessage(updated))
+              .catch(() => {});
+          }
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 8_000, maximumAge: 10_000 }
+      );
+    }, 20_000);
+
+    return () => clearInterval(interval);
+  }, [activeId, applyUpdatedMessage, combinedMessages, currentUser?.id]);
+
   const scrollToNewest = useCallback((behavior: ScrollBehavior = "smooth") => {
     const container = messagesContainerRef.current;
     if (!container) return;
@@ -1275,6 +1741,10 @@ function ChatsWorkspace() {
         reactions: [],
         messageType: "TEXT",
         poll: null,
+        sticker: null,
+        attachment: null,
+        location: null,
+        deleted: false,
         replyTo: replyTarget
           ? {
               messageId: replyTarget.id,
@@ -1789,37 +2259,72 @@ function ChatsWorkspace() {
                     </p>
                   ) : (
                     <>
-                      {combinedMessages.map((msg) => (
-                        <ChatMessageBubble
-                          key={msg.id}
-                          msg={msg}
-                          isMine={msg.senderId === currentUser?.id}
-                          isGroup={activeConversation.type === "GROUP"}
-                          currentUserId={currentUser?.id}
-                          peerDisplayName={
-                            msg.senderDisplayName || activeConversation.peer.displayName
-                          }
-                          highlighted={highlightedMsgId === msg.id}
-                          onReply={handleReplySelect}
-                          onReact={(messageId, emoji) => {
-                            if (!activeId) return;
-                            reactMessageMutation.mutate({
-                              convId: activeId,
-                              messageId,
-                              emoji,
-                            });
-                          }}
-                          onVotePoll={(pollId, optionId) => {
-                            if (!activeId) return;
-                            votePollMutation.mutate({
-                              convId: activeId,
-                              pollId,
-                              optionId,
-                            });
-                          }}
-                          onJumpToMessage={handleJumpToMessage}
-                        />
-                      ))}
+                      {combinedMessages.map((msg) => {
+                        const isGroupConv = activeConversation.type === "GROUP";
+                        const canDeleteThis =
+                          !msg.id.startsWith("temp-") &&
+                          !msg.deleted &&
+                          msg.messageType !== "DELETED" &&
+                          (isGroupConv
+                            ? (activeConversation.manageMode ?? "ADMIN_ONLY") === "ADMIN_ONLY"
+                              ? activeConversation.viewerRole === "ADMIN"
+                              : true
+                            : msg.senderId === currentUser?.id);
+                        return (
+                          <ChatMessageBubble
+                            key={msg.id}
+                            msg={msg}
+                            isMine={msg.senderId === currentUser?.id}
+                            isGroup={isGroupConv}
+                            currentUserId={currentUser?.id}
+                            peerDisplayName={
+                              msg.senderDisplayName || activeConversation.peer.displayName
+                            }
+                            highlighted={highlightedMsgId === msg.id}
+                            canDelete={canDeleteThis}
+                            onReply={handleReplySelect}
+                            onReact={(messageId, emoji) => {
+                              if (!activeId) return;
+                              reactMessageMutation.mutate({
+                                convId: activeId,
+                                messageId,
+                                emoji,
+                              });
+                            }}
+                            onDelete={(messageId) => {
+                              if (!activeId) return;
+                              deleteMessageMutation.mutate({
+                                convId: activeId,
+                                messageId,
+                              });
+                            }}
+                            onVotePoll={(pollId, optionId) => {
+                              if (!activeId) return;
+                              votePollMutation.mutate({
+                                convId: activeId,
+                                pollId,
+                                optionId,
+                              });
+                            }}
+                            onOpenViewOnce={(messageId) => {
+                              if (!activeId) return;
+                              openViewOnceMutation.mutate({
+                                convId: activeId,
+                                messageId,
+                              });
+                            }}
+                            onStopLocation={(messageId) => {
+                              if (!activeId) return;
+                              updateLocationMutation.mutate({
+                                convId: activeId,
+                                messageId,
+                                payload: { stopSharing: true },
+                              });
+                            }}
+                            onJumpToMessage={handleJumpToMessage}
+                          />
+                        );
+                      })}
                       {activeCallHistory.map((entry) => (
                         <CallHistoryBubble
                           key={entry.callId}
@@ -1956,22 +2461,188 @@ function ChatsWorkspace() {
                         </button>
                       </div>
                     )}
+                    <StickerPickerPanel
+                      open={stickerPickerOpen}
+                      onClose={() => setStickerPickerOpen(false)}
+                      onSelect={(payload) => {
+                        if (!activeId || sendStickerMutation.isPending) return;
+                        sendStickerMutation.mutate({ convId: activeId, payload });
+                      }}
+                    />
+
+                    <input
+                      ref={galleryInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          if (file.size >= MAX_CHAT_ATTACHMENT_BYTES) {
+                            pushToast({
+                              title: "Photo too large",
+                              description: "Photos must be smaller than 5 MB.",
+                              variant: "warning",
+                            });
+                          } else {
+                            setPendingPhotoFile(file);
+                          }
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+
+                    <input
+                      ref={documentInputRef}
+                      type="file"
+                      accept=".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file && activeId) {
+                          if (file.size >= MAX_CHAT_ATTACHMENT_BYTES) {
+                            pushToast({
+                              title: "Document too large",
+                              description: "Documents must be smaller than 5 MB.",
+                              variant: "warning",
+                            });
+                          } else {
+                            sendAttachmentMutation.mutate({
+                              convId: activeId,
+                              file,
+                              imageOnly: false,
+                              viewOnce: false,
+                            });
+                          }
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         handleSend();
                       }}
-                      className="flex items-center gap-2 p-3"
+                      className="relative flex items-center gap-2 p-3"
                     >
+                      {plusMenuOpen && (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            onClick={() => setPlusMenuOpen(false)}
+                            className="fixed inset-0 z-20"
+                          />
+                          <div className="absolute bottom-full left-3 z-30 mb-2 grid w-64 grid-cols-3 gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-2xl">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                setPollModalOpen(true);
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-500/15 text-violet-500">
+                                <BarChart3 className="h-5 w-5" />
+                              </span>
+                              <span>Poll</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                galleryInputRef.current?.click();
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-500/15 text-sky-500">
+                                <ImageIcon className="h-5 w-5" />
+                              </span>
+                              <span>Photos</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                setCameraModalOpen(true);
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-500/15 text-rose-500">
+                                <Camera className="h-5 w-5" />
+                              </span>
+                              <span>Camera</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                setLocationModalOpen(true);
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
+                                <MapPin className="h-5 w-5" />
+                              </span>
+                              <span>Location</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                documentInputRef.current?.click();
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-500">
+                                <FileText className="h-5 w-5" />
+                              </span>
+                              <span>Document</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => setPollModalOpen(true)}
-                        aria-label="Create poll"
-                        title="Create a poll"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]/80"
+                        onClick={() => {
+                          setStickerPickerOpen(false);
+                          setPlusMenuOpen((prev) => !prev);
+                        }}
+                        aria-label="Open attachment options"
+                        title="Poll, Photos, Camera, Location, Documents"
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition",
+                          plusMenuOpen
+                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                            : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]/80"
+                        )}
                       >
-                        <BarChart3 className="h-4 w-4" />
+                        <Plus className="h-4 w-4" />
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlusMenuOpen(false);
+                          setStickerPickerOpen((prev) => !prev);
+                        }}
+                        aria-label="Open stickers"
+                        title="Stickers (Motion, Characters, KLIPY)"
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition",
+                          stickerPickerOpen
+                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                            : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]/80"
+                        )}
+                      >
+                        <Sticker className="h-4 w-4" />
+                      </button>
+
                       <Input
                         ref={composerInputRef}
                         value={draft}
@@ -2274,17 +2945,68 @@ function ChatsWorkspace() {
       )}
 
       {activeId && (
-        <PollComposerModal
-          open={pollModalOpen}
-          conversationId={activeId}
-          onClose={() => setPollModalOpen(false)}
-          onCreated={(createdMsg) => {
-            justSentRef.current = true;
-            appendLiveMessage(createdMsg);
-            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-          }}
-        />
+        <>
+          <PollComposerModal
+            open={pollModalOpen}
+            conversationId={activeId}
+            onClose={() => setPollModalOpen(false)}
+            onCreated={(createdMsg) => {
+              justSentRef.current = true;
+              appendLiveMessage(createdMsg);
+              void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+            }}
+          />
+
+          <PhotoSendModal
+            file={pendingPhotoFile}
+            sending={sendAttachmentMutation.isPending}
+            onClose={() => setPendingPhotoFile(null)}
+            onSend={({ file, viewOnce, caption }) =>
+              sendAttachmentMutation.mutate({
+                convId: activeId,
+                file,
+                imageOnly: true,
+                viewOnce,
+                caption,
+              })
+            }
+          />
+
+          <CameraCaptureModal
+            open={cameraModalOpen}
+            sending={sendAttachmentMutation.isPending}
+            onClose={() => setCameraModalOpen(false)}
+            onSend={({ file, viewOnce, caption }) =>
+              sendAttachmentMutation.mutate({
+                convId: activeId,
+                file,
+                imageOnly: true,
+                viewOnce,
+                caption,
+              })
+            }
+          />
+
+          <LiveLocationModal
+            open={locationModalOpen}
+            sending={shareLocationMutation.isPending}
+            onClose={() => setLocationModalOpen(false)}
+            onShare={(payload) =>
+              shareLocationMutation.mutate({
+                convId: activeId,
+                payload,
+              })
+            }
+          />
+        </>
       )}
+
+      <ViewOncePhotoModal
+        open={Boolean(viewOnceViewer)}
+        dataUrl={viewOnceViewer?.dataUrl ?? null}
+        senderName={viewOnceViewer?.senderName}
+        onClose={() => setViewOnceViewer(null)}
+      />
 
       {storyViewerIdx !== null && (
         <StoryViewerModal

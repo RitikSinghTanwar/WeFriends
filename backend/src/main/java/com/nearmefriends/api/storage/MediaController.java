@@ -23,10 +23,13 @@ public class MediaController {
     @GetMapping("/{objectKey}")
     public ResponseEntity<Resource> getMedia(@PathVariable String objectKey) {
         StoredMedia stored = mediaStorageService.loadMedia(objectKey);
-        return ResponseEntity.ok()
+        var builder = ResponseEntity.ok()
             .contentType(stored.mediaType())
             .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
-            .header("X-Content-Type-Options", "nosniff")
-            .body(stored.resource());
+            .header("X-Content-Type-Options", "nosniff");
+        if (!"image".equalsIgnoreCase(stored.mediaType().getType())) {
+            builder.header("Content-Disposition", "attachment");
+        }
+        return builder.body(stored.resource());
     }
 }

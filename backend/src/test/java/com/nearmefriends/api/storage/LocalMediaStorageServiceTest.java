@@ -117,5 +117,34 @@ class LocalMediaStorageServiceTest {
         assertEquals("toon:sunny", storageService.resolveMediaUrl("toon:sunny"));
         assertEquals("/api/v1/media/avatar-1.png", storageService.resolveMediaUrl("avatar-1.png"));
     }
+
+    @Test
+    void storesSafeChatDocumentsAndRejectsFiveMbOrUnsafeFiles() {
+        byte[] pdfBytes = "%PDF-1.4\n%test".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        MockMultipartFile pdf = new MockMultipartFile("file", "agenda.pdf", "application/pdf", pdfBytes);
+
+        var stored = storageService.storeChatAttachment(UUID.randomUUID(), pdf, false);
+        assertTrue(stored.objectKey().startsWith("chat-doc-"));
+        assertTrue(stored.objectKey().endsWith(".pdf"));
+        assertEquals("agenda.pdf", stored.fileName());
+
+        byte[] fiveMbExact = new byte[5 * 1024 * 1024];
+        MockMultipartFile oversized = new MockMultipartFile("file", "huge.pdf", "application/pdf", fiveMbExact);
+        assertThrows(
+            BadRequestException.class,
+            () -> storageService.storeChatAttachment(UUID.randomUUID(), oversized, false)
+        );
+
+        MockMultipartFile script = new MockMultipartFile(
+            "file",
+            "xss.html",
+            "text/html",
+            "<script>alert(1)</script>".getBytes(java.nio.charset.StandardCharsets.UTF_8)
+        );
+        assertThrows(
+            BadRequestException.class,
+            () -> storageService.storeChatAttachment(UUID.randomUUID(), script, false)
+        );
+    }
 }
 

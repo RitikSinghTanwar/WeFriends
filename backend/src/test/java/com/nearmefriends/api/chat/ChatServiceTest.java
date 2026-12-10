@@ -727,6 +727,179 @@ class ChatServiceTest {
         );
     }
 
+    @Test
+    void deleteMessageRespectsGroupManageModeAndCleansUpMedia() {
+        UUID admin = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+        UUID msgId = UUID.randomUUID();
+
+        Conversation groupConv = new Conversation();
+        groupConv.setId(convId);
+        groupConv.setType(ConversationType.GROUP);
+        groupConv.setCreatedByUserId(admin);
+        groupConv.setManageMode(GroupManageMode.ADMIN_ONLY);
+
+        ConversationMember cmAdmin = member(convId, admin);
+        cmAdmin.setRole(GroupMemberRole.ADMIN);
+        ConversationMember cmMember = member(convId, member);
+        cmMember.setRole(GroupMemberRole.MEMBER);
+
+        ChatMessage docMsg = new ChatMessage();
+        docMsg.setId(msgId);
+        docMsg.setConversationId(convId);
+        docMsg.setSenderId(member);
+        docMsg.setMessageType(MessageType.DOCUMENT);
+        docMsg.setBody("notes.pdf");
+        docMsg.setMediaKey("chat-doc-123.pdf");
+        docMsg.setCreatedAt(Instant.now());
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(groupConv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(cmAdmin, cmMember));
+        when(messageRepository.findById(msgId)).thenReturn(Optional.of(docMsg));
+
+        // Even the sender cannot delete in ADMIN_ONLY if they are not admin
+        assertThrows(
+            ForbiddenException.class,
+            () -> chatService.deleteMessage(member, convId, msgId)
+        );
+
+        when(messageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findAllById(any())).thenReturn(List.of(activeUser(member, "Member")));
+
+        var deletedByAdmin = chatService.deleteMessage(admin, convId, msgId);
+        assertTrue(deletedByAdmin.deleted());
+        assertEquals(MessageType.DELETED, deletedByAdmin.messageType());
+        assertEquals("This message was deleted", deletedByAdmin.body());
+        verify(mediaStorageService).deleteMedia("chat-doc-123.pdf");
+
+        // In ANYONE mode, any member can delete
+        groupConv.setManageMode(GroupManageMode.ANYONE);
+        ChatMessage textMsg = new ChatMessage();
+        UUID msg2Id = UUID.randomUUID();
+        textMsg.setId(msg2Id);
+        textMsg.setConversationId(convId);
+        textMsg.setSenderId(admin);
+        textMsg.setMessageType(MessageType.TEXT);
+        textMsg.setBody("Hello");
+        textMsg.setCreatedAt(Instant.now());
+        when(messageRepository.findById(msg2Id)).thenReturn(Optional.of(textMsg));
+        when(userRepository.findAllById(any())).thenReturn(List.of(activeUser(admin, "Admin")));
+
+        var deletedByMember = chatService.deleteMessage(member, convId, msg2Id);
+        assertTrue(deletedByMember.deleted());
+    }
+
+    @Test
+    void viewOncePhotoHidesUrlBeforeOpenAndDeletesMediaAfterRecipientOpens() {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+        UUID msgId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setType(ConversationType.DIRECT);
+        conv.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+
+        ChatMessage photoMsg = new ChatMessage();
+        photoMsg.setId(msgId);
+        photoMsg.setConversationId(convId);
+        photoMsg.setSenderId(sender);
+        photoMsg.setMessageType(MessageType.IMAGE);
+        photoMsg.setBody("View-once photo");
+        photoMsg.setMediaKey("chat-img-secret.jpg");
+        photoMsg.setMediaName("secret.jpg");
+        photoMsg.setMediaMimeType("image/jpeg");
+        photoMsg.setMediaSizeBytes(1234L);
+        photoMsg.setViewOnce(true);
+        photoMsg.setCreatedAt(Instant.now());
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(member(convId, sender), member(convId, recipient)));
+        when(userRepository.findById(sender)).thenReturn(Optional.of(activeUser(sender, "Sender")));
+        when(userRepository.findById(recipient)).thenReturn(Optional.of(activeUser(recipient, "Recipient")));
+        when(relationshipAccessLookup.isBlockedEitherWay(any(), any())).thenReturn(false);
+        when(messageRepository.findById(msgId)).thenReturn(Optional.of(photoMsg));
+
+        // Sender cannot open recipient's view-once photo
+        assertThrows(ForbiddenException.class, () -> chatService.openViewOncePhoto(sender, convId, msgId));
+
+        when(mediaStorageService.loadMedia("chat-img-secret.jpg")).thenReturn(
+            new com.nearmefriends.api.storage.MediaStorageService.StoredMedia(
+                new org.springframework.core.io.ByteArrayResource(new byte[]{1, 2, 3}),
+                org.springframework.http.MediaType.IMAGE_JPEG
+            )
+        );
+        when(messageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findAllById(any())).thenReturn(List.of(activeUser(sender, "Sender")));
+
+        var opened = chatService.openViewOncePhoto(recipient, convId, msgId);
+        assertTrue(opened.dataUrl().startsWith("data:image/jpeg;base64,"));
+        assertTrue(opened.message().attachment().viewOnce());
+        assertEquals(null, opened.message().attachment().mediaUrl());
+        assertEquals(recipient, opened.message().attachment().viewedByUserId());
+        verify(mediaStorageService).deleteMedia("chat-img-secret.jpg");
+
+        // Second open attempt fails
+        assertThrows(ForbiddenException.class, () -> chatService.openViewOncePhoto(recipient, convId, msgId));
+    }
+
+    @Test
+    void shareLiveLocationAndStopUpdatesExpiry() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+        UUID msgId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setType(ConversationType.DIRECT);
+        conv.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId)).thenReturn(List.of(member(convId, alice), member(convId, bob)));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(any(), any())).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findAllById(any())).thenReturn(List.of(activeUser(alice, "Alice")));
+        when(messageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            if (m.getId() == null) m.setId(msgId);
+            if (m.getCreatedAt() == null) m.setCreatedAt(Instant.now());
+            return m;
+        });
+
+        var shared = chatService.shareLiveLocation(
+            alice,
+            convId,
+            new com.nearmefriends.api.chat.ChatDtos.ShareLocationRequest(12.9716, 77.5946, "MG Road", 60)
+        );
+        assertEquals(MessageType.LOCATION, shared.messageType());
+        assertFalse(shared.location().expired());
+        assertEquals(12.9716, shared.location().latitude());
+
+        ChatMessage savedMsg = new ChatMessage();
+        savedMsg.setId(msgId);
+        savedMsg.setConversationId(convId);
+        savedMsg.setSenderId(alice);
+        savedMsg.setMessageType(MessageType.LOCATION);
+        savedMsg.setLocationLat(12.9716);
+        savedMsg.setLocationLng(77.5946);
+        savedMsg.setLocationExpiresAt(Instant.now().plusSeconds(3600));
+        savedMsg.setCreatedAt(Instant.now());
+        when(messageRepository.findById(msgId)).thenReturn(Optional.of(savedMsg));
+
+        var stopped = chatService.updateLiveLocation(
+            alice,
+            convId,
+            msgId,
+            new com.nearmefriends.api.chat.ChatDtos.UpdateLocationRequest(null, null, true)
+        );
+        assertTrue(stopped.location().expired());
+    }
+
     private static ConversationMember member(UUID convId, UUID userId) {
         ConversationMember m = new ConversationMember();
         m.setId(new ConversationMemberId(convId, userId));

@@ -368,7 +368,12 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   queryKey: ["chat-unread-count"],
                 });
               }
-            } else if (event.eventType === "POLL_UPDATED" && event.message) {
+            } else if (
+              (event.eventType === "POLL_UPDATED" ||
+                event.eventType === "MESSAGE_UPDATED" ||
+                event.eventType === "MESSAGE_DELETED") &&
+              event.message
+            ) {
               const updatedMsg = event.message;
               queryClient.setQueryData<InfiniteData<MessagePageResponseDto>>(
                 ["conversation-messages", event.conversationId],
@@ -385,6 +390,9 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   };
                 }
               );
+              if (event.eventType === "MESSAGE_DELETED") {
+                void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+              }
             } else if (
               event.eventType === "GROUP_UPDATED" ||
               event.eventType === "REQUEST_ACCEPTED" ||

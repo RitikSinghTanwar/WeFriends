@@ -1,6 +1,8 @@
 package com.nearmefriends.api.chat;
 
 import com.nearmefriends.api.common.ReactionUtils.ReactionBadge;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -154,6 +156,93 @@ public final class ChatDtos {
     ) {
     }
 
+    public record SendStickerRequest(
+        @NotBlank(message = "Sticker provider is required")
+        @Pattern(regexp = "^(LOTTIE|OPEN_PEEPS|KLIPY)$", message = "Unsupported sticker provider")
+        String provider,
+        @NotBlank(message = "Sticker ID is required")
+        @Size(max = 160, message = "Sticker ID too long")
+        String stickerId,
+        @Size(max = 500, message = "Sticker URL too long")
+        String stickerUrl,
+        boolean animated
+    ) {
+    }
+
+    public record StickerPayload(
+        String provider,
+        String stickerId,
+        String stickerUrl,
+        boolean animated
+    ) {
+    }
+
+    public record AttachmentView(
+        String mediaUrl,
+        String fileName,
+        String mimeType,
+        Long sizeBytes,
+        boolean viewOnce,
+        Instant viewedAt,
+        UUID viewedByUserId
+    ) {
+    }
+
+    public record ShareLocationRequest(
+        @NotNull(message = "Latitude is required")
+        @Min(-90) @Max(90)
+        Double latitude,
+        @NotNull(message = "Longitude is required")
+        @Min(-180) @Max(180)
+        Double longitude,
+        @Size(max = 160, message = "Location label too long")
+        String label,
+        @NotNull(message = "Duration is required")
+        @Min(5) @Max(1440)
+        Integer durationMinutes
+    ) {
+    }
+
+    public record UpdateLocationRequest(
+        Double latitude,
+        Double longitude,
+        boolean stopSharing
+    ) {
+    }
+
+    public record LocationShareView(
+        double latitude,
+        double longitude,
+        String label,
+        Instant expiresAt,
+        Instant updatedAt,
+        boolean expired
+    ) {
+    }
+
+    public record ViewOncePhotoResponse(
+        MessageView message,
+        String dataUrl,
+        String mimeType
+    ) {
+    }
+
+    public record KlipyStickerItem(
+        String id,
+        String title,
+        String url,
+        String previewUrl,
+        boolean animated
+    ) {
+    }
+
+    public record KlipyStickerSearchResponse(
+        boolean configured,
+        List<KlipyStickerItem> items,
+        boolean hasNext
+    ) {
+    }
+
     public record MessageView(
         UUID id,
         UUID conversationId,
@@ -168,8 +257,50 @@ public final class ChatDtos {
         String senderDisplayName,
         String senderAvatarUrl,
         MessageType messageType,
-        PollView poll
+        PollView poll,
+        StickerPayload sticker,
+        AttachmentView attachment,
+        LocationShareView location,
+        boolean deleted
     ) {
+        public MessageView(
+            UUID id,
+            UUID conversationId,
+            UUID senderId,
+            String body,
+            MessageStatus status,
+            Instant deliveredAt,
+            Instant readAt,
+            Instant createdAt,
+            ReplyPreview replyTo,
+            List<ReactionBadge> reactions,
+            String senderDisplayName,
+            String senderAvatarUrl,
+            MessageType messageType,
+            PollView poll
+        ) {
+            this(
+                id,
+                conversationId,
+                senderId,
+                body,
+                status,
+                deliveredAt,
+                readAt,
+                createdAt,
+                replyTo,
+                reactions,
+                senderDisplayName,
+                senderAvatarUrl,
+                messageType,
+                poll,
+                null,
+                null,
+                null,
+                false
+            );
+        }
+
         public MessageView(
             UUID id,
             UUID conversationId,
@@ -198,7 +329,11 @@ public final class ChatDtos {
                 senderDisplayName,
                 senderAvatarUrl,
                 MessageType.TEXT,
-                null
+                null,
+                null,
+                null,
+                null,
+                false
             );
         }
 
@@ -214,7 +349,7 @@ public final class ChatDtos {
             ReplyPreview replyTo,
             List<ReactionBadge> reactions
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, reactions, null, null, MessageType.TEXT, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, reactions, null, null, MessageType.TEXT, null, null, null, null, false);
         }
 
         public MessageView(
@@ -228,7 +363,7 @@ public final class ChatDtos {
             Instant createdAt,
             ReplyPreview replyTo
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of(), null, null, MessageType.TEXT, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of(), null, null, MessageType.TEXT, null, null, null, null, false);
         }
 
         public MessageView(
@@ -241,7 +376,7 @@ public final class ChatDtos {
             Instant readAt,
             Instant createdAt
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of(), null, null, MessageType.TEXT, null);
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of(), null, null, MessageType.TEXT, null, null, null, null, false);
         }
     }
 

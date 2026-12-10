@@ -16,9 +16,21 @@ public interface MediaStorageService {
     record StoredMedia(Resource resource, MediaType mediaType) {
     }
 
+    record StoredAttachment(
+        String objectKey,
+        String fileName,
+        String contentType,
+        long sizeBytes
+    ) {
+    }
+
     String storeProfilePhoto(UUID userId, MultipartFile file);
 
     String storePostMedia(UUID userId, MultipartFile file);
+
+    default StoredAttachment storeChatAttachment(UUID userId, MultipartFile file, boolean imageOnly) {
+        throw new UnsupportedOperationException("Chat attachment storage not implemented");
+    }
 
     StoredMedia loadMedia(String objectKey);
 

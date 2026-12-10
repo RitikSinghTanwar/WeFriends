@@ -1,6 +1,7 @@
 package com.nearmefriends.api.chat;
 
 import com.nearmefriends.api.chat.ChatDtos.AddGroupMembersRequest;
+import com.nearmefriends.api.chat.ChatDtos.AttachmentView;
 import com.nearmefriends.api.chat.ChatDtos.CallMediaType;
 import com.nearmefriends.api.chat.ChatDtos.CallSignalEvent;
 import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
@@ -12,14 +13,20 @@ import com.nearmefriends.api.chat.ChatDtos.CreateGroupConversationRequest;
 import com.nearmefriends.api.chat.ChatDtos.CreatePollRequest;
 import com.nearmefriends.api.chat.ChatDtos.GroupAvatarPresetRequest;
 import com.nearmefriends.api.chat.ChatDtos.GroupMemberSummary;
+import com.nearmefriends.api.chat.ChatDtos.LocationShareView;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.PollOptionView;
 import com.nearmefriends.api.chat.ChatDtos.PollView;
 import com.nearmefriends.api.chat.ChatDtos.ReplyPreview;
+import com.nearmefriends.api.chat.ChatDtos.SendStickerRequest;
+import com.nearmefriends.api.chat.ChatDtos.ShareLocationRequest;
+import com.nearmefriends.api.chat.ChatDtos.StickerPayload;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
 import com.nearmefriends.api.chat.ChatDtos.UpdateGroupMemberRoleRequest;
 import com.nearmefriends.api.chat.ChatDtos.UpdateGroupSettingsRequest;
+import com.nearmefriends.api.chat.ChatDtos.UpdateLocationRequest;
+import com.nearmefriends.api.chat.ChatDtos.ViewOncePhotoResponse;
 import com.nearmefriends.api.chat.ChatDtos.VotePollRequest;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
@@ -37,11 +44,16 @@ import com.nearmefriends.api.profile.UserProfile;
 import com.nearmefriends.api.profile.UserProfileRepository;
 import com.nearmefriends.api.security.WebSocketPresenceService;
 import com.nearmefriends.api.storage.MediaStorageService;
+import com.nearmefriends.api.storage.MediaStorageService.StoredAttachment;
+import com.nearmefriends.api.storage.MediaStorageService.StoredMedia;
 import com.nearmefriends.api.user.User;
 import com.nearmefriends.api.user.UserRepository;
 import com.nearmefriends.api.user.UserStatus;
+import java.io.IOException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -712,6 +724,9 @@ public class ChatService {
         ChatMessage message = messageRepository.findById(messageId)
             .filter(m -> conversationId.equals(m.getConversationId()))
             .orElseThrow(() -> new NotFoundException("Message not found in this conversation"));
+        if (message.getDeletedAt() != null || message.getMessageType() == MessageType.DELETED) {
+            throw new BadRequestException("Cannot react to a deleted message");
+        }
 
         if (messageReactionRepository != null) {
             ChatMessageReactionId reactionId = new ChatMessageReactionId(messageId, actorId);
@@ -962,6 +977,304 @@ public class ChatService {
             conversationId,
             access.otherMemberIds(),
             new ChatStreamEvent("POLL_UPDATED", conversationId, actorId, view, null, Instant.now())
+        );
+        return view;
+    }
+
+    @Transactional
+    public MessageView sendSticker(UUID actorId, UUID conversationId, SendStickerRequest request) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        enforceCanSendInConversation(actorId, conversationId, access);
+
+        if ("KLIPY".equals(request.provider())) {
+            String url = request.stickerUrl() != null ? request.stickerUrl().trim() : "";
+            if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+                throw new BadRequestException("Valid KLIPY sticker URL is required");
+            }
+        }
+
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(conversationId);
+        message.setSenderId(actorId);
+        message.setMessageType(MessageType.STICKER);
+        message.setBody("Sticker");
+        message.setStatus(MessageStatus.SENT);
+        message.setStickerProvider(request.provider());
+        message.setStickerId(request.stickerId().trim());
+        message.setStickerUrl(request.stickerUrl() != null ? request.stickerUrl().trim() : null);
+        message.setStickerAnimated(request.animated());
+
+        return persistAndBroadcastMessage(actorId, access, message, null, null);
+    }
+
+    @Transactional
+    public MessageView sendAttachment(
+        UUID actorId,
+        UUID conversationId,
+        MultipartFile file,
+        boolean imageOnly,
+        boolean viewOnce,
+        String rawCaption
+    ) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        enforceCanSendInConversation(actorId, conversationId, access);
+
+        StoredAttachment stored = mediaStorageService.storeChatAttachment(actorId, file, imageOnly);
+        boolean isImage = stored.contentType() != null && stored.contentType().startsWith("image/");
+        if (viewOnce && !isImage) {
+            mediaStorageService.deleteMedia(stored.objectKey());
+            throw new BadRequestException("View once is only supported for photos");
+        }
+
+        String caption = rawCaption != null ? rawCaption.trim() : "";
+        if (caption.length() > MAX_MESSAGE_LENGTH) {
+            caption = caption.substring(0, MAX_MESSAGE_LENGTH);
+        }
+
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(conversationId);
+        message.setSenderId(actorId);
+        message.setMessageType(isImage ? MessageType.IMAGE : MessageType.DOCUMENT);
+        message.setBody(
+            !caption.isEmpty()
+                ? caption
+                : isImage
+                    ? (viewOnce ? "View-once photo" : "Photo")
+                    : stored.fileName()
+        );
+        message.setStatus(MessageStatus.SENT);
+        message.setMediaKey(stored.objectKey());
+        message.setMediaName(stored.fileName());
+        message.setMediaMimeType(stored.contentType());
+        message.setMediaSizeBytes(stored.sizeBytes());
+        message.setViewOnce(viewOnce);
+
+        return persistAndBroadcastMessage(actorId, access, message, null, null);
+    }
+
+    @Transactional
+    public ViewOncePhotoResponse openViewOncePhoto(UUID actorId, UUID conversationId, UUID messageId) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        if (access.conversation().getRequestStatus() == ConversationRequestStatus.REJECTED) {
+            throw new ForbiddenException("Cannot open media in a declined conversation");
+        }
+        ChatMessage message = messageRepository.findById(messageId)
+            .filter(m -> conversationId.equals(m.getConversationId()))
+            .orElseThrow(() -> new NotFoundException("Message not found in this conversation"));
+        if (message.getDeletedAt() != null || message.getMessageType() == MessageType.DELETED) {
+            throw new BadRequestException("Cannot react to a deleted message");
+        }
+
+        if (message.getDeletedAt() != null || message.getMessageType() == MessageType.DELETED) {
+            throw new NotFoundException("This message was deleted");
+        }
+        if (message.getMessageType() != MessageType.IMAGE || !message.isViewOnce()) {
+            throw new BadRequestException("This message is not a view-once photo");
+        }
+        if (actorId.equals(message.getSenderId())) {
+            throw new ForbiddenException("You cannot open a view-once photo you sent");
+        }
+        if (message.getViewedAt() != null || message.getMediaKey() == null) {
+            throw new ForbiddenException("This view-once photo has already been viewed");
+        }
+
+        String mediaKey = message.getMediaKey();
+        StoredMedia storedMedia = mediaStorageService.loadMedia(mediaKey);
+        byte[] bytes;
+        try {
+            bytes = storedMedia.resource().getInputStream().readAllBytes();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not read view-once photo", ex);
+        }
+
+        String mime = message.getMediaMimeType() != null
+            ? message.getMediaMimeType()
+            : storedMedia.mediaType().toString();
+        String dataUrl = "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
+
+        message.setViewedAt(Instant.now());
+        message.setViewedByUserId(actorId);
+        message.setMediaKey(null);
+        ChatMessage saved = messageRepository.save(message);
+        deleteObsoleteCustomMedia(mediaKey);
+
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(saved.getSenderId())).get(saved.getSenderId());
+        List<ReactionBadge> reactions = loadReactionsByMessageIds(List.of(messageId), actorId)
+            .getOrDefault(messageId, List.of());
+        MessageView view = toMessageView(saved, null, reactions, senderInfo, null);
+
+        broadcastConversationEvent(
+            conversationId,
+            access.otherMemberIds(),
+            new ChatStreamEvent("MESSAGE_UPDATED", conversationId, actorId, view, null, Instant.now())
+        );
+        return new ViewOncePhotoResponse(view, dataUrl, mime);
+    }
+
+    @Transactional
+    public MessageView shareLiveLocation(UUID actorId, UUID conversationId, ShareLocationRequest request) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        enforceCanSendInConversation(actorId, conversationId, access);
+
+        Instant now = Instant.now();
+        int minutes = Math.max(5, Math.min(request.durationMinutes(), 1440));
+        String label = request.label() != null && !request.label().isBlank()
+            ? request.label().trim()
+            : "Live location";
+
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(conversationId);
+        message.setSenderId(actorId);
+        message.setMessageType(MessageType.LOCATION);
+        message.setBody(label);
+        message.setStatus(MessageStatus.SENT);
+        message.setLocationLat(request.latitude());
+        message.setLocationLng(request.longitude());
+        message.setLocationLabel(label);
+        message.setLocationExpiresAt(now.plus(minutes, ChronoUnit.MINUTES));
+        message.setLocationUpdatedAt(now);
+
+        return persistAndBroadcastMessage(actorId, access, message, null, null);
+    }
+
+    @Transactional
+    public MessageView updateLiveLocation(
+        UUID actorId,
+        UUID conversationId,
+        UUID messageId,
+        UpdateLocationRequest request
+    ) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        ChatMessage message = messageRepository.findById(messageId)
+            .filter(m -> conversationId.equals(m.getConversationId()))
+            .orElseThrow(() -> new NotFoundException("Location message not found"));
+
+        if (!actorId.equals(message.getSenderId())) {
+            throw new ForbiddenException("Only the sender can update their shared live location");
+        }
+        if (message.getMessageType() != MessageType.LOCATION || message.getDeletedAt() != null) {
+            throw new BadRequestException("Message is not an active live location");
+        }
+
+        Instant now = Instant.now();
+        if (request != null && request.stopSharing()) {
+            message.setLocationExpiresAt(now);
+            message.setLocationUpdatedAt(now);
+        } else {
+            if (message.getLocationExpiresAt() == null || !message.getLocationExpiresAt().isAfter(now)) {
+                throw new BadRequestException("Live location sharing has expired");
+            }
+            if (request == null || request.latitude() == null || request.longitude() == null) {
+                throw new BadRequestException("Coordinates are required");
+            }
+            message.setLocationLat(request.latitude());
+            message.setLocationLng(request.longitude());
+            message.setLocationUpdatedAt(now);
+        }
+
+        ChatMessage saved = messageRepository.save(message);
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(saved.getSenderId())).get(saved.getSenderId());
+        List<ReactionBadge> reactions = loadReactionsByMessageIds(List.of(messageId), actorId)
+            .getOrDefault(messageId, List.of());
+        MessageView view = toMessageView(saved, null, reactions, senderInfo, null);
+
+        broadcastConversationEvent(
+            conversationId,
+            access.otherMemberIds(),
+            new ChatStreamEvent("MESSAGE_UPDATED", conversationId, actorId, view, null, now)
+        );
+        return view;
+    }
+
+    @Transactional
+    public MessageView deleteMessage(UUID actorId, UUID conversationId, UUID messageId) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        Conversation conversation = access.conversation();
+        ChatMessage message = messageRepository.findById(messageId)
+            .filter(m -> conversationId.equals(m.getConversationId()))
+            .orElseThrow(() -> new NotFoundException("Message not found in this conversation"));
+        if (message.getDeletedAt() != null || message.getMessageType() == MessageType.DELETED) {
+            throw new BadRequestException("Cannot react to a deleted message");
+        }
+
+        if (conversation.getType() == ConversationType.GROUP) {
+            if (conversation.getManageMode() == GroupManageMode.ADMIN_ONLY) {
+                if (!isActorGroupAdmin(conversation, access.members(), actorId)) {
+                    throw new ForbiddenException("Only group admins can delete messages in this group");
+                }
+            }
+        } else if (!actorId.equals(message.getSenderId())) {
+            throw new ForbiddenException("You can only delete your own messages");
+        }
+
+        if (message.getDeletedAt() != null || message.getMessageType() == MessageType.DELETED) {
+            SenderInfo senderInfo = loadSenderInfoByIds(List.of(message.getSenderId())).get(message.getSenderId());
+            return toMessageView(message, null, List.of(), senderInfo, null);
+        }
+
+        if (message.getMessageType() == MessageType.POLL && pollRepository != null) {
+            pollRepository.deleteByMessageId(messageId);
+        }
+        String previousMediaKey = message.getMediaKey();
+        message.setMediaKey(null);
+        message.setMediaName(null);
+        message.setMediaMimeType(null);
+        message.setMediaSizeBytes(null);
+        message.setViewOnce(false);
+        message.setStickerProvider(null);
+        message.setStickerId(null);
+        message.setStickerUrl(null);
+        message.setStickerAnimated(false);
+        message.setLocationLat(null);
+        message.setLocationLng(null);
+        message.setLocationLabel(null);
+        message.setLocationExpiresAt(null);
+        message.setLocationUpdatedAt(null);
+        message.setReplyToMessageId(null);
+        message.setMessageType(MessageType.DELETED);
+        message.setBody("This message was deleted");
+        message.setDeletedAt(Instant.now());
+        message.setDeletedByUserId(actorId);
+        ChatMessage saved = messageRepository.save(message);
+        deleteObsoleteCustomMedia(previousMediaKey);
+
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(saved.getSenderId())).get(saved.getSenderId());
+        MessageView view = toMessageView(saved, null, List.of(), senderInfo, null);
+        broadcastConversationEvent(
+            conversationId,
+            access.otherMemberIds(),
+            new ChatStreamEvent("MESSAGE_DELETED", conversationId, actorId, view, null, Instant.now())
+        );
+        return view;
+    }
+
+    private MessageView persistAndBroadcastMessage(
+        UUID actorId,
+        ConversationAccess access,
+        ChatMessage message,
+        ChatMessage repliedMessage,
+        PollView pollView
+    ) {
+        ChatMessage saved = messageRepository.save(message);
+        Conversation conversation = access.conversation();
+        conversation.setLastMessageAt(saved.getCreatedAt());
+        conversationRepository.save(conversation);
+
+        boolean isGroup = conversation.getType() == ConversationType.GROUP;
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(actorId)).get(actorId);
+        MessageView view = toMessageView(saved, repliedMessage, List.of(), senderInfo, pollView);
+
+        for (UUID memberId : access.otherMemberIds()) {
+            if (!isGroup || !relationshipAccessLookup.isBlockedEitherWay(actorId, memberId)) {
+                eventPublisher.publishEvent(
+                    new DirectMessageSentEvent(conversation.getId(), saved.getId(), actorId, memberId)
+                );
+            }
+        }
+        broadcastConversationEvent(
+            conversation.getId(),
+            access.otherMemberIds(),
+            new ChatStreamEvent("MESSAGE", conversation.getId(), actorId, view, null, saved.getCreatedAt())
         );
         return view;
     }
@@ -1497,9 +1810,18 @@ public class ChatService {
         if (lastMessage == null) {
             return null;
         }
-        String raw = lastMessage.getMessageType() == MessageType.POLL
-            ? "📊 Poll: " + lastMessage.getBody()
-            : lastMessage.getBody();
+        if (lastMessage.getDeletedAt() != null || lastMessage.getMessageType() == MessageType.DELETED) {
+            return "Message deleted";
+        }
+        String raw = switch (lastMessage.getMessageType()) {
+            case POLL -> "Poll: " + lastMessage.getBody();
+            case STICKER -> "Sticker";
+            case IMAGE -> lastMessage.isViewOnce() ? "View-once photo" : "Photo";
+            case DOCUMENT -> "Document: " + (lastMessage.getMediaName() != null ? lastMessage.getMediaName() : lastMessage.getBody());
+            case LOCATION -> "Live location";
+            case DELETED -> "Message deleted";
+            default -> lastMessage.getBody();
+        };
         return truncate(raw, 120);
     }
 
@@ -1613,6 +1935,30 @@ public class ChatService {
         SenderInfo senderInfo,
         PollView pollView
     ) {
+        boolean isDeleted = message.getDeletedAt() != null || message.getMessageType() == MessageType.DELETED;
+        if (isDeleted) {
+            return new MessageView(
+                message.getId(),
+                message.getConversationId(),
+                message.getSenderId(),
+                "This message was deleted",
+                message.getStatus(),
+                message.getDeliveredAt(),
+                message.getReadAt(),
+                message.getCreatedAt(),
+                null,
+                List.of(),
+                senderInfo != null ? senderInfo.displayName() : null,
+                senderInfo != null ? senderInfo.avatarUrl() : null,
+                MessageType.DELETED,
+                null,
+                null,
+                null,
+                null,
+                true
+            );
+        }
+
         ReplyPreview replyPreview = repliedMessage != null
             ? new ReplyPreview(
                 repliedMessage.getId(),
@@ -1620,6 +1966,48 @@ public class ChatService {
                 truncate(repliedMessage.getBody(), 140)
             )
             : null;
+
+        StickerPayload sticker = message.getMessageType() == MessageType.STICKER && message.getStickerProvider() != null
+            ? new StickerPayload(
+                message.getStickerProvider(),
+                message.getStickerId(),
+                message.getStickerUrl(),
+                message.isStickerAnimated()
+            )
+            : null;
+
+        AttachmentView attachment = null;
+        if (message.getMessageType() == MessageType.IMAGE || message.getMessageType() == MessageType.DOCUMENT) {
+            String mediaUrl = message.isViewOnce()
+                ? null
+                : mediaStorageService.resolveMediaUrl(message.getMediaKey());
+            attachment = new AttachmentView(
+                mediaUrl,
+                message.getMediaName(),
+                message.getMediaMimeType(),
+                message.getMediaSizeBytes(),
+                message.isViewOnce(),
+                message.getViewedAt(),
+                message.getViewedByUserId()
+            );
+        }
+
+        LocationShareView location = null;
+        if (message.getMessageType() == MessageType.LOCATION
+            && message.getLocationLat() != null
+            && message.getLocationLng() != null) {
+            boolean expired = message.getLocationExpiresAt() == null
+                || !message.getLocationExpiresAt().isAfter(Instant.now());
+            location = new LocationShareView(
+                message.getLocationLat(),
+                message.getLocationLng(),
+                message.getLocationLabel(),
+                message.getLocationExpiresAt(),
+                message.getLocationUpdatedAt(),
+                expired
+            );
+        }
+
         return new MessageView(
             message.getId(),
             message.getConversationId(),
@@ -1634,7 +2022,11 @@ public class ChatService {
             senderInfo != null ? senderInfo.displayName() : null,
             senderInfo != null ? senderInfo.avatarUrl() : null,
             message.getMessageType(),
-            pollView
+            pollView,
+            sticker,
+            attachment,
+            location,
+            false
         );
     }
 

@@ -34,7 +34,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
     CorsProperties.class,
     AuthProperties.class,
     StorageProperties.class,
-    CallProperties.class
+    CallProperties.class,
+    KlipyProperties.class
 })
 public class SecurityConfig {
 

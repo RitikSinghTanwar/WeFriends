@@ -8,15 +8,20 @@ import com.nearmefriends.api.chat.ChatDtos.CreatePollRequest;
 import com.nearmefriends.api.chat.ChatDtos.GroupAvatarPresetRequest;
 import com.nearmefriends.api.chat.ChatDtos.IceServerConfig;
 import com.nearmefriends.api.chat.ChatDtos.IceServersResponse;
+import com.nearmefriends.api.chat.ChatDtos.KlipyStickerSearchResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageReactionRequest;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
+import com.nearmefriends.api.chat.ChatDtos.SendStickerRequest;
+import com.nearmefriends.api.chat.ChatDtos.ShareLocationRequest;
 import com.nearmefriends.api.chat.ChatDtos.StartConversationRequest;
 import com.nearmefriends.api.chat.ChatDtos.TypingSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.UnreadCountResponse;
 import com.nearmefriends.api.chat.ChatDtos.UpdateGroupMemberRoleRequest;
 import com.nearmefriends.api.chat.ChatDtos.UpdateGroupSettingsRequest;
+import com.nearmefriends.api.chat.ChatDtos.UpdateLocationRequest;
+import com.nearmefriends.api.chat.ChatDtos.ViewOncePhotoResponse;
 import com.nearmefriends.api.chat.ChatDtos.VotePollRequest;
 import com.nearmefriends.api.config.CallProperties;
 import com.nearmefriends.api.security.AuthenticatedUser;
@@ -55,10 +60,16 @@ public class ChatController {
 
     private final ChatService chatService;
     private final CallProperties callProperties;
+    private final KlipyStickerService klipyStickerService;
 
-    public ChatController(ChatService chatService, @Autowired(required = false) CallProperties callProperties) {
+    public ChatController(
+        ChatService chatService,
+        @Autowired(required = false) CallProperties callProperties,
+        @Autowired(required = false) KlipyStickerService klipyStickerService
+    ) {
         this.chatService = chatService;
         this.callProperties = callProperties;
+        this.klipyStickerService = klipyStickerService;
     }
 
     @GetMapping
@@ -211,6 +222,80 @@ public class ChatController {
             messageId,
             request.emoji()
         );
+    }
+
+    @DeleteMapping("/{conversationId}/messages/{messageId}")
+    public MessageView deleteMessage(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID messageId
+    ) {
+        return chatService.deleteMessage(principal.userId(), conversationId, messageId);
+    }
+
+    @PostMapping("/{conversationId}/stickers")
+    public ResponseEntity<MessageView> sendSticker(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody SendStickerRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(chatService.sendSticker(principal.userId(), conversationId, request));
+    }
+
+    @PostMapping(value = "/{conversationId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<MessageView> sendAttachment(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @RequestParam("file") MultipartFile file,
+        @RequestParam(defaultValue = "false") boolean imageOnly,
+        @RequestParam(defaultValue = "false") boolean viewOnce,
+        @RequestParam(required = false) String caption
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(chatService.sendAttachment(principal.userId(), conversationId, file, imageOnly, viewOnce, caption));
+    }
+
+    @PostMapping("/{conversationId}/messages/{messageId}/view-once")
+    public ViewOncePhotoResponse openViewOncePhoto(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID messageId
+    ) {
+        return chatService.openViewOncePhoto(principal.userId(), conversationId, messageId);
+    }
+
+    @PostMapping("/{conversationId}/location")
+    public ResponseEntity<MessageView> shareLiveLocation(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @Valid @RequestBody ShareLocationRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(chatService.shareLiveLocation(principal.userId(), conversationId, request));
+    }
+
+    @PatchMapping("/{conversationId}/location/{messageId}")
+    public MessageView updateLiveLocation(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID conversationId,
+        @PathVariable UUID messageId,
+        @RequestBody(required = false) UpdateLocationRequest request
+    ) {
+        return chatService.updateLiveLocation(principal.userId(), conversationId, messageId, request);
+    }
+
+    @GetMapping("/stickers/klipy")
+    public KlipyStickerSearchResponse searchKlipyStickers(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "1") int page,
+        @RequestParam(defaultValue = "24") int perPage
+    ) {
+        if (klipyStickerService == null) {
+            return new KlipyStickerSearchResponse(false, List.of(), false);
+        }
+        return klipyStickerService.searchStickers(principal.userId(), q, page, perPage);
     }
 
     @PostMapping("/{conversationId}/delivered")

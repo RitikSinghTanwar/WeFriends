@@ -95,6 +95,9 @@ app:
     turn-urls: ${CALL_TURN_URLS:}
     turn-username: ${CALL_TURN_USERNAME:}
     turn-credential: ${CALL_TURN_CREDENTIAL:}
+  klipy:
+    api-key: ${KLIPY_API_KEY:}
+    api-base-url: ${KLIPY_API_BASE_URL:https://api.klipy.com/api/v1}
 
 springdoc:
   api-docs:

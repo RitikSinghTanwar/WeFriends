@@ -85,6 +85,35 @@ public class S3MediaStorageService implements MediaStorageService {
     }
 
     @Override
+    public StoredAttachment storeChatAttachment(UUID userId, MultipartFile file, boolean imageOnly) {
+        MediaAttachmentHelper.PreparedAttachment prepared =
+            MediaAttachmentHelper.prepareChatAttachment(userId, file, imageOnly);
+        String objectKey = prepared.objectKey();
+        byte[] bytes = prepared.bytes();
+        MediaType mediaType = prepared.mediaType();
+        try {
+            s3.putObject(
+                PutObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .contentType(mediaType.toString())
+                    .contentLength((long) bytes.length)
+                    .build(),
+                RequestBody.fromBytes(bytes)
+            );
+            return new StoredAttachment(
+                objectKey,
+                prepared.fileName(),
+                mediaType.toString(),
+                bytes.length
+            );
+        } catch (Exception ex) {
+            log.error("[Storage] Failed to upload chat attachment key={}: {}", objectKey, ex.getMessage());
+            throw new IllegalStateException("Failed to store chat attachment: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
     public void deleteMedia(String objectKey) {
         if (objectKey == null || objectKey.isBlank()) return;
         try {
@@ -107,7 +136,7 @@ public class S3MediaStorageService implements MediaStorageService {
                 .bucket(bucket)
                 .key(objectKey)
                 .build()).asByteArray();
-            MediaType mediaType = objectKey.endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
+            MediaType mediaType = MediaAttachmentHelper.resolveMediaType(objectKey);
             return new StoredMedia(new ByteArrayResource(bytes), mediaType);
         } catch (Exception ex) {
             throw new NotFoundException("Media file not found: " + objectKey);

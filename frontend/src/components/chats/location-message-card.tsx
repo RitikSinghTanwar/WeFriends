@@ -48,7 +48,7 @@ export function LocationMessageCard({
           className={cn(
             "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl",
             isMine
-              ? "bg-white/20 text-white"
+              ? "border border-[var(--primary-foreground)]/20 bg-[var(--primary-foreground)]/12 text-[var(--primary-foreground)]"
               : "bg-[var(--primary)]/15 text-[var(--primary)]"
           )}
         >
@@ -84,7 +84,7 @@ export function LocationMessageCard({
           className={cn(
             "inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition",
             isMine
-              ? "bg-white/20 text-white hover:bg-white/30"
+              ? "border border-[var(--primary-foreground)]/25 bg-[var(--primary-foreground)]/12 text-[var(--primary-foreground)] hover:bg-[var(--primary-foreground)]/20"
               : "bg-[var(--surface)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--surface-muted)]"
           )}
         >
@@ -100,8 +100,8 @@ export function LocationMessageCard({
             className={cn(
               "inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition",
               isMine
-                ? "bg-rose-500/85 text-white hover:bg-rose-500"
-                : "bg-rose-500/15 text-rose-600"
+                ? "bg-rose-600 text-white hover:bg-rose-500"
+                : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
             )}
           >
             <Square className="h-2.5 w-2.5 fill-current" />

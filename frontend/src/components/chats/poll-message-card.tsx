@@ -64,8 +64,8 @@ export function PollMessageCard({
                 "relative flex w-full items-center justify-between gap-2 overflow-hidden rounded-xl border px-3 py-2 text-left text-xs transition active:scale-[0.99]",
                 isMine
                   ? votedByMe
-                    ? "border-white/60 bg-white/20 text-white"
-                    : "border-white/20 bg-white/10 text-white/95 hover:bg-white/15"
+                    ? "border-[var(--primary-foreground)]/60 bg-[var(--primary-foreground)]/15 text-[var(--primary-foreground)]"
+                    : "border-[var(--primary-foreground)]/25 bg-[var(--primary-foreground)]/8 text-[var(--primary-foreground)] hover:bg-[var(--primary-foreground)]/12"
                   : votedByMe
                     ? "border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--foreground)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]",
@@ -77,7 +77,7 @@ export function PollMessageCard({
                 style={{ width: `${percent}%` }}
                 className={cn(
                   "pointer-events-none absolute inset-y-0 left-0 transition-all duration-300",
-                  isMine ? "bg-white/15" : "bg-[var(--primary)]/12"
+                  isMine ? "bg-[var(--primary-foreground)]/12" : "bg-[var(--primary)]/12"
                 )}
               />
               <span className="relative z-10 flex min-w-0 items-center gap-2">
@@ -86,8 +86,8 @@ export function PollMessageCard({
                     "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition",
                     isMine
                       ? votedByMe
-                        ? "border-white bg-white text-[var(--primary)]"
-                        : "border-white/60"
+                        ? "border-[var(--primary-foreground)] bg-[var(--primary-foreground)] text-[var(--primary)]"
+                        : "border-[var(--primary-foreground)]/60"
                       : votedByMe
                         ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
                         : "border-[var(--border)]"

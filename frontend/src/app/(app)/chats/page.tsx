@@ -432,7 +432,7 @@ function ChatMessageBubble({
                       className={cn(
                         "flex items-center gap-2 rounded-xl border px-3 py-2 text-xs italic opacity-80",
                         isMine
-                          ? "border-white/25 bg-white/10"
+                          ? "border-[var(--primary-foreground)]/25 bg-[var(--primary-foreground)]/10"
                           : "border-[var(--border)] bg-[var(--surface)]"
                       )}
                     >
@@ -440,8 +440,8 @@ function ChatMessageBubble({
                       <span>Opened</span>
                     </div>
                   ) : isMine ? (
-                    <div className="flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/70 text-[10px] font-bold">
+                    <div className="flex items-center gap-2 rounded-xl border border-[var(--primary-foreground)]/25 bg-[var(--primary-foreground)]/10 px-3 py-2 text-xs">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--primary-foreground)]/65 text-[10px] font-bold">
                         1
                       </span>
                       <span>View-once photo sent</span>
@@ -509,7 +509,7 @@ function ChatMessageBubble({
                   className={cn(
                     "flex items-center gap-2.5 rounded-xl border px-3 py-2",
                     isMine
-                      ? "border-white/25 bg-white/10"
+                      ? "border-[var(--primary-foreground)]/25 bg-[var(--primary-foreground)]/10"
                       : "border-[var(--border)] bg-[var(--surface)]"
                   )}
                 >
@@ -535,7 +535,7 @@ function ChatMessageBubble({
                       className={cn(
                         "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition",
                         isMine
-                          ? "bg-white/20 text-white hover:bg-white/30"
+                          ? "border border-[var(--primary-foreground)]/25 bg-[var(--primary-foreground)]/12 text-[var(--primary-foreground)] hover:bg-[var(--primary-foreground)]/20"
                           : "bg-[var(--surface-muted)] text-[var(--foreground)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]"
                       )}
                     >

@@ -100,6 +100,7 @@ public class ChatService {
     private final ChatPollRepository pollRepository;
     private final ChatPollOptionRepository pollOptionRepository;
     private final ChatPollVoteRepository pollVoteRepository;
+    private final MessageCryptoService messageCryptoService;
 
     public ChatService(
         ConversationRepository conversationRepository,
@@ -126,6 +127,7 @@ public class ChatService {
             presenceService,
             messagingTemplate,
             eventPublisher,
+            null,
             null,
             null,
             null,
@@ -162,6 +164,44 @@ public class ChatService {
             messageReactionRepository,
             null,
             null,
+            null,
+            null
+        );
+    }
+
+    public ChatService(
+        ConversationRepository conversationRepository,
+        ConversationMemberRepository memberRepository,
+        ChatMessageRepository messageRepository,
+        UserRepository userRepository,
+        UserProfileRepository profileRepository,
+        PrivacySettingsRepository privacyRepository,
+        RelationshipAccessLookup relationshipAccessLookup,
+        MediaStorageService mediaStorageService,
+        WebSocketPresenceService presenceService,
+        SimpMessagingTemplate messagingTemplate,
+        ApplicationEventPublisher eventPublisher,
+        ChatMessageReactionRepository messageReactionRepository,
+        ChatPollRepository pollRepository,
+        ChatPollOptionRepository pollOptionRepository,
+        ChatPollVoteRepository pollVoteRepository
+    ) {
+        this(
+            conversationRepository,
+            memberRepository,
+            messageRepository,
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            presenceService,
+            messagingTemplate,
+            eventPublisher,
+            messageReactionRepository,
+            pollRepository,
+            pollOptionRepository,
+            pollVoteRepository,
             null
         );
     }
@@ -182,7 +222,8 @@ public class ChatService {
         @Autowired(required = false) ChatMessageReactionRepository messageReactionRepository,
         @Autowired(required = false) ChatPollRepository pollRepository,
         @Autowired(required = false) ChatPollOptionRepository pollOptionRepository,
-        @Autowired(required = false) ChatPollVoteRepository pollVoteRepository
+        @Autowired(required = false) ChatPollVoteRepository pollVoteRepository,
+        @Autowired(required = false) MessageCryptoService messageCryptoService
     ) {
         this.conversationRepository = conversationRepository;
         this.memberRepository = memberRepository;
@@ -199,6 +240,9 @@ public class ChatService {
         this.pollRepository = pollRepository;
         this.pollOptionRepository = pollOptionRepository;
         this.pollVoteRepository = pollVoteRepository;
+        this.messageCryptoService = messageCryptoService != null
+            ? messageCryptoService
+            : MessageCryptoService.createDefault();
     }
 
     @Transactional
@@ -799,7 +843,7 @@ public class ChatService {
         message.setConversationId(conversationId);
         message.setSenderId(actorId);
         message.setMessageType(MessageType.TEXT);
-        message.setBody(trimmed);
+        message.setBody(encryptText(trimmed));
         message.setStatus(MessageStatus.SENT);
         if (repliedMessage != null) {
             message.setReplyToMessageId(repliedMessage.getId());
@@ -864,7 +908,7 @@ public class ChatService {
         message.setConversationId(conversationId);
         message.setSenderId(actorId);
         message.setMessageType(MessageType.POLL);
-        message.setBody(question);
+        message.setBody(encryptText(question));
         message.setStatus(MessageStatus.SENT);
         ChatMessage savedMessage = messageRepository.save(message);
 
@@ -875,7 +919,7 @@ public class ChatService {
         poll.setConversationId(conversationId);
         poll.setMessageId(savedMessage.getId());
         poll.setCreatedByUserId(actorId);
-        poll.setQuestion(question);
+        poll.setQuestion(encryptText(question));
         poll.setAllowMultiple(request.allowMultiple());
         poll.setClosed(false);
         ChatPoll savedPoll = pollRepository.save(poll);
@@ -884,7 +928,7 @@ public class ChatService {
         for (int i = 0; i < cleanedOptions.size(); i++) {
             ChatPollOption option = new ChatPollOption();
             option.setPollId(savedPoll.getId());
-            option.setOptionText(cleanedOptions.get(i));
+            option.setOptionText(encryptText(cleanedOptions.get(i)));
             option.setSortOrder(i);
             optionEntities.add(option);
         }
@@ -997,7 +1041,7 @@ public class ChatService {
         message.setConversationId(conversationId);
         message.setSenderId(actorId);
         message.setMessageType(MessageType.STICKER);
-        message.setBody("Sticker");
+        message.setBody(encryptText("Sticker"));
         message.setStatus(MessageStatus.SENT);
         message.setStickerProvider(request.provider());
         message.setStickerId(request.stickerId().trim());
@@ -1035,13 +1079,12 @@ public class ChatService {
         message.setConversationId(conversationId);
         message.setSenderId(actorId);
         message.setMessageType(isImage ? MessageType.IMAGE : MessageType.DOCUMENT);
-        message.setBody(
-            !caption.isEmpty()
-                ? caption
-                : isImage
-                    ? (viewOnce ? "View-once photo" : "Photo")
-                    : stored.fileName()
-        );
+        String bodyPlain = !caption.isEmpty()
+            ? caption
+            : isImage
+                ? (viewOnce ? "View-once photo" : "Photo")
+                : stored.fileName();
+        message.setBody(encryptText(bodyPlain));
         message.setStatus(MessageStatus.SENT);
         message.setMediaKey(stored.objectKey());
         message.setMediaName(stored.fileName());
@@ -1126,11 +1169,11 @@ public class ChatService {
         message.setConversationId(conversationId);
         message.setSenderId(actorId);
         message.setMessageType(MessageType.LOCATION);
-        message.setBody(label);
+        message.setBody(encryptText(label));
         message.setStatus(MessageStatus.SENT);
         message.setLocationLat(request.latitude());
         message.setLocationLng(request.longitude());
-        message.setLocationLabel(label);
+        message.setLocationLabel(encryptText(label));
         message.setLocationExpiresAt(now.plus(minutes, ChronoUnit.MINUTES));
         message.setLocationUpdatedAt(now);
 
@@ -1814,13 +1857,13 @@ public class ChatService {
             return "Message deleted";
         }
         String raw = switch (lastMessage.getMessageType()) {
-            case POLL -> "Poll: " + lastMessage.getBody();
+            case POLL -> "Poll: " + decryptText(lastMessage.getBody());
             case STICKER -> "Sticker";
             case IMAGE -> lastMessage.isViewOnce() ? "View-once photo" : "Photo";
-            case DOCUMENT -> "Document: " + (lastMessage.getMediaName() != null ? lastMessage.getMediaName() : lastMessage.getBody());
+            case DOCUMENT -> "Document: " + (lastMessage.getMediaName() != null ? lastMessage.getMediaName() : decryptText(lastMessage.getBody()));
             case LOCATION -> "Live location";
             case DELETED -> "Message deleted";
-            default -> lastMessage.getBody();
+            default -> decryptText(lastMessage.getBody());
         };
         return truncate(raw, 120);
     }
@@ -1909,7 +1952,7 @@ public class ChatService {
                 boolean votedByViewer = viewerId != null && voterIds.contains(viewerId);
                 return new PollOptionView(
                     opt.getId(),
-                    opt.getOptionText(),
+                    decryptText(opt.getOptionText()),
                     voterIds.size(),
                     votedByViewer,
                     voterIds
@@ -1919,7 +1962,7 @@ public class ChatService {
         long totalVotes = votes.size();
         return new PollView(
             poll.getId(),
-            poll.getQuestion(),
+            decryptText(poll.getQuestion()),
             poll.isAllowMultiple(),
             poll.isClosed(),
             totalVotes,
@@ -1963,7 +2006,7 @@ public class ChatService {
             ? new ReplyPreview(
                 repliedMessage.getId(),
                 repliedMessage.getSenderId(),
-                truncate(repliedMessage.getBody(), 140)
+                truncate(decryptText(repliedMessage.getBody()), 140)
             )
             : null;
 
@@ -2001,7 +2044,7 @@ public class ChatService {
             location = new LocationShareView(
                 message.getLocationLat(),
                 message.getLocationLng(),
-                message.getLocationLabel(),
+                decryptText(message.getLocationLabel()),
                 message.getLocationExpiresAt(),
                 message.getLocationUpdatedAt(),
                 expired
@@ -2012,7 +2055,7 @@ public class ChatService {
             message.getId(),
             message.getConversationId(),
             message.getSenderId(),
-            message.getBody(),
+            decryptText(message.getBody()),
             message.getStatus(),
             message.getDeliveredAt(),
             message.getReadAt(),
@@ -2028,6 +2071,14 @@ public class ChatService {
             location,
             false
         );
+    }
+
+    private String encryptText(String plaintext) {
+        return messageCryptoService.encrypt(plaintext);
+    }
+
+    private String decryptText(String stored) {
+        return messageCryptoService.decryptIfNeeded(stored);
     }
 
     private String truncate(String text, int maxLen) {

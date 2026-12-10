@@ -98,6 +98,8 @@ app:
   klipy:
     api-key: ${KLIPY_API_KEY:}
     api-base-url: ${KLIPY_API_BASE_URL:https://api.klipy.com/api/v1}
+  crypto:
+    message-key: ${CHAT_ENCRYPTION_KEY:}
 
 springdoc:
   api-docs:

@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { AlertCircle, Loader2 } from "lucide-react";
+import { PublicAuthGuard } from "@/components/auth/public-auth-guard";
 import { PublicHeader } from "@/components/layout/public-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,7 +73,7 @@ export default function RegisterPage() {
           title: `Welcome, ${user.fullName}!`,
           description: "Let's quickly set up your profile.",
         });
-        router.push("/profile?onboarding=1");
+        router.replace("/profile?onboarding=1");
         return;
       }
       pushToast({
@@ -100,6 +101,7 @@ export default function RegisterPage() {
 
   return (
     <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
+      <PublicAuthGuard />
       <PublicHeader />
       <main className="mx-auto flex w-full max-w-lg flex-1 items-start px-4 pb-10 pt-4 sm:items-center sm:py-8">
         <Card data-gsap="reveal" className="w-full p-2">

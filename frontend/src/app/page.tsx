@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import { HomeMotionWrapper } from "@/components/animations/home-motion";
+import { PublicAuthGuard } from "@/components/auth/public-auth-guard";
 import { PublicHeader } from "@/components/layout/public-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 export default function HomePage() {
   return (
     <HomeMotionWrapper>
+      <PublicAuthGuard />
       <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#f6f5ff] via-white to-[#eeebff] dark:from-black dark:via-[#050507] dark:to-[#09090b]">
         <PublicHeader />
 

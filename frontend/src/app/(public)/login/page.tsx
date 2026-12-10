@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { AlertCircle, Loader2 } from "lucide-react";
+import { PublicAuthGuard } from "@/components/auth/public-auth-guard";
 import { PublicHeader } from "@/components/layout/public-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +46,7 @@ function LoginContent() {
     onSuccess: (user) => {
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, user);
       pushToast({ title: `Welcome, ${user.fullName}` });
-      router.push(nextTarget);
+      router.replace(nextTarget);
     },
   });
 
@@ -149,6 +150,7 @@ export default function LoginPage() {
 
   return (
     <div ref={containerRef} className="flex min-h-screen flex-col bg-[var(--background)]">
+      <PublicAuthGuard />
       <PublicHeader />
       <main className="mx-auto flex w-full max-w-md flex-1 items-start px-4 pb-10 pt-5 sm:items-center sm:py-8">
         <Suspense fallback={<Skeleton className="h-80 w-full" />}>

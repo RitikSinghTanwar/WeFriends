@@ -172,17 +172,23 @@ function createPersonPinElement(
   return btn;
 }
 
-function createClusterPinElement(count: number): HTMLButtonElement {
+function createClusterPinElement(count: number, theme: AppTheme): HTMLButtonElement {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.setAttribute("aria-label", `${count} nearby people cluster`);
+  btn.setAttribute("aria-label", `${count} people in this area`);
   btn.className =
-    "group relative flex h-10 w-10 items-center justify-center cursor-pointer transition-transform duration-150 hover:scale-105 focus:outline-none";
+    "group relative flex items-center justify-center cursor-pointer transition-transform duration-150 hover:scale-110 focus:outline-none";
 
-  const text = count >= 8 ? "8+" : String(count);
+  const text = count >= 99 ? "99+" : String(count);
+  const sizeClass = count >= 10 ? "h-10 w-10 text-xs" : "h-9 w-9 text-xs";
+  const surfaceClass =
+    theme === "dark"
+      ? "bg-[#18181f]/95 text-[#fafafa] border border-[#32323e] ring-2 ring-[#7c5dfa]/45 shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
+      : "bg-white/95 text-[#111111] border border-[#e2e4ea] ring-2 ring-[#7c5dfa]/30 shadow-[0_6px_16px_rgba(17,17,17,0.16)]";
+
   btn.innerHTML = `
-    <span class="flex h-9 w-9 -rotate-45 items-center justify-center rounded-full rounded-bl-[4px] bg-gradient-to-br from-[#8b6eff] to-[#6a48f5] shadow-[0_6px_16px_rgba(106,72,245,0.34)] ring-2 ring-white/85">
-      <span class="rotate-45 text-xs font-bold text-white">${text}</span>
+    <span class="flex ${sizeClass} items-center justify-center rounded-full font-bold tabular-nums tracking-tight backdrop-blur-md ${surfaceClass}">
+      ${text}
     </span>
   `;
   return btn;
@@ -269,6 +275,7 @@ export function NearbyMap({
   radiusKm = 5,
   markers,
   selectedMarkerId,
+  focusMarker,
   onSelectMarker,
   onLocateMe,
   isLocating = false,
@@ -279,6 +286,7 @@ export function NearbyMap({
   radiusKm?: number;
   markers: NearbyMapMarkerDto[];
   selectedMarkerId?: string | null;
+  focusMarker?: NearbyMapMarkerDto | null;
   onSelectMarker: (marker: NearbyMapMarkerDto) => void;
   onLocateMe?: () => void;
   isLocating?: boolean;
@@ -333,7 +341,7 @@ export function NearbyMap({
           .addTo(map);
         domMarkersRef.current.push(glMarker);
       } else if (item.kind === "cluster") {
-        const el = createClusterPinElement(item.count);
+        const el = createClusterPinElement(item.count, themeRef.current);
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           map.easeTo({
@@ -344,7 +352,7 @@ export function NearbyMap({
         });
         const glMarker = new maplibregl.Marker({
           element: el,
-          anchor: "bottom",
+          anchor: "center",
         })
           .setLngLat([item.longitude, item.latitude])
           .addTo(map);
@@ -387,7 +395,7 @@ export function NearbyMap({
       renderWorldCopies: false,
       dragRotate: false,
       pitchWithRotate: false,
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
 
     let protomapsLoaded = false;
@@ -517,8 +525,19 @@ export function NearbyMap({
   }, [renderDomPins]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusMarker) return;
+    map.easeTo({
+      center: [focusMarker.approximateLongitude, focusMarker.approximateLatitude],
+      zoom: Math.max(map.getZoom(), 11),
+      duration: 400,
+    });
+  }, [focusMarker]);
+
+  useEffect(() => {
     if (themeRef.current === resolvedTheme) return;
     themeRef.current = resolvedTheme;
+    renderDomPins();
     const map = mapRef.current;
     if (!map || usingRasterFallback || fallbackTierRef.current === "osm") return;
     const protomapsUrl =
@@ -526,7 +545,7 @@ export function NearbyMap({
         ? getProtomapsStyleUrl(resolvedTheme)
         : null;
     map.setStyle(protomapsUrl ?? createCartoBasemapStyle(resolvedTheme));
-  }, [resolvedTheme, usingRasterFallback]);
+  }, [resolvedTheme, usingRasterFallback, renderDomPins]);
 
   useEffect(() => {
     const prev = centerRef.current;
@@ -595,7 +614,7 @@ export function NearbyMap({
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
 
       {/* Bottom-Right Floating Controls */}
-      <div className="pointer-events-auto absolute bottom-20 right-3 z-20 flex flex-col gap-2 sm:bottom-6 sm:right-5">
+      <div className="pointer-events-auto absolute bottom-24 right-3 z-20 flex flex-col gap-2 sm:bottom-24 sm:right-5">
         <button
           type="button"
           onClick={handleLocateClick}

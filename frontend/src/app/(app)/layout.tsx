@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/layout/app-shell";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 
 export default function AuthenticatedShellLayout({
   children,
@@ -7,9 +8,7 @@ export default function AuthenticatedShellLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense
-      fallback={<div className="min-h-screen bg-[var(--background)]" />}
-    >
+    <Suspense fallback={<DoodleLoader fullScreen />}>
       <AppShell>{children}</AppShell>
     </Suspense>
   );

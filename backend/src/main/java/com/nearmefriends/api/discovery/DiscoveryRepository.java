@@ -34,8 +34,52 @@ public class DiscoveryRepository {
         String profession,
         String education,
         List<String> languages,
-        String viewerReaction
+        String viewerReaction,
+        String username
     ) {
+        public RawNearbyCandidate(
+            UUID userId,
+            String displayName,
+            LocalDate dateOfBirth,
+            boolean showAge,
+            String bio,
+            String avatarKey,
+            String areaLabel,
+            String city,
+            String availabilityStatus,
+            ProfileVisibility profileVisibility,
+            double exactLatitude,
+            double exactLongitude,
+            double exactDistanceMeters,
+            String gender,
+            String profession,
+            String education,
+            List<String> languages,
+            String viewerReaction
+        ) {
+            this(
+                userId,
+                displayName,
+                dateOfBirth,
+                showAge,
+                bio,
+                avatarKey,
+                areaLabel,
+                city,
+                availabilityStatus,
+                profileVisibility,
+                exactLatitude,
+                exactLongitude,
+                exactDistanceMeters,
+                gender,
+                profession,
+                education,
+                languages,
+                viewerReaction,
+                null
+            );
+        }
+
         public RawNearbyCandidate(
             UUID userId,
             String displayName,
@@ -69,6 +113,7 @@ public class DiscoveryRepository {
                 null,
                 null,
                 List.of(),
+                null,
                 null
             );
         }
@@ -143,7 +188,8 @@ public class DiscoveryRepository {
                     SELECT string_agg(val, E'\\n')
                     FROM jsonb_array_elements_text(COALESCE(up.languages, '[]'::jsonb)) val
                 ), '') AS languages_joined,
-                pr.reaction AS viewer_reaction
+                pr.reaction AS viewer_reaction,
+                u.username AS username
             FROM users u
             LEFT JOIN user_locations ul ON ul.user_id = u.id AND ul.expires_at > :now
             LEFT JOIN location_sharing_preferences lsp ON lsp.user_id = u.id
@@ -190,7 +236,8 @@ public class DiscoveryRepository {
                     SELECT string_agg(val, E'\\n')
                     FROM jsonb_array_elements_text(COALESCE(up.languages, '[]'::jsonb)) val
                 ), '') AS languages_joined,
-                pr.reaction AS viewer_reaction
+                pr.reaction AS viewer_reaction,
+                u.username AS username
             FROM user_locations ul
             JOIN users u ON u.id = ul.user_id
             JOIN location_sharing_preferences lsp ON lsp.user_id = u.id
@@ -247,7 +294,8 @@ public class DiscoveryRepository {
                     rs.getString("profession"),
                     rs.getString("education"),
                     languages,
-                    rs.getString("viewer_reaction")
+                    rs.getString("viewer_reaction"),
+                    rs.getString("username")
                 );
             })
             .list();
@@ -281,7 +329,8 @@ public class DiscoveryRepository {
         String query,
         int limit
     ) {
-        String trimmed = query != null ? query.trim() : "";
+        String rawTrimmed = query != null ? query.trim() : "";
+        String trimmed = rawTrimmed.startsWith("@") ? rawTrimmed.substring(1).trim() : rawTrimmed;
         String likePattern = trimmed.isEmpty() ? "" : "%" + trimmed.toLowerCase() + "%";
         return jdbcClient.sql("""
             SELECT
@@ -311,6 +360,8 @@ public class DiscoveryRepository {
                   :exactQuery = ''
                   OR LOWER(COALESCE(up.display_name, u.full_name)) LIKE :likePattern
                   OR LOWER(u.full_name) LIKE :likePattern
+                  OR LOWER(COALESCE(u.username, '')) LIKE :likePattern
+                  OR LOWER(COALESCE(up.area_label, '')) LIKE :likePattern
                   OR LOWER(COALESCE(up.city, u.city, '')) LIKE :likePattern
                   OR LOWER(COALESCE(up.bio, '')) LIKE :likePattern
                   OR LOWER(u.email) = LOWER(:exactQuery)

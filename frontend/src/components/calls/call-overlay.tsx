@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CameraOff,
+  Lock,
   Maximize2,
   Mic,
   MicOff,
@@ -44,6 +45,7 @@ export function CallOverlay() {
   const micMuted = useCallStore((s) => s.micMuted);
   const cameraOff = useCallStore((s) => s.cameraOff);
   const remoteCameraOff = useCallStore((s) => s.remoteCameraOff);
+  const cameraFacing = useCallStore((s) => s.cameraFacing);
   const minimized = useCallStore((s) => s.minimized);
   const connectedAt = useCallStore((s) => s.connectedAt);
 
@@ -178,8 +180,7 @@ export function CallOverlay() {
   const showRemoteVideo =
     isVideo && hasRemoteVideo && !remoteVideoMuted && !remoteCameraOff;
   const showRemoteAvatar = !showRemoteVideo;
-  const isBackCamera =
-    localStream?.getVideoTracks()[0]?.getSettings().facingMode === "environment";
+  const isBackCamera = cameraFacing === "environment";
   const myDisplayName =
     myProfile?.displayName || currentUser?.fullName || "You";
   const myAvatarUrl = myProfile?.avatarUrl ?? null;
@@ -451,7 +452,10 @@ export function CallOverlay() {
                   <p className="max-w-[160px] truncate text-xs font-semibold text-white">
                     {peer.displayName}
                   </p>
-                  <p className="text-[11px] font-medium text-emerald-300">{statusLabel}</p>
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-300">
+                    <Lock className="h-2.5 w-2.5 shrink-0" />
+                    <span>{statusLabel} · Encrypted</span>
+                  </p>
                 </div>
               </div>
 
@@ -604,6 +608,10 @@ export function CallOverlay() {
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-zinc-200">
               <Phone className="h-3.5 w-3.5 text-emerald-400" />
               Doodle Voice Call
+              <span className="ml-1 inline-flex items-center gap-1 text-[10px] text-emerald-300">
+                <Lock className="h-2.5 w-2.5" />
+                Encrypted
+              </span>
             </span>
 
             <div className="flex flex-col items-center gap-4">

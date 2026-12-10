@@ -43,6 +43,7 @@ interface CallState {
   remoteStream: MediaStream | null;
   micMuted: boolean;
   cameraOff: boolean;
+  cameraFacing: "user" | "environment";
   remoteCameraOff: boolean;
   minimized: boolean;
   connectedAt: number | null;
@@ -70,6 +71,7 @@ export const useCallStore = create<CallState>(() => ({
   remoteStream: null,
   micMuted: false,
   cameraOff: false,
+  cameraFacing: "user",
   remoteCameraOff: false,
   minimized: false,
   connectedAt: null,
@@ -225,6 +227,7 @@ function cleanupCallResources(): void {
     remoteStream: null,
     micMuted: false,
     cameraOff: false,
+    cameraFacing: "user",
     remoteCameraOff: false,
     minimized: false,
     connectedAt: null,
@@ -401,6 +404,7 @@ export async function startCall(params: {
     remoteStream: null,
     micMuted: false,
     cameraOff: false,
+    cameraFacing: "user",
     remoteCameraOff: false,
     minimized: false,
     connectedAt: null,
@@ -619,42 +623,100 @@ export async function switchCallCamera(): Promise<void> {
   if (!localStream || !peerConnection) return;
   const videoTrack = localStream.getVideoTracks()[0];
   if (!videoTrack) return;
-  try {
-    const settings = videoTrack.getSettings();
-    const nextFacing = settings.facingMode === "environment" ? "user" : "environment";
-    let newStream: MediaStream | null = null;
+
+  const settings = videoTrack.getSettings();
+  const currentFacing: "user" | "environment" =
+    settings.facingMode === "environment" || state.cameraFacing === "environment"
+      ? "environment"
+      : "user";
+  const nextFacing: "user" | "environment" =
+    currentFacing === "environment" ? "user" : "environment";
+  const oldDeviceId = settings.deviceId;
+  const videoSender = peerConnection
+    .getSenders()
+    .find((s) => s.track?.kind === "video");
+
+  const acquireCamera = async (
+    constraints: MediaTrackConstraints
+  ): Promise<MediaStream | null> => {
     try {
-      newStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: nextFacing } },
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: constraints,
         audio: false,
       });
+      return stream.getVideoTracks().length > 0 ? stream : null;
     } catch {
-      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-      const videoInputs = devices.filter((d) => d.kind === "videoinput");
-      const currentDeviceId = settings.deviceId;
-      const otherDevice = videoInputs.find((d) => d.deviceId && d.deviceId !== currentDeviceId);
-      if (otherDevice) {
-        newStream = await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: { exact: otherDevice.deviceId } },
-          audio: false,
-        });
-      } else {
-        newStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: nextFacing },
-          audio: false,
-        });
+      return null;
+    }
+  };
+
+  // Release the active hardware lens BEFORE requesting the opposite camera
+  // so Android/iOS camera sensors don't throw NotReadableError / OverconstrainedError.
+  localStream.removeTrack(videoTrack);
+  videoTrack.stop();
+
+  let newStream: MediaStream | null =
+    (await acquireCamera({ facingMode: { exact: nextFacing } })) ??
+    (await acquireCamera({ facingMode: { ideal: nextFacing } }));
+
+  let acquiredOtherDevice = false;
+  if (!newStream) {
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    const videoInputs = devices.filter((d) => d.kind === "videoinput");
+    const alternateInputs = videoInputs.filter(
+      (d) => d.deviceId && d.deviceId !== oldDeviceId
+    );
+    for (const alt of alternateInputs) {
+      newStream = await acquireCamera({ deviceId: { exact: alt.deviceId } });
+      if (newStream) {
+        acquiredOtherDevice = true;
+        break;
       }
     }
-    const newVideoTrack = newStream?.getVideoTracks()[0];
+  }
+
+  let newVideoTrack = newStream?.getVideoTracks()[0] ?? null;
+  let resolvedFacing: "user" | "environment" = nextFacing;
+
+  if (!newVideoTrack) {
+    // Restore original camera cleanly if the device genuinely has a single lens
+    const restored =
+      (await acquireCamera({ facingMode: currentFacing })) ??
+      (await acquireCamera({})) ??
+      null;
+    newVideoTrack = restored?.getVideoTracks()[0] ?? null;
+    resolvedFacing = currentFacing;
+
+    useUiStore.getState().pushToast({
+      title: "Unable to switch camera",
+      description: "Could not access a secondary camera on this device.",
+      variant: "info",
+    });
+
     if (!newVideoTrack) return;
+  } else {
+    const newFacingSetting = newVideoTrack.getSettings().facingMode;
+    if (newFacingSetting === "user" || newFacingSetting === "environment") {
+      resolvedFacing = newFacingSetting;
+    } else if (acquiredOtherDevice) {
+      resolvedFacing = nextFacing;
+    }
+  }
+
+  try {
     newVideoTrack.enabled = true;
-    const videoSender = peerConnection.getSenders().find((s) => s.track?.kind === "video");
-    if (videoSender) await videoSender.replaceTrack(newVideoTrack);
-    localStream.removeTrack(videoTrack);
-    videoTrack.stop();
+    if (videoSender) {
+      await videoSender.replaceTrack(newVideoTrack);
+    } else {
+      peerConnection.addTrack(newVideoTrack, localStream);
+    }
     localStream.addTrack(newVideoTrack);
     const updatedStream = new MediaStream(localStream.getTracks());
-    useCallStore.setState({ localStream: updatedStream, cameraOff: false });
+    useCallStore.setState({
+      localStream: updatedStream,
+      cameraOff: false,
+      cameraFacing: resolvedFacing,
+    });
     if (state.callId && state.conversationId && state.cameraOff) {
       void emitSignal(state.conversationId, {
         callId: state.callId,
@@ -665,7 +727,7 @@ export async function switchCallCamera(): Promise<void> {
   } catch {
     useUiStore.getState().pushToast({
       title: "Unable to switch camera",
-      description: "Only one camera is available on this device.",
+      description: "Camera switch failed. Please try again.",
       variant: "info",
     });
   }

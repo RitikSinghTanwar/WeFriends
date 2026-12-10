@@ -91,7 +91,7 @@ public class ChatMessage {
     @Column(name = "location_lng")
     private Double locationLng;
 
-    @Column(name = "location_label", length = 160)
+    @Column(name = "location_label", columnDefinition = "TEXT")
     private String locationLabel;
 
     @Column(name = "location_expires_at")

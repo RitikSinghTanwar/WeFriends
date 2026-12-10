@@ -27,7 +27,7 @@ public class ChatPoll {
     @Column(name = "created_by_user_id", nullable = false)
     private UUID createdByUserId;
 
-    @Column(nullable = false, length = 240)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String question;
 
     @Column(name = "allow_multiple", nullable = false)

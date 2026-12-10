@@ -304,13 +304,19 @@ public class DiscoveryService {
             }
         }
         if (params.query() != null && !params.query().isBlank()) {
-            String q = params.query().trim().toLowerCase(Locale.ROOT);
+            String rawQuery = params.query().trim().toLowerCase(Locale.ROOT);
+            String q = rawQuery.startsWith("@") ? rawQuery.substring(1).trim() : rawQuery;
+            if (q.isEmpty()) {
+                return true;
+            }
             boolean nameMatch = candidate.displayName().toLowerCase(Locale.ROOT).contains(q);
+            boolean usernameMatch = candidate.username() != null
+                && candidate.username().toLowerCase(Locale.ROOT).contains(q);
             boolean bioMatch = candidate.bio() != null && candidate.bio().toLowerCase(Locale.ROOT).contains(q);
             boolean interestMatch = candidateInterests.stream().anyMatch(i -> i.toLowerCase(Locale.ROOT).contains(q));
             boolean cityMatch = candidate.city() != null && candidate.city().toLowerCase(Locale.ROOT).contains(q);
             boolean areaMatch = candidate.areaLabel() != null && candidate.areaLabel().toLowerCase(Locale.ROOT).contains(q);
-            return nameMatch || bioMatch || interestMatch || cityMatch || areaMatch;
+            return nameMatch || usernameMatch || bioMatch || interestMatch || cityMatch || areaMatch;
         }
         return true;
     }

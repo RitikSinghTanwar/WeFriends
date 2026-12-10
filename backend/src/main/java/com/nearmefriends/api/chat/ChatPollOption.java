@@ -19,7 +19,7 @@ public class ChatPollOption {
     @Column(name = "poll_id", nullable = false)
     private UUID pollId;
 
-    @Column(name = "option_text", nullable = false, length = 120)
+    @Column(name = "option_text", nullable = false, columnDefinition = "TEXT")
     private String optionText;
 
     @Column(name = "sort_order", nullable = false)

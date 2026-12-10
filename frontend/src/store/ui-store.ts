@@ -85,12 +85,7 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   pushToast: (toast) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
-    setTimeout(() => {
-      set((state) => ({
-        toasts: state.toasts.filter((item) => item.id !== id),
-      }));
-    }, 4000);
+    set((state) => ({ toasts: [...state.toasts, { ...toast, id }].slice(-3) }));
   },
   dismissToast: (id) =>
     set((state) => ({

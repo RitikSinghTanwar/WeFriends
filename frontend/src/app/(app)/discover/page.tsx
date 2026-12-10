@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,16 +19,13 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 
 const NearbyMap = dynamic(
   () => import("@/components/discovery/nearby-map").then((mod) => mod.NearbyMap),
   {
     ssr: false,
-    loading: () => (
-      <div className="absolute inset-0 flex items-center justify-center bg-[#fbf8f3] dark:bg-[#09090b]">
-        <Loader2 className="h-6 w-6 animate-spin text-[var(--primary)]" />
-      </div>
-    ),
+    loading: () => <DoodleLoader />,
   }
 );
 import { type StackProfileCardItem } from "@/components/discovery/profile-card-stack";
@@ -52,6 +49,7 @@ import { startOrGetConversation } from "@/services/chat";
 import {
   fetchNearbyCards,
   fetchNearbyMap,
+  fetchPeopleDirectory,
   reactToProfile,
   type NearbyMapMarkerDto,
   type NearbySearchResponse,
@@ -110,8 +108,11 @@ export default function DiscoverPage() {
   const [selectedInterest, setSelectedInterest] = [discoverySelectedInterest, setDiscoverySelectedInterest];
   const [radiusMenuOpen, setRadiusMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<NearbyMapMarkerDto | null>(null);
+  const [focusMarker, setFocusMarker] = useState<NearbyMapMarkerDto | null>(null);
   const [cardDismissed, setCardDismissed] = useState(false);
+  const pendingFocusUserIdRef = useRef<string | null>(null);
 
   const debouncedQuery = useDebouncedValue(query, 220);
   const debouncedRadius = useDebouncedValue(radiusKm, 140);
@@ -246,6 +247,38 @@ export default function DiscoverPage() {
     enabled: canLoadDiscoveryData && discoveryView === "map",
     retry: false,
   });
+
+  const mapPeopleSearchQuery = useQuery({
+    queryKey: ["map-people-search", debouncedQuery],
+    queryFn: () =>
+      fetchPeopleDirectory({
+        query: debouncedQuery,
+        size: 12,
+      }),
+    enabled:
+      isAuthenticated &&
+      discoveryView === "map" &&
+      debouncedQuery.trim().length > 0,
+    retry: false,
+  });
+
+  useEffect(() => {
+    const pendingId = pendingFocusUserIdRef.current;
+    if (!pendingId) return;
+    const markers = nearbyMapQuery.data?.markers;
+    if (!markers) return;
+    const match = markers.find((m) => m.userId === pendingId);
+    pendingFocusUserIdRef.current = null;
+    if (match) {
+      const timer = setTimeout(() => {
+        setCardDismissed(false);
+        setSelectedMarker(match);
+        setFocusMarker(match);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    router.push(userProfileHref(pendingId));
+  }, [nearbyMapQuery.data?.markers, router]);
 
   const reactionMutation = useMutation({
     mutationFn: ({
@@ -554,7 +587,68 @@ export default function DiscoverPage() {
     </div>
   );
 
+  const mapSearchSuggestions = useMemo(() => {
+    const trimmed = debouncedQuery.trim();
+    if (!trimmed) return [];
+    const markerById = new Map(activeMarkers.map((m) => [m.userId, m]));
+    const items: Array<{
+      userId: string;
+      displayName: string;
+      avatarUrl: string | null | undefined;
+      gender: string | null | undefined;
+      subtitle: string;
+      marker: NearbyMapMarkerDto | null;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const marker of activeMarkers) {
+      seen.add(marker.userId);
+      items.push({
+        userId: marker.userId,
+        displayName: marker.displayName,
+        avatarUrl: marker.avatarUrl,
+        gender: marker.gender,
+        subtitle: marker.distanceLabel,
+        marker,
+      });
+    }
+
+    for (const person of mapPeopleSearchQuery.data?.items ?? []) {
+      if (seen.has(person.userId)) continue;
+      seen.add(person.userId);
+      const locText = [person.areaLabel, person.city].filter(Boolean).join(", ");
+      const marker = markerById.get(person.userId) ?? null;
+      items.push({
+        userId: person.userId,
+        displayName: person.displayName,
+        avatarUrl: person.avatarUrl,
+        gender: person.gender,
+        subtitle: locText || "Doodle member",
+        marker,
+      });
+    }
+
+    return items.slice(0, 8);
+  }, [activeMarkers, debouncedQuery, mapPeopleSearchQuery.data?.items]);
+
+  const handleSelectMapSuggestion = (item: (typeof mapSearchSuggestions)[number]) => {
+    setSearchFocused(false);
+    if (item.marker) {
+      setCardDismissed(false);
+      setSelectedMarker(item.marker);
+      setFocusMarker(item.marker);
+      return;
+    }
+    if (radiusKm !== 0) {
+      pendingFocusUserIdRef.current = item.userId;
+      setRadiusKm(0);
+      return;
+    }
+    router.push(userProfileHref(item.userId));
+  };
+
   if (discoveryView === "map") {
+    const isLocationOn = canQueryLiveDiscovery || !isAuthenticated;
     return (
       <div className="absolute inset-0 h-full w-full overflow-hidden">
         <NearbyMap
@@ -563,9 +657,11 @@ export default function DiscoverPage() {
           radiusKm={radiusKm}
           markers={activeMarkers}
           selectedMarkerId={displayedMarker?.userId ?? null}
+          focusMarker={focusMarker}
           onSelectMarker={(marker) => {
             setCardDismissed(false);
             setSelectedMarker(marker);
+            setFocusMarker(marker);
           }}
           onLocateMe={
             isAuthenticated ? shareCurrentForegroundLocation : undefined
@@ -576,9 +672,9 @@ export default function DiscoverPage() {
 
         {/* Top Floating HUD */}
         <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-col gap-2 sm:inset-x-5 sm:top-5">
-          {/* Row 1: Hamburger + Search on Left, Approximate Location + Avatar on Right */}
+          {/* Row 1: Hamburger + Search on Left, Location Icon + Avatar on Right */}
           <div className="flex w-full items-center justify-between gap-2">
-            <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-md">
+            <div className="pointer-events-auto relative flex min-w-0 flex-1 items-center gap-2 sm:max-w-md">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -593,15 +689,23 @@ export default function DiscoverPage() {
                 <input
                   type="text"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search city, area, or interests..."
-                  aria-label="Search area or interests"
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setSearchFocused(true);
+                  }}
+                  placeholder="Search name, @username, city, or area..."
+                  aria-label="Search users, username, area or interests"
                   className="min-w-0 flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-slate-400 focus:outline-none"
                 />
                 {query && (
                   <button
                     type="button"
-                    onClick={() => setQuery("")}
+                    onClick={() => {
+                      setQuery("");
+                      setSearchFocused(false);
+                    }}
                     aria-label="Clear search"
                     className="mr-1 rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
                   >
@@ -618,41 +722,84 @@ export default function DiscoverPage() {
                   <SlidersHorizontal className="h-4 w-4" />
                 </button>
               </div>
+
+              {searchFocused && debouncedQuery.trim().length > 0 && (
+                <div className="absolute left-13 right-0 top-12 z-40 max-h-64 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+                  {mapPeopleSearchQuery.isFetching && mapSearchSuggestions.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-4 text-xs text-[var(--muted-foreground)]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Searching people...
+                    </div>
+                  ) : mapSearchSuggestions.length === 0 ? (
+                    <p className="px-3 py-3 text-xs text-[var(--muted-foreground)]">
+                      No users or locations matched &ldquo;{debouncedQuery.trim()}&rdquo;
+                    </p>
+                  ) : (
+                    mapSearchSuggestions.map((item) => (
+                      <button
+                        key={item.userId}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectMapSuggestion(item);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--surface-muted)]"
+                      >
+                        <Avatar
+                          src={item.avatarUrl}
+                          name={item.displayName}
+                          gender={item.gender}
+                          className="h-8 w-8 shrink-0 text-[11px]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                            {item.displayName}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                            {item.subtitle}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
+                          {item.marker ? "On map" : "View"}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Right: Approximate Location Pill + Avatar */}
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 py-1 pl-3 pr-1 shadow-lg shadow-violet-950/10 backdrop-blur-md">
+            {/* Right: Glowing Location Icon Button + Profile Avatar */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={handleToggleLocation}
                 disabled={isUpdating}
-                className="flex items-center gap-2 text-xs font-medium text-[var(--foreground)]"
+                aria-label={isLocationOn ? "Location sharing is on" : "Location sharing is off"}
+                title={isLocationOn ? "Location: On" : "Location: Off"}
+                className={cn(
+                  "flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95",
+                  isLocationOn
+                    ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.5)]"
+                    : "border-[var(--border)] bg-[var(--surface)]/92 text-[var(--muted-foreground)] shadow-lg shadow-violet-950/10 hover:text-[var(--foreground)]"
+                )}
               >
                 {isUpdating ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
                 ) : (
-                  <span
+                  <MapPin
                     className={cn(
-                      "h-2.5 w-2.5 rounded-full",
-                      canQueryLiveDiscovery || !isAuthenticated
-                        ? "bg-emerald-500"
-                        : "bg-slate-400"
+                      "h-4 w-4 transition",
+                      isLocationOn && "drop-shadow-[0_0_6px_rgba(16,185,129,0.8)]"
                     )}
                   />
                 )}
-                <span className="hidden md:inline">
-                  Approximate Location:{" "}
-                  {canQueryLiveDiscovery || !isAuthenticated ? "On" : "Off"}
-                </span>
-                <span className="md:hidden">
-                  {canQueryLiveDiscovery || !isAuthenticated ? "On" : "Off"}
-                </span>
               </button>
 
               <Link
                 href={isAuthenticated ? "/profile" : "/login"}
                 aria-label="Profile"
-                className="shrink-0"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-0.5 shadow-lg shadow-violet-950/10 backdrop-blur-md"
               >
                 <Avatar
                   src={myProfile?.avatarUrl}
@@ -678,7 +825,7 @@ export default function DiscoverPage() {
 
         {/* Authenticated but Location Off Prompt Pill (hidden in All over mode) */}
         {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && (
-          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
+          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-80">
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-[var(--foreground)]">
@@ -717,7 +864,7 @@ export default function DiscoverPage() {
 
         {/* Bottom-Left Selected User Card matching reference UI */}
         {displayedMarker && (!isAuthenticated || canLoadDiscoveryData) && (
-          <div className="pointer-events-auto absolute bottom-20 left-3 right-16 z-20 sm:bottom-6 sm:left-6 sm:right-auto sm:w-80">
+          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-80">
             {(() => {
               const connect = renderConnectState(displayedMarker);
               return (
@@ -822,9 +969,9 @@ export default function DiscoverPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search city, area, or interests..."
+                placeholder="Search name, @username, city, or area..."
                 className="h-10 rounded-full border-transparent bg-[var(--surface-muted)] pl-10 pr-12 shadow-none"
-                aria-label="Search area or interests"
+                aria-label="Search users, username, area or interests"
               />
               <button
                 type="button"

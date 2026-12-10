@@ -167,6 +167,20 @@ class DiscoveryServiceTest {
         var map = discoveryService.searchNearbyMap(viewerId, new DiscoveryFilterParams(0, null, null, null, null, 0, 20));
         assertEquals(0, map.radiusKm());
         assertEquals(1, map.markers().size());
+
+        when(discoveryRepository.findNearbyCandidates(eq(viewerId), anyDouble(), anyDouble(), eq(0.0), any(), anyInt(), eq(true)))
+            .thenReturn(List.of(
+                new RawNearbyCandidate(
+                    panIndiaId, "Meera", LocalDate.now().minusYears(26), true,
+                    "Building design systems", null, "Bandra", "Mumbai", "Available this week",
+                    ProfileVisibility.PUBLIC_NEARBY, 19.0760, 72.8777, 845000.0,
+                    "female", "Product Designer", "NID Ahmedabad", List.of("Hindi", "English"), null, "meera_des"
+                )
+            ));
+        var byUsername = discoveryService.searchNearbyMap(viewerId, new DiscoveryFilterParams(0, null, null, null, "@meera_des", 0, 20));
+        assertEquals(1, byUsername.markers().size());
+        var byCity = discoveryService.searchNearbyMap(viewerId, new DiscoveryFilterParams(0, null, null, null, "bandra", 0, 20));
+        assertEquals(1, byCity.markers().size());
     }
 
     @Test

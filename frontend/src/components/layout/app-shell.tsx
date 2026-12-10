@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ import {
   Newspaper,
   Settings,
   Shield,
-  Sparkles,
   User,
   Users,
   X,
@@ -39,7 +39,6 @@ const PRIMARY_TABS = [
 ];
 
 const DRAWER_LINKS = [
-  { href: "/explore", label: "Interests", icon: Sparkles },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -54,6 +53,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const logoutMutation = useLogoutMutation();
   const isAuthenticated = Boolean(currentUser);
   useNotificationStream(isAuthenticated, currentUser?.id);
+
+  // Close drawer cleanly on mobile back button / Escape instead of exiting the screen
+  useEffect(() => {
+    if (!drawerOpen || typeof window === "undefined") return;
+    let popped = false;
+    window.history.pushState({ ...(window.history.state ?? {}), navDrawer: true }, "");
+    const onPopState = () => {
+      popped = true;
+      setDrawerOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("keydown", onKeyDown);
+      if (!popped && window.history.state?.navDrawer) {
+        window.history.back();
+      }
+    };
+  }, [drawerOpen, setDrawerOpen]);
 
   const normalizedPath = pathname.replace(/\/+$/, "") || "/";
   const isDiscoverMap = normalizedPath === "/discover" && discoveryView === "map";
@@ -372,13 +396,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="space-y-1.5 border-t border-[var(--border)] pt-4 text-xs">
-              <Link
-                href="/"
-                onClick={() => setDrawerOpen(false)}
-                className="block rounded-xl px-3 py-2 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
-              >
-                Home
-              </Link>
+              {!currentUser && (
+                <Link
+                  href="/"
+                  onClick={() => setDrawerOpen(false)}
+                  className="block rounded-xl px-3 py-2 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
+                >
+                  Home
+                </Link>
+              )}
               {currentUser ? (
                 <button
                   type="button"

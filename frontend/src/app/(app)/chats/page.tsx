@@ -786,26 +786,31 @@ function ChatsWorkspace() {
     return () => setChatThreadOpen(false);
   }, [effectiveSelectedId, setChatThreadOpen]);
 
-  // Intercept browser back-swipe on mobile: when a thread is open, close it instead of navigating away
+  // Intercept browser back-swipe on mobile: when a thread is open, close it cleanly without leaving orphan entries
   useEffect(() => {
-    if (!effectiveSelectedId) return;
+    if (!effectiveSelectedId || typeof window === "undefined") return;
 
-    // Push a "thread open" sentinel so the browser has an extra history entry to pop
-    window.history.pushState({ chatThread: effectiveSelectedId }, "");
+    let poppedByBrowser = false;
+    window.history.pushState({ ...(window.history.state ?? {}), chatThread: effectiveSelectedId }, "");
 
     const handlePopState = (e: PopStateEvent) => {
-      // If the state has chatThread it means we pushed it; close the thread
       if (!e.state?.chatThread) {
-        selectConversation(null);
-        // Prevent further navigation by pushing state again (will be cleared when thread closes)
+        poppedByBrowser = true;
+        setSelectedConvId(null);
+        setReplyingTo(null);
+        setShowScrollToBottom(false);
+        isNearBottomRef.current = true;
+        prependAnchorRef.current = null;
       }
     };
 
     window.addEventListener("popstate", handlePopState);
     return () => {
       window.removeEventListener("popstate", handlePopState);
+      if (!poppedByBrowser && window.history.state?.chatThread === effectiveSelectedId) {
+        window.history.back();
+      }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveSelectedId]);
 
   useEffect(() => {

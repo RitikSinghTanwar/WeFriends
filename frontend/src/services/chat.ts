@@ -41,6 +41,8 @@ export const messageViewSchema = z.object({
   createdAt: z.string(),
   replyTo: replyPreviewSchema.nullable().optional(),
   reactions: z.array(messageReactionBadgeSchema).default([]),
+  senderDisplayName: z.string().nullable().optional(),
+  senderAvatarUrl: z.string().nullable().optional(),
 });
 
 export const conversationRequestStatusSchema = z.enum([
@@ -48,6 +50,8 @@ export const conversationRequestStatusSchema = z.enum([
   "PENDING",
   "REJECTED",
 ]);
+
+export const conversationTypeSchema = z.enum(["DIRECT", "GROUP"]);
 
 export const conversationSummarySchema = z.object({
   id: z.string(),
@@ -57,6 +61,10 @@ export const conversationSummarySchema = z.object({
   unreadCount: z.number(),
   requestStatus: conversationRequestStatusSchema.default("ACCEPTED"),
   requestedByUserId: z.string().nullable().optional(),
+  type: conversationTypeSchema.default("DIRECT"),
+  title: z.string().nullable().optional(),
+  memberCount: z.number().default(2),
+  members: z.array(chatPeerSummarySchema).default([]),
 });
 
 export const messagePageResponseSchema = z.object({
@@ -166,6 +174,17 @@ export async function startOrGetConversation(
   const data = await apiFetch<unknown>("/api/v1/conversations", {
     method: "POST",
     body: JSON.stringify({ targetUserId }),
+  });
+  return conversationSummarySchema.parse(data);
+}
+
+export async function createGroupConversation(payload: {
+  title: string;
+  memberIds: string[];
+}): Promise<ConversationSummaryDto> {
+  const data = await apiFetch<unknown>("/api/v1/conversations/groups", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
   return conversationSummarySchema.parse(data);
 }

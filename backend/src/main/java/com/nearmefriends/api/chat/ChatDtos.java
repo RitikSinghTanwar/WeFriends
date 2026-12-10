@@ -19,6 +19,16 @@ public final class ChatDtos {
     ) {
     }
 
+    public record CreateGroupConversationRequest(
+        @NotBlank(message = "Group name is required")
+        @Size(min = 2, max = 80, message = "Group name must be between 2 and 80 characters")
+        String title,
+        @NotNull(message = "Select at least one friend for the group")
+        @Size(min = 1, max = 25, message = "A group can include 1 to 25 friends")
+        List<UUID> memberIds
+    ) {
+    }
+
     public record SendMessageRequest(
         @NotBlank(message = "Message body cannot be empty")
         @Size(max = 2000, message = "Message cannot exceed 2000 characters")
@@ -66,8 +76,25 @@ public final class ChatDtos {
         Instant readAt,
         Instant createdAt,
         ReplyPreview replyTo,
-        List<ReactionBadge> reactions
+        List<ReactionBadge> reactions,
+        String senderDisplayName,
+        String senderAvatarUrl
     ) {
+        public MessageView(
+            UUID id,
+            UUID conversationId,
+            UUID senderId,
+            String body,
+            MessageStatus status,
+            Instant deliveredAt,
+            Instant readAt,
+            Instant createdAt,
+            ReplyPreview replyTo,
+            List<ReactionBadge> reactions
+        ) {
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, reactions, null, null);
+        }
+
         public MessageView(
             UUID id,
             UUID conversationId,
@@ -79,7 +106,7 @@ public final class ChatDtos {
             Instant createdAt,
             ReplyPreview replyTo
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of());
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, replyTo, List.of(), null, null);
         }
 
         public MessageView(
@@ -92,7 +119,7 @@ public final class ChatDtos {
             Instant readAt,
             Instant createdAt
         ) {
-            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of());
+            this(id, conversationId, senderId, body, status, deliveredAt, readAt, createdAt, null, List.of(), null, null);
         }
     }
 
@@ -103,8 +130,36 @@ public final class ChatDtos {
         Instant lastMessageAt,
         long unreadCount,
         ConversationRequestStatus requestStatus,
-        UUID requestedByUserId
+        UUID requestedByUserId,
+        ConversationType type,
+        String title,
+        int memberCount,
+        List<ChatPeerSummary> members
     ) {
+        public ConversationSummary(
+            UUID id,
+            ChatPeerSummary peer,
+            String lastMessagePreview,
+            Instant lastMessageAt,
+            long unreadCount,
+            ConversationRequestStatus requestStatus,
+            UUID requestedByUserId
+        ) {
+            this(
+                id,
+                peer,
+                lastMessagePreview,
+                lastMessageAt,
+                unreadCount,
+                requestStatus,
+                requestedByUserId,
+                ConversationType.DIRECT,
+                null,
+                2,
+                peer != null ? List.of(peer) : List.of()
+            );
+        }
+
         public ConversationSummary(
             UUID id,
             ChatPeerSummary peer,
@@ -119,7 +174,11 @@ public final class ChatDtos {
                 lastMessageAt,
                 unreadCount,
                 ConversationRequestStatus.ACCEPTED,
-                null
+                null,
+                ConversationType.DIRECT,
+                null,
+                2,
+                peer != null ? List.of(peer) : List.of()
             );
         }
     }

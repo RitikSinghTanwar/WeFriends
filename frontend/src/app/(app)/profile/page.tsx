@@ -12,7 +12,6 @@ import {
   GraduationCap,
   Loader2,
   MessageSquare,
-  Settings,
   Trash2,
   User,
 } from "lucide-react";
@@ -27,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CURRENT_USER_QUERY_KEY, useLogoutMutation } from "@/hooks/use-auth";
+import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-auth";
 import { useStoryTrays } from "@/hooks/use-stories";
 import { ApiError } from "@/lib/api-client";
 import { useGsapReveal } from "@/lib/gsap-animations";
@@ -55,7 +54,6 @@ function ProfileContent() {
   const onboardingParam = searchParams.get("onboarding") === "1";
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
-  const logoutMutation = useLogoutMutation();
   const [storyViewerOpen, setStoryViewerOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -541,24 +539,6 @@ function ProfileContent() {
                   >
                     Setup Guide
                   </Button>
-                </div>
-
-                <div className="mt-3 flex items-center gap-4 text-xs font-medium text-[var(--muted-foreground)]">
-                  <Link
-                    href="/settings"
-                    className="inline-flex items-center gap-1 transition hover:text-[var(--foreground)]"
-                  >
-                    <Settings className="h-3.5 w-3.5" />
-                    Settings
-                  </Link>
-                  <span>·</span>
-                  <button
-                    type="button"
-                    onClick={() => logoutMutation.mutate()}
-                    className="transition hover:text-[var(--foreground)]"
-                  >
-                    Sign out
-                  </button>
                 </div>
               </div>
 

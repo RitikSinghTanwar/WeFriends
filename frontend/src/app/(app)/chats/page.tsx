@@ -18,10 +18,11 @@ import {
   Loader2,
   MessageCircle,
   Phone,
+  Plus,
   Reply,
   Search,
   Send,
-  SmilePlus,
+  Users,
   Video,
   X,
 } from "lucide-react";
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { startCall, useCallStore, type CallHistoryEntry } from "@/lib/webrtc-call";
 import {
   acceptMessageRequest,
+  createGroupConversation,
   fetchConversationMessages,
   fetchConversations,
   markConversationRead,
@@ -49,7 +51,6 @@ import {
   rejectMessageRequest,
   sendRestMessage,
   sendTypingSignal,
-  startOrGetConversation,
   toggleMessageReaction,
   type ChatErrorEventDto,
   type ChatStreamEventDto,
@@ -98,6 +99,7 @@ function TypingDots({ size = "sm" }: { size?: "sm" | "md" }) {
 function ChatMessageBubble({
   msg,
   isMine,
+  isGroup,
   currentUserId,
   peerDisplayName,
   highlighted,
@@ -107,6 +109,7 @@ function ChatMessageBubble({
 }: {
   msg: MessageViewDto;
   isMine: boolean;
+  isGroup?: boolean;
   currentUserId?: string;
   peerDisplayName: string;
   highlighted: boolean;
@@ -115,11 +118,23 @@ function ChatMessageBubble({
   onJumpToMessage: (messageId: string) => void;
 }) {
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const offsetXRef = useRef(0);
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const canReply = !msg.id.startsWith("temp-");
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
+
+  useEffect(() => () => clearLongPress(), []);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!canReply || e.touches.length !== 1) return;
@@ -207,19 +222,82 @@ function ChatMessageBubble({
           !dragging && "transition-transform duration-150 ease-out"
         )}
       >
-        <div className="min-w-0">
+        <div className="relative min-w-0">
+          {pickerOpen && canReply && (
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setPickerOpen(false)}
+                className="fixed inset-0 z-20"
+              />
+              <div
+                className={cn(
+                  "absolute bottom-full mb-1.5 z-30 flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-1 shadow-xl",
+                  isMine ? "right-0" : "left-0"
+                )}
+              >
+                {MESSAGE_REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`React with ${emoji}`}
+                    onClick={() => {
+                      setPickerOpen(false);
+                      onReact(msg.id, emoji);
+                    }}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-base transition hover:scale-125 hover:bg-[var(--surface-muted)]"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
           <div
+            onPointerDown={(e) => {
+              if (!canReply || e.button === 2) return;
+              clearLongPress();
+              pressOriginRef.current = { x: e.clientX, y: e.clientY };
+              longPressTimerRef.current = setTimeout(() => {
+                if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+                  navigator.vibrate(12);
+                }
+                setPickerOpen(true);
+              }, 450);
+            }}
+            onPointerMove={(e) => {
+              if (!pressOriginRef.current) return;
+              const dx = Math.abs(e.clientX - pressOriginRef.current.x);
+              const dy = Math.abs(e.clientY - pressOriginRef.current.y);
+              if (dx > 8 || dy > 8) {
+                clearLongPress();
+              }
+            }}
+            onPointerUp={clearLongPress}
+            onPointerCancel={clearLongPress}
+            onContextMenu={(e) => {
+              if (!canReply) return;
+              e.preventDefault();
+              clearLongPress();
+              setPickerOpen(true);
+            }}
             onDoubleClick={() => {
               if (canReply) onReact(msg.id, "❤️");
             }}
             className={cn(
-              "min-w-0 rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
+              "min-w-0 cursor-pointer rounded-2xl px-3.5 py-2 text-sm shadow-2xs transition",
               isMine
                 ? "rounded-br-sm bg-[var(--primary)] text-[var(--primary-foreground)]"
                 : "rounded-bl-sm border border-[var(--border)]/70 bg-[var(--surface-muted)] text-[var(--foreground)]",
               highlighted && "ring-2 ring-amber-400 ring-offset-2"
             )}
           >
+            {isGroup && !isMine && msg.senderDisplayName && (
+              <p className="mb-0.5 text-[11px] font-semibold text-[var(--foreground)] opacity-75">
+                {msg.senderDisplayName}
+              </p>
+            )}
             {msg.replyTo && (
               <button
                 type="button"
@@ -298,48 +376,14 @@ function ChatMessageBubble({
         </div>
 
         {canReply && (
-          <div className="relative flex shrink-0 items-center gap-0.5">
-            <button
-              type="button"
-              aria-label="React to message"
-              onClick={() => setPickerOpen((v) => !v)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted-foreground)] opacity-70 transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] group-hover:opacity-100"
-            >
-              <SmilePlus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Reply to message"
-              onClick={() => onReply(msg)}
-              className="sr-only sm:not-sr-only flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted-foreground)] opacity-0 transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] group-hover:opacity-100"
-            >
-              <Reply className="h-3.5 w-3.5" />
-            </button>
-
-            {pickerOpen && (
-              <div
-                className={cn(
-                  "absolute bottom-8 z-30 flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-1 shadow-lg",
-                  isMine ? "right-0" : "left-0"
-                )}
-              >
-                {MESSAGE_REACTION_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={`React with ${emoji}`}
-                    onClick={() => {
-                      setPickerOpen(false);
-                      onReact(msg.id, emoji);
-                    }}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-sm transition hover:scale-125 hover:bg-[var(--surface-muted)]"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            aria-label="Reply to message"
+            onClick={() => onReply(msg)}
+            className="sr-only sm:not-sr-only flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted-foreground)] opacity-0 transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] group-hover:opacity-100"
+          >
+            <Reply className="h-3.5 w-3.5" />
+          </button>
         )}
       </div>
     </div>
@@ -405,6 +449,10 @@ function ChatsWorkspace() {
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [storyViewerIdx, setStoryViewerIdx] = useState<number | null>(null);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
+  const [friendSearch, setFriendSearch] = useState("");
   const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(isAuthenticated);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingExpiryTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -511,8 +559,34 @@ function ChatsWorkspace() {
     [friendsQuery.data]
   );
   const canCallActivePeer = Boolean(
-    activeConversation && friendIds.has(activeConversation.peer.userId)
+    activeConversation &&
+      activeConversation.type !== "GROUP" &&
+      friendIds.has(activeConversation.peer.userId)
   );
+
+  const createGroupMutation = useMutation({
+    mutationFn: () =>
+      createGroupConversation({
+        title: groupName.trim(),
+        memberIds: selectedFriendIds,
+      }),
+    onSuccess: async (created) => {
+      setGroupModalOpen(false);
+      setGroupName("");
+      setSelectedFriendIds([]);
+      setFriendSearch("");
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      selectConversation(created.id);
+      pushToast({ title: `Created group "${created.title || created.peer.displayName}"` });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not create group",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
 
   useEffect(() => {
     if (activeId && (activeConversation?.unreadCount ?? 0) > 0) {
@@ -1185,7 +1259,7 @@ function ChatsWorkspace() {
           <div className="flex shrink-0 items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold text-[var(--foreground)]">Chats</h1>
-<span
+              <span
                 aria-label={connected ? "Connected" : "Offline"}
                 title={connected ? "Connected" : "Reconnecting…"}
                 className={cn(
@@ -1194,6 +1268,17 @@ function ChatsWorkspace() {
                 )}
               />
             </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setGroupModalOpen(true)}
+              className="h-8 rounded-full px-3 text-xs font-semibold"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Group
+            </Button>
           </div>
 
           <div className="relative shrink-0">
@@ -1285,7 +1370,11 @@ function ChatsWorkspace() {
                     )}
                   >
                     <div className="relative shrink-0">
-                      {hasPeerStory ? (
+                      {conv.type === "GROUP" ? (
+                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">
+                          <Users className="h-5 w-5" />
+                        </div>
+                      ) : hasPeerStory ? (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1310,7 +1399,7 @@ function ChatsWorkspace() {
                           className="h-11 w-11 ring-0"
                         />
                       )}
-                      {conv.peer.online && (
+                      {conv.peer.online && conv.type !== "GROUP" && (
                         <span
                           aria-label="Online"
                           className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface)]"
@@ -1322,8 +1411,15 @@ function ChatsWorkspace() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <p className="truncate text-sm font-semibold">
-                            {conv.peer.displayName}
+                            {conv.type === "GROUP"
+                              ? conv.title || conv.peer.displayName
+                              : conv.peer.displayName}
                           </p>
+                          {conv.type === "GROUP" && (
+                            <Badge variant="neutral" className="px-1.5 py-0 text-[9px]">
+                              {conv.memberCount} members
+                            </Badge>
+                          )}
                           {conv.requestStatus === "PENDING" && (
                             <Badge variant="neutral" className="px-1.5 py-0 text-[9px]">
                               Request
@@ -1395,6 +1491,29 @@ function ChatsWorkspace() {
                     <ArrowLeft className="h-4 w-4" />
                   </button>
                   {(() => {
+                    if (activeConversation.type === "GROUP") {
+                      return (
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)]">
+                            <Users className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[var(--foreground)]">
+                              {activeConversation.title || activeConversation.peer.displayName}
+                            </p>
+                            <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                              {activeConversation.memberCount} members
+                              {activeConversation.members.length > 0
+                                ? ` • ${activeConversation.members
+                                    .slice(0, 3)
+                                    .map((m) => m.displayName.split(" ")[0])
+                                    .join(", ")}`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
                     const headerStoryIdx =
                       trayIndexByUserId.get(activeConversation.peer.userId) ?? -1;
                     const hasHeaderStory = headerStoryIdx >= 0;
@@ -1543,8 +1662,11 @@ function ChatsWorkspace() {
                           key={msg.id}
                           msg={msg}
                           isMine={msg.senderId === currentUser?.id}
+                          isGroup={activeConversation.type === "GROUP"}
                           currentUserId={currentUser?.id}
-                          peerDisplayName={activeConversation.peer.displayName}
+                          peerDisplayName={
+                            msg.senderDisplayName || activeConversation.peer.displayName
+                          }
                           highlighted={highlightedMsgId === msg.id}
                           onReply={handleReplySelect}
                           onReact={(messageId, emoji) => {
@@ -1740,6 +1862,138 @@ function ChatsWorkspace() {
           )}
         </Card>
       </div>
+
+      <Modal
+        open={groupModalOpen}
+        onClose={() => setGroupModalOpen(false)}
+        title="Create Group with Friends"
+        description="Name your group and choose friends to add."
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (groupName.trim().length < 2 || selectedFriendIds.length === 0) return;
+            createGroupMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--foreground)]">
+              Group Name
+            </label>
+            <Input
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+              placeholder="e.g. Weekend Coffee Crew"
+              minLength={2}
+              maxLength={80}
+              required
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[var(--foreground)]">
+                Select Friends ({selectedFriendIds.length})
+              </span>
+            </div>
+            <Input
+              value={friendSearch}
+              onChange={(e) => setFriendSearch(e.target.value)}
+              placeholder="Search your friends..."
+              className="h-9 text-xs"
+            />
+            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+              {(friendsQuery.data ?? [])
+                .filter((f) => {
+                  const q = friendSearch.trim().toLowerCase();
+                  return !q || f.displayName.toLowerCase().includes(q);
+                })
+                .map((friend) => {
+                  const checked = selectedFriendIds.includes(friend.userId);
+                  return (
+                    <button
+                      key={friend.userId}
+                      type="button"
+                      onClick={() =>
+                        setSelectedFriendIds((prev) =>
+                          prev.includes(friend.userId)
+                            ? prev.filter((id) => id !== friend.userId)
+                            : [...prev, friend.userId]
+                        )
+                      }
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-2xl border px-3 py-2 text-left transition",
+                        checked
+                          ? "border-[var(--primary)] bg-[var(--surface-muted)]"
+                          : "border-[var(--border)] hover:bg-[var(--surface-muted)]/60"
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar
+                          src={friend.avatarUrl}
+                          name={friend.displayName}
+                          gender={friend.gender}
+                          className="h-9 w-9 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-[var(--foreground)]">
+                            {friend.displayName}
+                          </p>
+                          {friend.city && (
+                            <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                              {friend.city}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition",
+                          checked
+                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                            : "border-[var(--border)]"
+                        )}
+                      >
+                        {checked && <Check className="h-3 w-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              {(friendsQuery.data ?? []).length === 0 && (
+                <p className="py-4 text-center text-xs text-[var(--muted-foreground)]">
+                  Add friends first to start a group chat.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setGroupModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={
+                groupName.trim().length < 2 ||
+                selectedFriendIds.length === 0 ||
+                createGroupMutation.isPending
+              }
+            >
+              {createGroupMutation.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : null}
+              Create Group
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {storyViewerIdx !== null && (
         <StoryViewerModal

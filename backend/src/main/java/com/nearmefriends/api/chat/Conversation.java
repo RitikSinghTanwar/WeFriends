@@ -28,6 +28,12 @@ public class Conversation {
     @Column(name = "direct_pair_key", nullable = false, unique = true, length = 100)
     private String directPairKey;
 
+    @Column(length = 100)
+    private String title;
+
+    @Column(name = "created_by_user_id")
+    private UUID createdByUserId;
+
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
@@ -106,6 +112,22 @@ public class Conversation {
 
     public void setRequestedByUserId(UUID requestedByUserId) {
         this.requestedByUserId = requestedByUserId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public UUID getCreatedByUserId() {
+        return createdByUserId;
+    }
+
+    public void setCreatedByUserId(UUID createdByUserId) {
+        this.createdByUserId = createdByUserId;
     }
 
     public Instant getCreatedAt() {

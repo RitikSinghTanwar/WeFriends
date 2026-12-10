@@ -10,6 +10,7 @@ import {
   Heart,
   Lock,
   MessageSquare,
+  MoreVertical,
   Send,
   Trash2,
 } from "lucide-react";
@@ -59,6 +60,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
   );
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const commentsQuery = useQuery({
     queryKey: ["post-comments", post.id],
@@ -203,32 +205,47 @@ export function PostCard({ post }: { post: PostViewDto }) {
               </Badge>
 
               {post.isAuthor ? (
-                <>
+                <div className="relative">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label="Edit post"
-                    className="h-7 w-7 p-0"
-                    onClick={() => {
-                      setEditContent(post.content ?? "");
-                      setEditVisibility(post.visibility);
-                      setEditOpen(true);
-                    }}
+                    aria-label="Post options"
+                    aria-expanded={menuOpen}
+                    className="h-7 w-7 rounded-full p-0"
+                    onClick={() => setMenuOpen((v) => !v)}
                   >
-                    <Edit3 className="h-3.5 w-3.5" />
+                    <MoreVertical className="h-4 w-4" />
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label="Delete post"
-                    className="h-7 w-7 p-0"
-                    onClick={() => setConfirmDeleteOpen(true)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                  </Button>
-                </>
+                  {menuOpen && (
+                    <div className="absolute right-0 top-8 z-20 min-w-[140px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setEditContent(post.content ?? "");
+                          setEditVisibility(post.visibility);
+                          setEditOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Edit post
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setConfirmDeleteOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete post
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <Button
                   type="button"

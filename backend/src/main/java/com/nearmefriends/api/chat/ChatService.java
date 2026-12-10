@@ -7,6 +7,7 @@ import com.nearmefriends.api.chat.ChatDtos.CallSignalType;
 import com.nearmefriends.api.chat.ChatDtos.ChatPeerSummary;
 import com.nearmefriends.api.chat.ChatDtos.ChatStreamEvent;
 import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
+import com.nearmefriends.api.chat.ChatDtos.CreateGroupConversationRequest;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.ReplyPreview;
@@ -32,6 +33,7 @@ import com.nearmefriends.api.user.UserRepository;
 import com.nearmefriends.api.user.UserStatus;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,6 +171,63 @@ public class ChatService {
         return toConversationSummary(conversation, target, targetProfile, targetPrivacy, lastMsg, unread, friends);
     }
 
+    @Transactional
+    public ConversationSummary createGroupConversation(UUID actorId, CreateGroupConversationRequest request) {
+        findActiveUserOrThrow(actorId);
+        String title = request.title() != null ? request.title().trim() : "";
+        if (title.length() < 2) {
+            throw new BadRequestException("Group name must be at least 2 characters");
+        }
+        List<UUID> invitedIds = request.memberIds() == null
+            ? List.of()
+            : request.memberIds().stream()
+                .filter(id -> id != null && !id.equals(actorId))
+                .distinct()
+                .toList();
+        if (invitedIds.isEmpty()) {
+            throw new BadRequestException("Select at least one friend for the group");
+        }
+
+        List<User> invitedUsers = new ArrayList<>();
+        for (UUID memberId : invitedIds) {
+            User member = findActiveUserOrThrow(memberId);
+            if (relationshipAccessLookup.isBlockedEitherWay(actorId, memberId)
+                || !relationshipAccessLookup.areFriends(actorId, memberId)) {
+                throw new BadRequestException("You can only add your friends to a group");
+            }
+            invitedUsers.add(member);
+        }
+
+        Conversation conversation = new Conversation();
+        conversation.setType(ConversationType.GROUP);
+        conversation.setTitle(title);
+        conversation.setCreatedByUserId(actorId);
+        conversation.setDirectPairKey("group:" + UUID.randomUUID());
+        conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+        Conversation saved = conversationRepository.save(conversation);
+
+        List<ConversationMember> members = new ArrayList<>();
+        ConversationMember ownerMember = new ConversationMember();
+        ownerMember.setId(new ConversationMemberId(saved.getId(), actorId));
+        members.add(ownerMember);
+        for (UUID memberId : invitedIds) {
+            ConversationMember cm = new ConversationMember();
+            cm.setId(new ConversationMemberId(saved.getId(), memberId));
+            members.add(cm);
+        }
+        memberRepository.saveAll(members);
+
+        Map<UUID, UserProfile> profiles = profileRepository.findAllById(invitedIds).stream()
+            .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));
+        Map<UUID, PrivacySettings> privacies = privacyRepository.findAllById(invitedIds).stream()
+            .collect(Collectors.toMap(PrivacySettings::getUserId, Function.identity()));
+        List<ChatPeerSummary> memberSummaries = invitedUsers.stream()
+            .map(u -> toPeerSummary(u, profiles.get(u.getId()), privacies.get(u.getId())))
+            .toList();
+
+        return toGroupSummary(saved, memberSummaries, null, 0L);
+    }
+
     @Transactional(readOnly = true)
     public List<ConversationSummary> listConversations(UUID viewerId) {
         List<Conversation> conversations = conversationRepository.findAllForUserOrderByActivityDesc(viewerId);
@@ -176,58 +235,82 @@ public class ChatService {
             return List.of();
         }
         List<UUID> convIds = conversations.stream().map(Conversation::getId).toList();
-        Map<UUID, UUID> peerByConv = new HashMap<>();
+        Map<UUID, List<UUID>> memberIdsByConv = new HashMap<>();
         for (ConversationMember member : memberRepository.findByIdConversationIdIn(convIds)) {
             if (!member.getId().userId().equals(viewerId)) {
-                peerByConv.put(member.getId().conversationId(), member.getId().userId());
+                memberIdsByConv.computeIfAbsent(member.getId().conversationId(), k -> new ArrayList<>())
+                    .add(member.getId().userId());
             }
         }
 
-        List<UUID> peerIds = peerByConv.values().stream().distinct().toList();
-        Map<UUID, User> users = peerIds.isEmpty()
+        List<UUID> allPeerIds = memberIdsByConv.values().stream()
+            .flatMap(Collection::stream)
+            .distinct()
+            .toList();
+        Map<UUID, User> users = allPeerIds.isEmpty()
             ? Map.of()
-            : userRepository.findAllById(peerIds).stream()
+            : userRepository.findAllById(allPeerIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
-        Map<UUID, UserProfile> profiles = peerIds.isEmpty()
+        Map<UUID, UserProfile> profiles = allPeerIds.isEmpty()
             ? Map.of()
-            : profileRepository.findAllById(peerIds).stream()
+            : profileRepository.findAllById(allPeerIds).stream()
                 .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));
-        Map<UUID, PrivacySettings> privacies = peerIds.isEmpty()
+        Map<UUID, PrivacySettings> privacies = allPeerIds.isEmpty()
             ? Map.of()
-            : privacyRepository.findAllById(peerIds).stream()
+            : privacyRepository.findAllById(allPeerIds).stream()
                 .collect(Collectors.toMap(PrivacySettings::getUserId, Function.identity()));
         Map<UUID, ChatMessage> latestByConv = messageRepository.findLatestByConversationIds(convIds).stream()
             .collect(Collectors.toMap(ChatMessage::getConversationId, Function.identity(), (a, b) -> a));
         Map<UUID, Long> unreadByConv = unreadMapForConversations(convIds, viewerId);
 
-        return conversations.stream()
-            .filter(conv -> {
-                UUID peerId = peerByConv.get(conv.getId());
-                if (peerId == null) return false;
-                User peer = users.get(peerId);
-                if (peer == null || peer.getStatus() != UserStatus.ACTIVE
-                    || relationshipAccessLookup.isBlockedEitherWay(viewerId, peerId)) {
-                    return false;
+        List<ConversationSummary> summaries = new ArrayList<>();
+        for (Conversation conv : conversations) {
+            List<UUID> otherIds = memberIdsByConv.getOrDefault(conv.getId(), List.of());
+            if (conv.getType() == ConversationType.GROUP) {
+                List<ChatPeerSummary> groupMembers = otherIds.stream()
+                    .map(users::get)
+                    .filter(u -> u != null && u.getStatus() == UserStatus.ACTIVE)
+                    .map(u -> toPeerSummary(u, profiles.get(u.getId()), privacies.get(u.getId())))
+                    .toList();
+                if (groupMembers.isEmpty()) {
+                    continue;
                 }
-                boolean friends = relationshipAccessLookup.areFriends(viewerId, peerId);
-                return friends
-                    || conv.getRequestStatus() != ConversationRequestStatus.REJECTED
-                    || viewerId.equals(conv.getRequestedByUserId());
-            })
-            .map(conv -> {
-                UUID peerId = peerByConv.get(conv.getId());
-                boolean friends = relationshipAccessLookup.areFriends(viewerId, peerId);
-                return toConversationSummary(
+                summaries.add(toGroupSummary(
                     conv,
-                    users.get(peerId),
-                    profiles.get(peerId),
-                    privacies.get(peerId),
+                    groupMembers,
                     latestByConv.get(conv.getId()),
-                    unreadByConv.getOrDefault(conv.getId(), 0L),
-                    friends
-                );
-            })
-            .toList();
+                    unreadByConv.getOrDefault(conv.getId(), 0L)
+                ));
+                continue;
+            }
+
+            if (otherIds.isEmpty()) {
+                continue;
+            }
+            UUID peerId = otherIds.get(0);
+            User peer = users.get(peerId);
+            if (peer == null || peer.getStatus() != UserStatus.ACTIVE
+                || relationshipAccessLookup.isBlockedEitherWay(viewerId, peerId)) {
+                continue;
+            }
+            boolean friends = relationshipAccessLookup.areFriends(viewerId, peerId);
+            boolean visible = friends
+                || conv.getRequestStatus() != ConversationRequestStatus.REJECTED
+                || viewerId.equals(conv.getRequestedByUserId());
+            if (!visible) {
+                continue;
+            }
+            summaries.add(toConversationSummary(
+                conv,
+                peer,
+                profiles.get(peerId),
+                privacies.get(peerId),
+                latestByConv.get(conv.getId()),
+                unreadByConv.getOrDefault(conv.getId(), 0L),
+                friends
+            ));
+        }
+        return summaries;
     }
 
     @Transactional(readOnly = true)
@@ -263,13 +346,16 @@ public class ChatService {
             content.stream().map(ChatMessage::getId).toList(),
             viewerId
         );
+        List<UUID> senderIds = content.stream().map(ChatMessage::getSenderId).distinct().toList();
+        Map<UUID, SenderInfo> senderInfoById = loadSenderInfoByIds(senderIds);
         List<MessageView> items = content.stream()
             .map(msg -> {
                 UUID replyId = msg.getReplyToMessageId();
                 return toMessageView(
                     msg,
                     replyId != null ? replyById.get(replyId) : null,
-                    reactionsByMessage.getOrDefault(msg.getId(), List.of())
+                    reactionsByMessage.getOrDefault(msg.getId(), List.of()),
+                    senderInfoById.get(msg.getSenderId())
                 );
             })
             .toList();
@@ -311,7 +397,8 @@ public class ChatService {
             : null;
         List<ReactionBadge> updatedReactions = loadReactionsByMessageIds(List.of(messageId), actorId)
             .getOrDefault(messageId, List.of());
-        MessageView view = toMessageView(message, repliedMessage, updatedReactions);
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(message.getSenderId())).get(message.getSenderId());
+        MessageView view = toMessageView(message, repliedMessage, updatedReactions, senderInfo);
         ChatStreamEvent reactionEvent = new ChatStreamEvent(
             "REACTION",
             conversationId,
@@ -321,11 +408,13 @@ public class ChatService {
             Instant.now()
         );
         messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, reactionEvent);
-        messagingTemplate.convertAndSendToUser(
-            access.peerId().toString(),
-            "/queue/conversations",
-            reactionEvent
-        );
+        for (UUID memberId : access.otherMemberIds()) {
+            messagingTemplate.convertAndSendToUser(
+                memberId.toString(),
+                "/queue/conversations",
+                reactionEvent
+            );
+        }
         return view;
     }
 
@@ -337,43 +426,45 @@ public class ChatService {
     @Transactional
     public MessageView sendMessage(UUID actorId, UUID conversationId, String rawBody, UUID replyToMessageId) {
         ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
-        enforceNotBlockedOrNobody(actorId, access.peerId());
-
         Conversation conversation = access.conversation();
-        UUID peerId = access.peerId();
-        boolean friends = relationshipAccessLookup.areFriends(actorId, peerId);
-        PrivacySettings peerPrivacy = privacyRepository.findById(peerId).orElse(null);
-        MessagePolicy peerPolicy = peerPrivacy != null
-            ? peerPrivacy.getMessagePolicy()
-            : MessagePolicy.FRIENDS_ONLY;
+        boolean isGroup = conversation.getType() == ConversationType.GROUP;
+        if (!isGroup) {
+            enforceNotBlockedOrNobody(actorId, access.peerId());
+            UUID peerId = access.peerId();
+            boolean friends = relationshipAccessLookup.areFriends(actorId, peerId);
+            PrivacySettings peerPrivacy = privacyRepository.findById(peerId).orElse(null);
+            MessagePolicy peerPolicy = peerPrivacy != null
+                ? peerPrivacy.getMessagePolicy()
+                : MessagePolicy.FRIENDS_ONLY;
 
-        if (friends) {
-            if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED) {
-                conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
-                conversation.setRequestedByUserId(null);
-            }
-        } else if (peerPolicy == MessagePolicy.FRIENDS_ONLY) {
-            if (conversation.getRequestStatus() == ConversationRequestStatus.REJECTED) {
-                throw new ForbiddenException("Your message request was declined");
-            }
-            if (conversation.getRequestStatus() == ConversationRequestStatus.ACCEPTED
-                && conversation.getRequestedByUserId() == null) {
-                conversation.setRequestStatus(ConversationRequestStatus.PENDING);
-                conversation.setRequestedByUserId(actorId);
-            }
-            if (conversation.getRequestStatus() == ConversationRequestStatus.PENDING) {
-                if (conversation.getRequestedByUserId() == null) {
+            if (friends) {
+                if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED) {
+                    conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+                    conversation.setRequestedByUserId(null);
+                }
+            } else if (peerPolicy == MessagePolicy.FRIENDS_ONLY) {
+                if (conversation.getRequestStatus() == ConversationRequestStatus.REJECTED) {
+                    throw new ForbiddenException("Your message request was declined");
+                }
+                if (conversation.getRequestStatus() == ConversationRequestStatus.ACCEPTED
+                    && conversation.getRequestedByUserId() == null) {
+                    conversation.setRequestStatus(ConversationRequestStatus.PENDING);
                     conversation.setRequestedByUserId(actorId);
                 }
-                if (actorId.equals(conversation.getRequestedByUserId())) {
-                    long sentCount = messageRepository.countByConversationIdAndSenderId(conversationId, actorId);
-                    if (sentCount >= 1) {
-                        throw new ForbiddenException(
-                            "You can send only 1 message until they accept your message request"
-                        );
+                if (conversation.getRequestStatus() == ConversationRequestStatus.PENDING) {
+                    if (conversation.getRequestedByUserId() == null) {
+                        conversation.setRequestedByUserId(actorId);
                     }
-                } else {
-                    throw new ForbiddenException("Accept this message request before replying");
+                    if (actorId.equals(conversation.getRequestedByUserId())) {
+                        long sentCount = messageRepository.countByConversationIdAndSenderId(conversationId, actorId);
+                        if (sentCount >= 1) {
+                            throw new ForbiddenException(
+                                "You can send only 1 message until they accept your message request"
+                            );
+                        }
+                    } else {
+                        throw new ForbiddenException("Accept this message request before replying");
+                    }
                 }
             }
         }
@@ -406,10 +497,15 @@ public class ChatService {
         access.conversation().setLastMessageAt(saved.getCreatedAt());
         conversationRepository.save(access.conversation());
 
-        MessageView view = toMessageView(saved, repliedMessage);
-        eventPublisher.publishEvent(
-            new DirectMessageSentEvent(conversationId, saved.getId(), actorId, access.peerId())
-        );
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(actorId)).get(actorId);
+        MessageView view = toMessageView(saved, repliedMessage, List.of(), senderInfo);
+        for (UUID memberId : access.otherMemberIds()) {
+            if (!isGroup || !relationshipAccessLookup.isBlockedEitherWay(actorId, memberId)) {
+                eventPublisher.publishEvent(
+                    new DirectMessageSentEvent(conversationId, saved.getId(), actorId, memberId)
+                );
+            }
+        }
 
         ChatStreamEvent streamEvent = new ChatStreamEvent(
             "MESSAGE",
@@ -419,7 +515,7 @@ public class ChatService {
             null,
             saved.getCreatedAt()
         );
-        broadcastConversationEvent(conversationId, access.peerId(), streamEvent);
+        broadcastConversationEvent(conversationId, access.otherMemberIds(), streamEvent);
         return view;
     }
 
@@ -431,7 +527,7 @@ public class ChatService {
         if (updated > 0) {
             broadcastConversationEvent(
                 conversationId,
-                access.peerId(),
+                access.otherMemberIds(),
                 new ChatStreamEvent("DELIVERED", conversationId, actorId, null, null, now)
             );
         }
@@ -450,7 +546,7 @@ public class ChatService {
         if (updated > 0) {
             broadcastConversationEvent(
                 conversationId,
-                access.peerId(),
+                access.otherMemberIds(),
                 new ChatStreamEvent("READ", conversationId, actorId, null, null, now)
             );
         }
@@ -468,11 +564,13 @@ public class ChatService {
             Instant.now()
         );
         messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, typingEvent);
-        messagingTemplate.convertAndSendToUser(
-            access.peerId().toString(),
-            "/queue/conversations",
-            typingEvent
-        );
+        for (UUID memberId : access.otherMemberIds()) {
+            messagingTemplate.convertAndSendToUser(
+                memberId.toString(),
+                "/queue/conversations",
+                typingEvent
+            );
+        }
     }
 
     @Transactional(readOnly = true)
@@ -481,6 +579,9 @@ public class ChatService {
             throw new BadRequestException("Valid call signal payload is required");
         }
         ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        if (access.conversation().getType() == ConversationType.GROUP || access.peerId() == null) {
+            throw new ForbiddenException("Only direct 1-to-1 friend chats support calls");
+        }
         if (!relationshipAccessLookup.areFriends(actorId, access.peerId())) {
             throw new ForbiddenException("Only friends in an active conversation can call each other");
         }
@@ -525,16 +626,18 @@ public class ChatService {
 
     private void broadcastConversationEvent(
         UUID conversationId,
-        UUID peerId,
+        List<UUID> recipientIds,
         ChatStreamEvent event
     ) {
         TransactionAfterCommit.run(() -> {
             messagingTemplate.convertAndSend("/topic/conversations/" + conversationId, event);
-            messagingTemplate.convertAndSendToUser(
-                peerId.toString(),
-                "/queue/conversations",
-                event
-            );
+            for (UUID memberId : recipientIds) {
+                messagingTemplate.convertAndSendToUser(
+                    memberId.toString(),
+                    "/queue/conversations",
+                    event
+                );
+            }
         });
     }
 
@@ -542,6 +645,9 @@ public class ChatService {
     public ConversationSummary acceptMessageRequest(UUID actorId, UUID conversationId) {
         ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
         Conversation conversation = access.conversation();
+        if (conversation.getType() == ConversationType.GROUP || access.peerId() == null) {
+            throw new BadRequestException("Group conversations do not use message requests");
+        }
         if (actorId.equals(conversation.getRequestedByUserId())) {
             throw new ForbiddenException("Only the recipient can accept a message request");
         }
@@ -553,7 +659,7 @@ public class ChatService {
             conversation = conversationRepository.save(conversation);
             broadcastConversationEvent(
                 conversationId,
-                access.peerId(),
+                access.otherMemberIds(),
                 new ChatStreamEvent("REQUEST_ACCEPTED", conversationId, actorId, null, null, Instant.now())
             );
         }
@@ -572,6 +678,9 @@ public class ChatService {
     public void rejectMessageRequest(UUID actorId, UUID conversationId) {
         ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
         Conversation conversation = access.conversation();
+        if (conversation.getType() == ConversationType.GROUP || access.peerId() == null) {
+            throw new BadRequestException("Group conversations do not use message requests");
+        }
         if (actorId.equals(conversation.getRequestedByUserId())) {
             throw new ForbiddenException("Only the recipient can reject a message request");
         }
@@ -580,7 +689,7 @@ public class ChatService {
             conversationRepository.save(conversation);
             broadcastConversationEvent(
                 conversationId,
-                access.peerId(),
+                access.otherMemberIds(),
                 new ChatStreamEvent("REQUEST_REJECTED", conversationId, actorId, null, null, Instant.now())
             );
         }
@@ -623,19 +732,27 @@ public class ChatService {
             throw new ForbiddenException("You are not a member of this conversation");
         }
 
-        Optional<UUID> peerOpt = members.stream()
+        List<UUID> otherMemberIds = members.stream()
             .map(m -> m.getId().userId())
             .filter(id -> !id.equals(actorId))
-            .findFirst();
-        if (peerOpt.isEmpty()) {
+            .distinct()
+            .toList();
+        if (conversation.getType() == ConversationType.GROUP) {
+            if (otherMemberIds.isEmpty()) {
+                throw new NotFoundException("Group conversation has no other members");
+            }
+            return new ConversationAccess(conversation, null, otherMemberIds);
+        }
+
+        if (otherMemberIds.isEmpty()) {
             throw new NotFoundException("Conversation peer not found");
         }
-        UUID peerId = peerOpt.get();
+        UUID peerId = otherMemberIds.get(0);
         findActiveUserOrThrow(peerId);
         if (relationshipAccessLookup.isBlockedEitherWay(actorId, peerId)) {
             throw new ForbiddenException("Messaging is unavailable for this user");
         }
-        return new ConversationAccess(conversation, peerId);
+        return new ConversationAccess(conversation, peerId, List.of(peerId));
     }
 
     private void enforceCanMessage(UUID senderId, UUID recipientId) {
@@ -667,6 +784,48 @@ public class ChatService {
             counts.put((UUID) row[0], ((Number) row[1]).longValue());
         }
         return counts;
+    }
+
+    private ChatPeerSummary toPeerSummary(User user, UserProfile profile, PrivacySettings privacy) {
+        String displayName = profile != null ? profile.getDisplayName() : user.getFullName();
+        String avatarUrl = profile != null ? mediaStorageService.resolveMediaUrl(profile.getAvatarKey()) : null;
+        String gender = profile != null ? profile.getGender() : null;
+        boolean showOnline = (privacy == null || privacy.isShowOnlineStatus())
+            && presenceService.isOnline(user.getId());
+        return new ChatPeerSummary(user.getId(), displayName, avatarUrl, gender, showOnline);
+    }
+
+    private ConversationSummary toGroupSummary(
+        Conversation conversation,
+        List<ChatPeerSummary> otherMembers,
+        ChatMessage lastMessage,
+        long unreadCount
+    ) {
+        ChatPeerSummary lead = otherMembers.get(0);
+        ChatPeerSummary displayPeer = new ChatPeerSummary(
+            lead.userId(),
+            conversation.getTitle() != null && !conversation.getTitle().isBlank()
+                ? conversation.getTitle()
+                : "Friends Group",
+            null,
+            null,
+            otherMembers.stream().anyMatch(ChatPeerSummary::online)
+        );
+        String preview = lastMessage != null ? truncate(lastMessage.getBody(), 120) : null;
+        Instant lastAt = lastMessage != null ? lastMessage.getCreatedAt() : conversation.getLastMessageAt();
+        return new ConversationSummary(
+            conversation.getId(),
+            displayPeer,
+            preview,
+            lastAt,
+            unreadCount,
+            ConversationRequestStatus.ACCEPTED,
+            null,
+            ConversationType.GROUP,
+            displayPeer.displayName(),
+            otherMembers.size() + 1,
+            otherMembers
+        );
     }
 
     private ConversationSummary toConversationSummary(
@@ -701,6 +860,25 @@ public class ChatService {
         );
     }
 
+    private Map<UUID, SenderInfo> loadSenderInfoByIds(List<UUID> senderIds) {
+        if (senderIds == null || senderIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, User> users = userRepository.findAllById(senderIds).stream()
+            .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<UUID, UserProfile> profiles = profileRepository.findAllById(senderIds).stream()
+            .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));
+        Map<UUID, SenderInfo> map = new HashMap<>();
+        for (UUID senderId : senderIds) {
+            User u = users.get(senderId);
+            UserProfile p = profiles.get(senderId);
+            String name = p != null ? p.getDisplayName() : (u != null ? u.getFullName() : null);
+            String avatar = p != null ? mediaStorageService.resolveMediaUrl(p.getAvatarKey()) : null;
+            map.put(senderId, new SenderInfo(name, avatar));
+        }
+        return map;
+    }
+
     private Map<UUID, List<ReactionBadge>> loadReactionsByMessageIds(List<UUID> messageIds, UUID viewerId) {
         if (messageReactionRepository == null || messageIds.isEmpty()) {
             return Map.of();
@@ -717,14 +895,11 @@ public class ChatService {
         return out;
     }
 
-    private MessageView toMessageView(ChatMessage message, ChatMessage repliedMessage) {
-        return toMessageView(message, repliedMessage, List.of());
-    }
-
     private MessageView toMessageView(
         ChatMessage message,
         ChatMessage repliedMessage,
-        List<ReactionBadge> reactions
+        List<ReactionBadge> reactions,
+        SenderInfo senderInfo
     ) {
         ReplyPreview replyPreview = repliedMessage != null
             ? new ReplyPreview(
@@ -743,7 +918,9 @@ public class ChatService {
             message.getReadAt(),
             message.getCreatedAt(),
             replyPreview,
-            reactions
+            reactions,
+            senderInfo != null ? senderInfo.displayName() : null,
+            senderInfo != null ? senderInfo.avatarUrl() : null
         );
     }
 
@@ -754,6 +931,9 @@ public class ChatService {
         return text.substring(0, maxLen - 1) + "…";
     }
 
-    private record ConversationAccess(Conversation conversation, UUID peerId) {
+    private record SenderInfo(String displayName, String avatarUrl) {
+    }
+
+    private record ConversationAccess(Conversation conversation, UUID peerId, List<UUID> otherMemberIds) {
     }
 }

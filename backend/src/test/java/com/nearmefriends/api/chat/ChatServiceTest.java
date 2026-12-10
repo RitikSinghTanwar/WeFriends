@@ -485,6 +485,48 @@ class ChatServiceTest {
         verify(messagingTemplate).convertAndSend(eq("/topic/conversations/" + convId), any(com.nearmefriends.api.chat.ChatDtos.ChatStreamEvent.class));
     }
 
+    @Test
+    void createGroupConversationRequiresFriendsOnlyAndCreatesGroup() {
+        UUID creator = UUID.randomUUID();
+        UUID friend1 = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+
+        when(userRepository.findById(creator)).thenReturn(Optional.of(activeUser(creator, "Creator")));
+        when(userRepository.findById(friend1)).thenReturn(Optional.of(activeUser(friend1, "Friend One")));
+        when(userRepository.findById(stranger)).thenReturn(Optional.of(activeUser(stranger, "Stranger")));
+        when(relationshipAccessLookup.isBlockedEitherWay(any(), any())).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(creator, friend1)).thenReturn(true);
+        when(relationshipAccessLookup.areFriends(creator, stranger)).thenReturn(false);
+
+        assertThrows(
+            BadRequestException.class,
+            () -> chatService.createGroupConversation(
+                creator,
+                new com.nearmefriends.api.chat.ChatDtos.CreateGroupConversationRequest(
+                    "Weekend Crew",
+                    List.of(friend1, stranger)
+                )
+            )
+        );
+
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> {
+            Conversation c = inv.getArgument(0);
+            c.setId(UUID.randomUUID());
+            return c;
+        });
+
+        var created = chatService.createGroupConversation(
+            creator,
+            new com.nearmefriends.api.chat.ChatDtos.CreateGroupConversationRequest(
+                "Weekend Crew",
+                List.of(friend1)
+            )
+        );
+        assertEquals(ConversationType.GROUP, created.type());
+        assertEquals("Weekend Crew", created.title());
+        assertEquals(2, created.memberCount());
+    }
+
     private static ConversationMember member(UUID convId, UUID userId) {
         ConversationMember m = new ConversationMember();
         m.setId(new ConversationMemberId(convId, userId));

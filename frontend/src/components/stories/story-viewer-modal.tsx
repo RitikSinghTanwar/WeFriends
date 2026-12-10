@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Loader2,
+  MoreVertical,
   Plus,
   Send,
   Trash2,
@@ -70,6 +71,7 @@ export function StoryViewerModal({
     pct: 0,
   });
   const [paused, setPaused] = useState(false);
+  const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
   const elapsedRef = useRef<{ storyId: string; ms: number }>({ storyId: "", ms: 0 });
 
@@ -113,7 +115,7 @@ export function StoryViewerModal({
 
   // Smooth progress bar timer (fills 0% -> 100% over STORY_DURATION_MS)
   useEffect(() => {
-    if (!activeTray || !activeStory || paused) return;
+    if (!activeTray || !activeStory || paused || ownerMenuOpen) return;
 
     const storyId = activeStory.id;
     if (elapsedRef.current.storyId !== storyId) {
@@ -141,7 +143,7 @@ export function StoryViewerModal({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [activeTray, activeStory, paused, advanceNext]);
+  }, [activeTray, activeStory, paused, ownerMenuOpen, advanceNext]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -304,34 +306,53 @@ export function StoryViewerModal({
               </div>
             </Link>
 
-            <div className="flex shrink-0 items-center gap-1">
-              {activeStory.isOwner && onAddAnother && (
-                <button
-                  type="button"
-                  aria-label="Add another story"
-                  onClick={() => {
-                    onClose();
-                    onAddAnother();
-                  }}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              )}
+            <div className="relative flex shrink-0 items-center gap-1">
               {activeStory.isOwner && (
-                <button
-                  type="button"
-                  aria-label="Delete story"
-                  disabled={deleteStoryMutation.isPending}
-                  onClick={() => deleteStoryMutation.mutate(activeStory.id)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/85 text-white hover:bg-rose-600 disabled:opacity-50"
-                >
-                  {deleteStoryMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-4 w-4" />
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-label="Story options"
+                    aria-expanded={ownerMenuOpen}
+                    onClick={() => setOwnerMenuOpen((v) => !v)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+                  {ownerMenuOpen && (
+                    <div className="absolute right-0 top-10 z-30 min-w-[155px] rounded-2xl border border-white/15 bg-zinc-900/95 p-1.5 text-white shadow-2xl backdrop-blur-md">
+                      {onAddAnother && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOwnerMenuOpen(false);
+                            onClose();
+                            onAddAnother();
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-white hover:bg-white/10"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add story
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={deleteStoryMutation.isPending}
+                        onClick={() => {
+                          setOwnerMenuOpen(false);
+                          deleteStoryMutation.mutate(activeStory.id);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-400 hover:bg-rose-500/15 disabled:opacity-50"
+                      >
+                        {deleteStoryMutation.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                        Delete story
+                      </button>
+                    </div>
                   )}
-                </button>
+                </div>
               )}
               <button
                 type="button"

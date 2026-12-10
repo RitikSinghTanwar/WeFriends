@@ -2,6 +2,7 @@ package com.nearmefriends.api.chat;
 
 import com.nearmefriends.api.chat.ChatDtos.CallSignalRequest;
 import com.nearmefriends.api.chat.ChatDtos.ConversationSummary;
+import com.nearmefriends.api.chat.ChatDtos.CreateGroupConversationRequest;
 import com.nearmefriends.api.chat.ChatDtos.IceServerConfig;
 import com.nearmefriends.api.chat.ChatDtos.IceServersResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
@@ -69,6 +70,15 @@ public class ChatController {
         @Valid @RequestBody StartConversationRequest request
     ) {
         return chatService.startOrGetDirectConversation(principal.userId(), request.targetUserId());
+    }
+
+    @PostMapping("/groups")
+    public ResponseEntity<ConversationSummary> createGroupConversation(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @Valid @RequestBody CreateGroupConversationRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(chatService.createGroupConversation(principal.userId(), request));
     }
 
     @GetMapping("/{conversationId}/messages")

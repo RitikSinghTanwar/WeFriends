@@ -45,7 +45,10 @@ import {
 } from "@/hooks/use-foreground-location";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { startOrGetConversation } from "@/services/chat";
+import {
+  startOrGetConversation,
+  upsertConversationInCache,
+} from "@/services/chat";
 import {
   fetchNearbyCards,
   fetchNearbyMap,
@@ -194,6 +197,7 @@ export default function DiscoverPage() {
         queryClient.invalidateQueries({ queryKey: ["friends"] }),
         queryClient.invalidateQueries({ queryKey: ["nearby-cards"] }),
         queryClient.invalidateQueries({ queryKey: ["relationship-status"] }),
+        queryClient.invalidateQueries({ queryKey: ["conversations"] }),
       ]);
       pushToast({
         title:
@@ -321,6 +325,7 @@ export default function DiscoverPage() {
     mutationFn: (person: { userId: string; displayName: string }) =>
       startOrGetConversation(person.userId),
     onSuccess: (conv) => {
+      upsertConversationInCache(queryClient, conv);
       router.push(`/chats?conversationId=${conv.id}`);
     },
     onError: (err) => {

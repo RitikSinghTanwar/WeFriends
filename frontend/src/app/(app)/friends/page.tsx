@@ -41,7 +41,10 @@ import {
   sendFriendRequest,
   type FriendSummaryDto,
 } from "@/services/friendship";
-import { startOrGetConversation } from "@/services/chat";
+import {
+  startOrGetConversation,
+  upsertConversationInCache,
+} from "@/services/chat";
 import { useUiStore } from "@/store/ui-store";
 
 type FriendsTab = "friends" | "discover" | "received" | "sent";
@@ -114,6 +117,7 @@ function FriendsContent() {
       queryClient.invalidateQueries({ queryKey: ["relationship-status"] }),
       queryClient.invalidateQueries({ queryKey: ["public-profile"] }),
       queryClient.invalidateQueries({ queryKey: ["nearby-cards"] }),
+      queryClient.invalidateQueries({ queryKey: ["conversations"] }),
     ]);
   };
 
@@ -211,6 +215,7 @@ function FriendsContent() {
   const messageMutation = useMutation({
     mutationFn: startOrGetConversation,
     onSuccess: (conv) => {
+      upsertConversationInCache(queryClient, conv);
       router.push(`/chats?conversationId=${conv.id}`);
     },
     onError: (err) => {

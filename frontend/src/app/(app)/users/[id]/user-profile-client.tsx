@@ -41,7 +41,10 @@ import {
   sendFriendRequest,
 } from "@/services/friendship";
 import { fetchUserPosts } from "@/services/feed";
-import { startOrGetConversation } from "@/services/chat";
+import {
+  startOrGetConversation,
+  upsertConversationInCache,
+} from "@/services/chat";
 import { fetchPublicProfile } from "@/services/profile";
 import { blockUser } from "@/services/safety";
 import { useUiStore } from "@/store/ui-store";
@@ -108,6 +111,7 @@ export function UserProfileClient() {
       queryClient.invalidateQueries({ queryKey: ["friend-requests-received"] }),
       queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] }),
       queryClient.invalidateQueries({ queryKey: ["nearby-cards"] }),
+      queryClient.invalidateQueries({ queryKey: ["conversations"] }),
     ]);
   };
 
@@ -190,6 +194,7 @@ export function UserProfileClient() {
   const messageMutation = useMutation({
     mutationFn: () => startOrGetConversation(userId),
     onSuccess: (conv) => {
+      upsertConversationInCache(queryClient, conv);
       router.push(`/chats?conversationId=${conv.id}`);
     },
     onError: (err) => {

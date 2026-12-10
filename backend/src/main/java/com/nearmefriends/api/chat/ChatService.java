@@ -1340,16 +1340,19 @@ public class ChatService {
             : MessagePolicy.FRIENDS_ONLY;
 
         if (friends) {
-            if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED) {
+            if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED
+                || conversation.getRequestedByUserId() != null) {
                 conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
                 conversation.setRequestedByUserId(null);
+                conversationRepository.save(conversation);
             }
         } else if (peerPolicy == MessagePolicy.FRIENDS_ONLY) {
             if (conversation.getRequestStatus() == ConversationRequestStatus.REJECTED) {
                 throw new ForbiddenException("Your message request was declined");
             }
             if (conversation.getRequestStatus() == ConversationRequestStatus.ACCEPTED
-                && conversation.getRequestedByUserId() == null) {
+                && conversation.getRequestedByUserId() == null
+                && conversation.getLastMessageAt() == null) {
                 conversation.setRequestStatus(ConversationRequestStatus.PENDING);
                 conversation.setRequestedByUserId(actorId);
             }

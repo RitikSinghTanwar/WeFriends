@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api-client";
 
@@ -295,6 +296,26 @@ export async function startOrGetConversation(
     body: JSON.stringify({ targetUserId }),
   });
   return conversationSummarySchema.parse(data);
+}
+
+export function upsertConversationInCache(
+  queryClient: QueryClient,
+  conversation: ConversationSummaryDto
+): void {
+  queryClient.setQueryData<ConversationSummaryDto[]>(
+    ["conversations"],
+    (prev) => {
+      if (!prev) return [conversation];
+      const exists = prev.some((item) => item.id === conversation.id);
+      if (exists) {
+        return prev.map((item) =>
+          item.id === conversation.id ? conversation : item
+        );
+      }
+      return [conversation, ...prev];
+    }
+  );
+  void queryClient.invalidateQueries({ queryKey: ["conversations"] });
 }
 
 export async function createGroupConversation(payload: {

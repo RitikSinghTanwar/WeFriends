@@ -57,6 +57,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -730,8 +731,19 @@ function ChatsWorkspace() {
   const { data: currentUser, isLoading: authLoading } = useCurrentUser();
   const isAuthenticated = Boolean(currentUser);
 
-  const [selectedConvId, setSelectedConvId] = useState<string | null>(
-    initialConversationId
+  const [manualSelection, setManualSelection] = useState<{
+    baseParam: string | null;
+    convId: string | null;
+  } | null>(null);
+  const selectedConvId =
+    manualSelection && manualSelection.baseParam === initialConversationId
+      ? manualSelection.convId
+      : initialConversationId;
+  const setSelectedConvId = useCallback(
+    (convId: string | null) => {
+      setManualSelection({ baseParam: initialConversationId, convId });
+    },
+    [initialConversationId]
   );
   const [inboxTab, setInboxTab] = useState<"chats" | "requests">("chats");
   const [searchQuery, setSearchQuery] = useState("");
@@ -788,6 +800,14 @@ function ChatsWorkspace() {
 
   const closingThreadManuallyRef = useRef(false);
 
+  const handlePopStateCallback = useCallback(() => {
+    setSelectedConvId(null);
+    setReplyingTo(null);
+    setShowScrollToBottom(false);
+    isNearBottomRef.current = true;
+    prependAnchorRef.current = null;
+  }, [setSelectedConvId]);
+
   // Intercept browser back-swipe on mobile: when a thread is open, close it cleanly without leaving orphan entries
   useEffect(() => {
     if (!effectiveSelectedId || typeof window === "undefined") return;
@@ -799,11 +819,7 @@ function ChatsWorkspace() {
     const handlePopState = (e: PopStateEvent) => {
       if (!e.state?.chatThread) {
         poppedByBrowser = true;
-        setSelectedConvId(null);
-        setReplyingTo(null);
-        setShowScrollToBottom(false);
-        isNearBottomRef.current = true;
-        prependAnchorRef.current = null;
+        handlePopStateCallback();
       }
     };
 
@@ -819,7 +835,7 @@ function ChatsWorkspace() {
         window.history.back();
       }
     };
-  }, [effectiveSelectedId]);
+  }, [effectiveSelectedId, handlePopStateCallback]);
 
   useEffect(() => {
     const expiryTimers = typingExpiryTimersRef.current;
@@ -841,7 +857,7 @@ function ChatsWorkspace() {
     if (convId === null && searchParams.get("conversationId")) {
       router.replace("/chats");
     }
-  }, [router, searchParams]);
+  }, [router, searchParams, setSelectedConvId]);
 
   const conversationsQuery = useQuery({
     queryKey: ["conversations"],
@@ -855,7 +871,7 @@ function ChatsWorkspace() {
     const list = conversationsQuery.data ?? [];
     if (!list.length) return null;
     if (effectiveSelectedId) {
-      return list.find((c) => c.id === effectiveSelectedId) ?? list[0];
+      return list.find((c) => c.id === effectiveSelectedId) ?? null;
     }
     return null;
   }, [conversationsQuery.data, effectiveSelectedId]);
@@ -1632,22 +1648,26 @@ function ChatsWorkspace() {
   const incomingRequests = useMemo(() => {
     return (conversationsQuery.data ?? []).filter(
       (c) =>
+        c.type !== "GROUP" &&
+        !friendIds.has(c.peer.userId) &&
         c.requestStatus === "PENDING" &&
         Boolean(c.requestedByUserId) &&
         c.requestedByUserId !== currentUser?.id
     );
-  }, [conversationsQuery.data, currentUser?.id]);
+  }, [conversationsQuery.data, currentUser?.id, friendIds]);
 
   const primaryConversations = useMemo(() => {
     return (conversationsQuery.data ?? []).filter(
       (c) =>
         !(
+          c.type !== "GROUP" &&
+          !friendIds.has(c.peer.userId) &&
           c.requestStatus === "PENDING" &&
           Boolean(c.requestedByUserId) &&
           c.requestedByUserId !== currentUser?.id
         )
     );
-  }, [conversationsQuery.data, currentUser?.id]);
+  }, [conversationsQuery.data, currentUser?.id, friendIds]);
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1662,7 +1682,14 @@ function ChatsWorkspace() {
     );
   }, [inboxTab, incomingRequests, primaryConversations, searchQuery]);
 
-  const activeRequestStatus = activeConversation?.requestStatus ?? "ACCEPTED";
+  const isPeerFriend = Boolean(
+    activeConversation &&
+      activeConversation.type !== "GROUP" &&
+      friendIds.has(activeConversation.peer.userId)
+  );
+  const activeRequestStatus = isPeerFriend
+    ? "ACCEPTED"
+    : (activeConversation?.requestStatus ?? "ACCEPTED");
   const isIncomingPendingRequest =
     activeRequestStatus === "PENDING" &&
     Boolean(activeConversation?.requestedByUserId) &&
@@ -2071,13 +2098,20 @@ function ChatsWorkspace() {
           )}
         >
           {!activeConversation ? (
-            <div className="flex flex-1 items-center justify-center p-6">
-              <EmptyState
-                icon={MessageCircle}
-                title="Select a conversation"
-                description="Choose an existing conversation on the left or click New Chat to message a friend."
-              />
-            </div>
+            effectiveSelectedId &&
+            (conversationsQuery.isLoading || conversationsQuery.isFetching) ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <DoodleLoader label="Opening chat..." />
+              </div>
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <EmptyState
+                  icon={MessageCircle}
+                  title="Select a conversation"
+                  description="Choose an existing conversation on the left or click New Chat to message a friend."
+                />
+              </div>
+            )
           ) : (
             <>
               {/* Thread Header — sticky so keyboard never pushes it off screen */}

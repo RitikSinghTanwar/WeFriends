@@ -58,7 +58,41 @@ public final class LocationDtos {
     public record LocationUpdateResponse(
         boolean active,
         Instant updatedAt,
-        Instant expiresAt
+        Instant expiresAt,
+        boolean inDeadZone,
+        String deadZoneLabel
+    ) {
+        public LocationUpdateResponse(boolean active, Instant updatedAt, Instant expiresAt) {
+            this(active, updatedAt, expiresAt, false, null);
+        }
+    }
+
+    public record CreateDeadZoneRequest(
+        @jakarta.validation.constraints.NotBlank(message = "Zone label is required")
+        @jakarta.validation.constraints.Size(min = 1, max = 60, message = "Zone label must be 1 to 60 characters")
+        String label,
+        @NotNull(message = "Latitude is required")
+        @DecimalMin(value = "-90.0", message = "Latitude must be >= -90")
+        @DecimalMax(value = "90.0", message = "Latitude must be <= 90")
+        Double latitude,
+        @NotNull(message = "Longitude is required")
+        @DecimalMin(value = "-180.0", message = "Longitude must be >= -180")
+        @DecimalMax(value = "180.0", message = "Longitude must be <= 180")
+        Double longitude,
+        @Min(value = 100, message = "Radius must be at least 100m")
+        @Max(value = 2000, message = "Radius cannot exceed 2000m")
+        Integer radiusMeters
+    ) {
+    }
+
+    public record DeadZoneView(
+        java.util.UUID id,
+        String label,
+        double latitude,
+        double longitude,
+        int radiusMeters,
+        boolean enabled,
+        Instant createdAt
     ) {
     }
 }

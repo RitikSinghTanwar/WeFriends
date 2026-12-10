@@ -79,5 +79,27 @@ class LocationServiceTest {
         assertFalse(res.sharingEnabled());
         verify(locationRepository).deleteByUserId(userId);
     }
+
+    @Test
+    void suppressesLocationInsideDeadZoneAndDeletesActiveCoordinates() {
+        UUID userId = UUID.randomUUID();
+        LocationDeadZoneRepository deadZoneRepo = org.mockito.Mockito.mock(LocationDeadZoneRepository.class);
+        LocationService serviceWithZones = new LocationService(preferenceRepository, locationRepository, deadZoneRepo);
+
+        LocationSharingPreference pref = new LocationSharingPreference();
+        pref.setUserId(userId);
+        pref.setSharingEnabled(true);
+        pref.setTtlMinutes(60);
+
+        when(preferenceRepository.findById(userId)).thenReturn(Optional.of(pref));
+        when(deadZoneRepo.findMatchingEnabledZoneLabel(userId, 12.9716, 77.5946))
+            .thenReturn(Optional.of("Home"));
+
+        var res = serviceWithZones.updateMyLocation(userId, new UpdateLocationRequest(12.9716, 77.5946, 20));
+        assertFalse(res.active());
+        assertTrue(res.inDeadZone());
+        org.junit.jupiter.api.Assertions.assertEquals("Home", res.deadZoneLabel());
+        verify(locationRepository).deleteByUserId(userId);
+    }
 }
 

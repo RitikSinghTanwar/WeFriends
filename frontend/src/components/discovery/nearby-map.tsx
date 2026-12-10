@@ -11,6 +11,7 @@ import {
 import { dicebearUrl } from "@/lib/dicebear";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
 import type { NearbyMapMarkerDto } from "@/services/discovery";
+import type { ActivityPinDto } from "@/services/pins";
 import { type AppTheme, useUiStore } from "@/store/ui-store";
 
 const OSM_FALLBACK_STYLE: maplibregl.StyleSpecification = {
@@ -172,6 +173,57 @@ function createPersonPinElement(
   return btn;
 }
 
+function createActivityPinElement(
+  pin: ActivityPinDto,
+  isSelected: boolean,
+  theme: AppTheme
+): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `${pin.title} by ${pin.creatorDisplayName}`);
+  btn.className =
+    "group relative flex items-center cursor-pointer transition-transform duration-150 hover:scale-105 focus:outline-none";
+
+  const iconEmoji =
+    pin.category === "CHAI_COFFEE"
+      ? "☕"
+      : pin.category === "SPORTS"
+        ? "🏸"
+        : pin.category === "COWORK"
+          ? "💻"
+          : pin.category === "FOOD"
+            ? "🍽️"
+            : "📍";
+
+  const badgeTone = isSelected
+    ? "bg-[#7c5dfa] text-white border-[#a78bfa] ring-2 ring-[#7c5dfa]/45"
+    : theme === "dark"
+      ? "bg-[#18181f]/95 text-[#fafafa] border-[#383846] ring-1 ring-amber-400/50"
+      : "bg-white/95 text-[#111111] border-[#e2e4ea] ring-1 ring-amber-500/45";
+
+  const remainingMin = Math.max(
+    1,
+    Math.round((new Date(pin.expiresAt).getTime() - Date.now()) / 60000)
+  );
+  const timeChip =
+    remainingMin >= 60
+      ? `${Math.floor(remainingMin / 60)}h`
+      : `${remainingMin}m`;
+
+  btn.innerHTML = `
+    <div class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold shadow-lg backdrop-blur-md ${badgeTone}">
+      <span class="relative flex h-2 w-2">
+        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+        <span class="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+      </span>
+      <span>${iconEmoji}</span>
+      <span class="max-w-[110px] truncate">${escapeHtml(pin.title)}</span>
+      <span class="opacity-70 tabular-nums">${timeChip}</span>
+    </div>
+  `;
+  return btn;
+}
+
 function createClusterPinElement(count: number, theme: AppTheme): HTMLButtonElement {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -276,6 +328,9 @@ export function NearbyMap({
   markers,
   selectedMarkerId,
   focusMarker,
+  activityPins = [],
+  selectedPinId,
+  onSelectPin,
   onSelectMarker,
   onLocateMe,
   isLocating = false,
@@ -287,6 +342,9 @@ export function NearbyMap({
   markers: NearbyMapMarkerDto[];
   selectedMarkerId?: string | null;
   focusMarker?: NearbyMapMarkerDto | null;
+  activityPins?: ActivityPinDto[];
+  selectedPinId?: string | null;
+  onSelectPin?: (pin: ActivityPinDto) => void;
   onSelectMarker: (marker: NearbyMapMarkerDto) => void;
   onLocateMe?: () => void;
   isLocating?: boolean;
@@ -296,9 +354,13 @@ export function NearbyMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const centerMarkerRef = useRef<maplibregl.Marker | null>(null);
   const domMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const pinMarkersRef = useRef<maplibregl.Marker[]>([]);
   const markersRef = useRef<NearbyMapMarkerDto[]>(markers);
+  const activityPinsRef = useRef<ActivityPinDto[]>(activityPins);
   const selectedIdRef = useRef<string | null | undefined>(selectedMarkerId);
+  const selectedPinIdRef = useRef<string | null | undefined>(selectedPinId);
   const onSelectRef = useRef(onSelectMarker);
+  const onSelectPinRef = useRef(onSelectPin);
   const centerRef = useRef({ lat: centerLatitude, lng: centerLongitude, radiusKm });
   const storeTheme = useUiStore((state) => state.theme);
   const resolvedTheme: AppTheme =
@@ -359,14 +421,45 @@ export function NearbyMap({
         domMarkersRef.current.push(glMarker);
       }
     }
+
+    for (const oldPin of pinMarkersRef.current) {
+      oldPin.remove();
+    }
+    pinMarkersRef.current = [];
+    for (const pin of activityPinsRef.current) {
+      const isSelected = selectedPinIdRef.current === pin.id;
+      const el = createActivityPinElement(pin, isSelected, themeRef.current);
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onSelectPinRef.current?.(pin);
+      });
+      const glPin = new maplibregl.Marker({
+        element: el,
+        anchor: "center",
+      })
+        .setLngLat([pin.approximateLongitude, pin.approximateLatitude])
+        .addTo(map);
+      pinMarkersRef.current.push(glPin);
+    }
   }, []);
 
   useEffect(() => {
     markersRef.current = markers;
+    activityPinsRef.current = activityPins;
     selectedIdRef.current = selectedMarkerId;
+    selectedPinIdRef.current = selectedPinId;
     onSelectRef.current = onSelectMarker;
+    onSelectPinRef.current = onSelectPin;
     renderDomPins();
-  }, [markers, selectedMarkerId, onSelectMarker, renderDomPins]);
+  }, [
+    markers,
+    activityPins,
+    selectedMarkerId,
+    selectedPinId,
+    onSelectMarker,
+    onSelectPin,
+    renderDomPins,
+  ]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -432,6 +525,33 @@ export function NearbyMap({
             "line-width": 1.8,
             "line-dasharray": [3, 3],
             "line-opacity": isDark ? 0.8 : 0.72,
+          },
+        });
+      }
+
+      if (!map.getSource("fuzzy-zone-ring")) {
+        map.addSource("fuzzy-zone-ring", {
+          type: "geojson",
+          data: createEmptyGeoCollection(),
+        });
+        map.addLayer({
+          id: "fuzzy-zone-fill",
+          type: "fill",
+          source: "fuzzy-zone-ring",
+          paint: {
+            "fill-color": "#10b981",
+            "fill-opacity": isDark ? 0.14 : 0.1,
+          },
+        });
+        map.addLayer({
+          id: "fuzzy-zone-outline",
+          type: "line",
+          source: "fuzzy-zone-ring",
+          paint: {
+            "line-color": "#10b981",
+            "line-width": 1.5,
+            "line-dasharray": [2, 2],
+            "line-opacity": 0.75,
           },
         });
       }
@@ -515,6 +635,10 @@ export function NearbyMap({
         m.remove();
       }
       domMarkersRef.current = [];
+      for (const p of pinMarkersRef.current) {
+        p.remove();
+      }
+      pinMarkersRef.current = [];
       centerMarker.remove();
       centerMarkerRef.current = null;
       map.remove();
@@ -523,6 +647,26 @@ export function NearbyMap({
     // Intentionally mounted once for smooth zero-flicker pan/zoom updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderDomPins]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource("fuzzy-zone-ring") as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (!source) return;
+    const selectedPerson = markers.find((m) => m.userId === selectedMarkerId);
+    const selectedPin = activityPins.find((p) => p.id === selectedPinId);
+    const targetLat =
+      selectedPin?.approximateLatitude ?? selectedPerson?.approximateLatitude;
+    const targetLng =
+      selectedPin?.approximateLongitude ?? selectedPerson?.approximateLongitude;
+    source.setData(
+      targetLat != null && targetLng != null
+        ? createGeoCircle(targetLat, targetLng, 0.5)
+        : createEmptyGeoCollection()
+    );
+  }, [markers, activityPins, selectedMarkerId, selectedPinId]);
 
   useEffect(() => {
     const map = mapRef.current;

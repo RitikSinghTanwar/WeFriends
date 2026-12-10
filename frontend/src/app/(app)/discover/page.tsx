@@ -14,12 +14,19 @@ import {
   Map as MapIcon,
   MapPin,
   Menu,
+  PenTool,
+  Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   UserPlus,
+  Users,
   X,
 } from "lucide-react";
 import { DoodleLoader } from "@/components/ui/doodle-loader";
+import { DropPinModal } from "@/components/discovery/drop-pin-modal";
+import { DoodleCanvasModal } from "@/components/doodle/doodle-canvas-modal";
 
 const NearbyMap = dynamic(
   () => import("@/components/discovery/nearby-map").then((mod) => mod.NearbyMap),
@@ -46,9 +53,19 @@ import {
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
+  fetchConversations,
+  sendDoodleMessage,
   startOrGetConversation,
   upsertConversationInCache,
 } from "@/services/chat";
+import {
+  createActivityPin,
+  deleteActivityPin,
+  fetchNearbyActivityPins,
+  joinActivityPin,
+  type ActivityPinDto,
+  type PinCategory,
+} from "@/services/pins";
 import {
   fetchNearbyCards,
   fetchNearbyMap,
@@ -113,6 +130,12 @@ export default function DiscoverPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<NearbyMapMarkerDto | null>(null);
+  const [selectedPin, setSelectedPin] = useState<ActivityPinDto | null>(null);
+  const [dropPinModalOpen, setDropPinModalOpen] = useState(false);
+  const [doodleTarget, setDoodleTarget] = useState<{
+    userId: string;
+    displayName: string;
+  } | null>(null);
   const [focusMarker, setFocusMarker] = useState<NearbyMapMarkerDto | null>(null);
   const [cardDismissed, setCardDismissed] = useState(false);
   const pendingFocusUserIdRef = useRef<string | null>(null);
@@ -264,6 +287,133 @@ export default function DiscoverPage() {
       discoveryView === "map" &&
       debouncedQuery.trim().length > 0,
     retry: false,
+  });
+
+  const activityPinsQuery = useQuery({
+    queryKey: ["activity-pins", debouncedRadius],
+    queryFn: () => fetchNearbyActivityPins(debouncedRadius),
+    enabled: isAuthenticated && discoveryView === "map",
+    retry: false,
+  });
+
+  const dropPinMutation = useMutation({
+    mutationFn: async (payload: {
+      title: string;
+      category: PinCategory;
+      areaLabel?: string;
+      durationMinutes: number;
+      maxParticipants: number;
+    }) => {
+      const center = await new Promise<{ latitude: number; longitude: number }>(
+        (resolve) => {
+          if (
+            typeof navigator !== "undefined" &&
+            "geolocation" in navigator &&
+            typeof window !== "undefined" &&
+            window.isSecureContext
+          ) {
+            navigator.geolocation.getCurrentPosition(
+              (pos) =>
+                resolve({
+                  latitude: pos.coords.latitude,
+                  longitude: pos.coords.longitude,
+                }),
+              () => resolve({ latitude: mapCenterLat, longitude: mapCenterLng }),
+              { timeout: 4500 }
+            );
+          } else {
+            resolve({ latitude: mapCenterLat, longitude: mapCenterLng });
+          }
+        }
+      );
+      return createActivityPin({
+        ...payload,
+        latitude: center.latitude,
+        longitude: center.longitude,
+      });
+    },
+    onSuccess: async (pin) => {
+      setDropPinModalOpen(false);
+      setSelectedPin(pin);
+      setCardDismissed(true);
+      await queryClient.invalidateQueries({ queryKey: ["activity-pins"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      pushToast({
+        title: "Activity Pin is live!",
+        description: "People nearby can tap I'm in to join your mini thread.",
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not drop pin",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const joinPinMutation = useMutation({
+    mutationFn: (pin: ActivityPinDto) => joinActivityPin(pin.id),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ["activity-pins"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      if (res.conversationId) {
+        const list = await fetchConversations().catch(() => []);
+        const matched = list.find((c) => c.id === res.conversationId);
+        if (matched) upsertConversationInCache(queryClient, matched);
+        router.push(`/chats?conversationId=${res.conversationId}`);
+      } else {
+        pushToast({ title: "You're in!" });
+      }
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not join activity",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const deletePinMutation = useMutation({
+    mutationFn: deleteActivityPin,
+    onSuccess: async () => {
+      setSelectedPin(null);
+      await queryClient.invalidateQueries({ queryKey: ["activity-pins"] });
+      pushToast({ title: "Activity Pin ended", variant: "info" });
+    },
+  });
+
+  const sendDoodleIcebreakerMutation = useMutation({
+    mutationFn: async ({
+      targetUserId,
+      doodlePayload,
+    }: {
+      targetUserId: string;
+      displayName: string;
+      doodlePayload: string;
+    }) => {
+      const conv = await startOrGetConversation(targetUserId);
+      upsertConversationInCache(queryClient, conv);
+      await sendDoodleMessage(conv.id, doodlePayload);
+      return conv;
+    },
+    onSuccess: (conv, vars) => {
+      setDoodleTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      pushToast({
+        title: `Sent a Doodle to ${vars.displayName}!`,
+        description: "Tap to open chat.",
+        href: `/chats?conversationId=${conv.id}`,
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not send Doodle",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
   });
 
   useEffect(() => {
@@ -654,6 +804,11 @@ export default function DiscoverPage() {
 
   if (discoveryView === "map") {
     const isLocationOn = canQueryLiveDiscovery || !isAuthenticated;
+    const activePins = activityPinsQuery.data ?? [];
+    const activePinCard = selectedPin
+      ? (activePins.find((p) => p.id === selectedPin.id) ?? selectedPin)
+      : null;
+
     return (
       <div className="absolute inset-0 h-full w-full overflow-hidden">
         <NearbyMap
@@ -661,9 +816,16 @@ export default function DiscoverPage() {
           centerLongitude={mapCenterLng}
           radiusKm={radiusKm}
           markers={activeMarkers}
-          selectedMarkerId={displayedMarker?.userId ?? null}
+          selectedMarkerId={activePinCard ? null : (displayedMarker?.userId ?? null)}
           focusMarker={focusMarker}
+          activityPins={activePins}
+          selectedPinId={activePinCard?.id ?? null}
+          onSelectPin={(pin) => {
+            setSelectedPin(pin);
+            setCardDismissed(true);
+          }}
           onSelectMarker={(marker) => {
+            setSelectedPin(null);
             setCardDismissed(false);
             setSelectedMarker(marker);
             setFocusMarker(marker);
@@ -828,8 +990,106 @@ export default function DiscoverPage() {
           </div>
         )}
 
+        {/* Floating Drop "Right Now" Activity Pin button */}
+        <div className="pointer-events-auto absolute bottom-64 right-3 z-20 sm:bottom-64 sm:right-5">
+          <button
+            type="button"
+            onClick={() => {
+              if (!isAuthenticated) {
+                pushToast({
+                  title: "Sign in to drop an Activity Pin",
+                  variant: "info",
+                });
+                return;
+              }
+              setDropPinModalOpen(true);
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-foreground)] shadow-xl transition hover:bg-[var(--primary-hover)] active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Drop Pin</span>
+          </button>
+        </div>
+
+        {/* Selected Expiring Activity Pin Card */}
+        {activePinCard && (
+          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-88">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl backdrop-blur-md">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar
+                    src={activePinCard.creatorAvatarUrl}
+                    name={activePinCard.creatorDisplayName}
+                    gender={activePinCard.creatorGender}
+                    className="h-10 w-10 shrink-0 text-xs"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[var(--foreground)]">
+                      {activePinCard.title}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                      {activePinCard.creatorDisplayName} · {activePinCard.distanceLabel}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPin(null)}
+                  aria-label="Close activity pin"
+                  className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 font-medium text-[var(--foreground)]">
+                    <Users className="h-3 w-3 text-[var(--primary)]" />
+                    {activePinCard.participantCount}/{activePinCard.maxParticipants}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                    <ShieldCheck className="h-3 w-3" />
+                    ~500m zone
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {activePinCard.mine && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={deletePinMutation.isPending}
+                      onClick={() => deletePinMutation.mutate(activePinCard.id)}
+                      className="text-rose-500 hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={joinPinMutation.isPending}
+                    onClick={() => {
+                      if (activePinCard.joinedByViewer && activePinCard.conversationId) {
+                        router.push(`/chats?conversationId=${activePinCard.conversationId}`);
+                        return;
+                      }
+                      joinPinMutation.mutate(activePinCard);
+                    }}
+                    className="rounded-full px-4"
+                  >
+                    {activePinCard.joinedByViewer ? "Open Thread" : "I'm in"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Authenticated but Location Off Prompt Pill (hidden in All over mode) */}
-        {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && (
+        {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && !activePinCard && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-80">
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
               <div className="min-w-0">
@@ -868,7 +1128,7 @@ export default function DiscoverPage() {
         )}
 
         {/* Bottom-Left Selected User Card matching reference UI */}
-        {displayedMarker && (!isAuthenticated || canLoadDiscoveryData) && (
+        {displayedMarker && !activePinCard && (!isAuthenticated || canLoadDiscoveryData) && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-80">
             {(() => {
               const connect = renderConnectState(displayedMarker);
@@ -897,6 +1157,22 @@ export default function DiscoverPage() {
                     </Link>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      {isAuthenticated && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDoodleTarget({
+                              userId: displayedMarker.userId,
+                              displayName: displayedMarker.displayName,
+                            })
+                          }
+                          aria-label={`Send a Doodle to ${displayedMarker.displayName}`}
+                          title="Send a Doodle icebreaker"
+                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--primary)] transition hover:brightness-95 active:scale-95"
+                        >
+                          <PenTool className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <Button
                         type="button"
                         size="sm"
@@ -946,6 +1222,29 @@ export default function DiscoverPage() {
           interestOptions={allInterestOptions}
           discoveryView={discoveryView}
           setDiscoveryView={setDiscoveryView}
+        />
+
+        <DropPinModal
+          open={dropPinModalOpen}
+          defaultAreaLabel={myProfile?.areaLabel ?? myProfile?.city ?? currentUser?.city}
+          submitting={dropPinMutation.isPending}
+          onClose={() => setDropPinModalOpen(false)}
+          onSubmit={(payload) => dropPinMutation.mutate(payload)}
+        />
+
+        <DoodleCanvasModal
+          open={Boolean(doodleTarget)}
+          recipientName={doodleTarget?.displayName}
+          sending={sendDoodleIcebreakerMutation.isPending}
+          onClose={() => setDoodleTarget(null)}
+          onSend={(doodlePayload) => {
+            if (!doodleTarget) return;
+            sendDoodleIcebreakerMutation.mutate({
+              targetUserId: doodleTarget.userId,
+              displayName: doodleTarget.displayName,
+              doodlePayload,
+            });
+          }}
         />
       </div>
     );
@@ -1078,6 +1377,12 @@ export default function DiscoverPage() {
             }
             onConnect={(person) => connectMutation.mutate(person)}
             onMessage={(person) => messageUserMutation.mutate(person)}
+            onSendDoodle={(person) =>
+              setDoodleTarget({
+                userId: person.userId,
+                displayName: person.displayName,
+              })
+            }
             onReact={(person, reaction) =>
               reactionMutation.mutate({
                 targetUserId: person.userId,
@@ -1162,6 +1467,21 @@ export default function DiscoverPage() {
         interestOptions={allInterestOptions}
         discoveryView={discoveryView}
         setDiscoveryView={setDiscoveryView}
+      />
+
+      <DoodleCanvasModal
+        open={Boolean(doodleTarget)}
+        recipientName={doodleTarget?.displayName}
+        sending={sendDoodleIcebreakerMutation.isPending}
+        onClose={() => setDoodleTarget(null)}
+        onSend={(doodlePayload) => {
+          if (!doodleTarget) return;
+          sendDoodleIcebreakerMutation.mutate({
+            targetUserId: doodleTarget.userId,
+            displayName: doodleTarget.displayName,
+            doodlePayload,
+          });
+        }}
       />
     </div>
   );

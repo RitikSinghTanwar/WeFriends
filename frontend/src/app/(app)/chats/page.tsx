@@ -27,12 +27,14 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  PenTool,
   Phone,
   Plus,
   Reply,
   Search,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Sticker,
   Trash2,
@@ -48,9 +50,14 @@ import { LocationMessageCard } from "@/components/chats/location-message-card";
 import { PhotoSendModal } from "@/components/chats/photo-send-modal";
 import { PollComposerModal } from "@/components/chats/poll-composer-modal";
 import { PollMessageCard } from "@/components/chats/poll-message-card";
+import { SafeSpotModal } from "@/components/chats/safe-spot-modal";
 import { StickerMessage } from "@/components/chats/sticker-message";
 import { StickerPickerPanel } from "@/components/chats/sticker-picker";
 import { ViewOncePhotoModal } from "@/components/chats/view-once-photo-modal";
+import {
+  DoodleCanvasModal,
+  DoodleMessageCard,
+} from "@/components/doodle/doodle-canvas-modal";
 import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
@@ -74,6 +81,7 @@ import {
   deleteChatMessage,
   fetchConversationMessages,
   fetchConversations,
+  fetchSafeSpotSuggestions,
   markConversationRead,
   MAX_CHAT_ATTACHMENT_BYTES,
   MESSAGE_REACTION_EMOJIS,
@@ -81,6 +89,7 @@ import {
   rejectMessageRequest,
   sendChatAttachment,
   sendChatSticker,
+  sendDoodleMessage,
   sendRestMessage,
   sendTypingSignal,
   shareLiveLocation,
@@ -585,6 +594,26 @@ function ChatMessageBubble({
                     ))}
                 </div>
               </div>
+            ) : msg.messageType === "DOODLE" ? (
+              <div className="space-y-1.5">
+                <DoodleMessageCard payloadRaw={msg.body} isMine={isMine} />
+                <div
+                  className={cn(
+                    "flex items-center justify-end gap-1 whitespace-nowrap text-[10px] leading-none",
+                    isMine ? "opacity-75" : "text-[var(--muted-foreground)]"
+                  )}
+                >
+                  <span>{formatShortTime(msg.createdAt)}</span>
+                  {isMine &&
+                    (msg.status === "READ" ? (
+                      <CheckCheck className="h-3 w-3 opacity-90" />
+                    ) : msg.status === "DELIVERED" ? (
+                      <CheckCheck className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3" />
+                    ))}
+                </div>
+              </div>
             ) : msg.messageType === "POLL" && msg.poll ? (
               <div className="space-y-1.5">
                 <PollMessageCard
@@ -763,6 +792,8 @@ function ChatsWorkspace() {
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [doodleModalOpen, setDoodleModalOpen] = useState(false);
+  const [safeSpotModalOpen, setSafeSpotModalOpen] = useState(false);
   const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
   const [viewOnceViewer, setViewOnceViewer] = useState<{
     dataUrl: string;
@@ -1265,6 +1296,36 @@ function ChatsWorkspace() {
         variant: "warning",
       });
     },
+  });
+
+  const sendDoodleMutation = useMutation({
+    mutationFn: ({
+      convId,
+      doodlePayload,
+    }: {
+      convId: string;
+      doodlePayload: string;
+    }) => sendDoodleMessage(convId, doodlePayload),
+    onSuccess: (created) => {
+      justSentRef.current = true;
+      setDoodleModalOpen(false);
+      appendLiveMessage(created);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not send doodle",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const safeSpotsQuery = useQuery({
+    queryKey: ["safe-spots", activeId],
+    queryFn: () => fetchSafeSpotSuggestions(activeId!),
+    enabled: Boolean(activeId && safeSpotModalOpen),
+    retry: false,
   });
 
   const updateLocationMutation = useMutation({
@@ -2653,6 +2714,34 @@ function ChatsWorkspace() {
                               </span>
                               <span>Document</span>
                             </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                setDoodleModalOpen(true);
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-fuchsia-500/15 text-fuchsia-500">
+                                <PenTool className="h-5 w-5" />
+                              </span>
+                              <span>Doodle</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlusMenuOpen(false);
+                                setSafeSpotModalOpen(true);
+                              }}
+                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-500/15 text-teal-500">
+                                <ShieldCheck className="h-5 w-5" />
+                              </span>
+                              <span>Safe Spot</span>
+                            </button>
                           </div>
                         </>
                       )}
@@ -3050,6 +3139,47 @@ function ChatsWorkspace() {
                 payload,
               })
             }
+          />
+
+          <DoodleCanvasModal
+            open={doodleModalOpen}
+            recipientName={
+              activeConversation?.type === "GROUP"
+                ? activeConversation.title
+                : activeConversation?.peer.displayName
+            }
+            sending={sendDoodleMutation.isPending}
+            onClose={() => setDoodleModalOpen(false)}
+            onSend={(doodlePayload) =>
+              sendDoodleMutation.mutate({
+                convId: activeId,
+                doodlePayload,
+              })
+            }
+          />
+
+          <SafeSpotModal
+            open={safeSpotModalOpen}
+            loading={safeSpotsQuery.isLoading || safeSpotsQuery.isFetching}
+            sharing={shareLocationMutation.isPending}
+            data={safeSpotsQuery.data}
+            onClose={() => setSafeSpotModalOpen(false)}
+            onShareSpot={(spot) => {
+              shareLocationMutation.mutate(
+                {
+                  convId: activeId,
+                  payload: {
+                    latitude: spot.latitude,
+                    longitude: spot.longitude,
+                    label: `Safe Spot: ${spot.name}`,
+                    durationMinutes: 120,
+                  },
+                },
+                {
+                  onSuccess: () => setSafeSpotModalOpen(false),
+                }
+              );
+            }}
           />
         </>
       )}

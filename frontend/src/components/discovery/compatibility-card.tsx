@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Heart, MessageCircle, MoreHorizontal } from "lucide-react";
+import { ArrowRight, Heart, MessageCircle, MoreHorizontal, PenTool } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { resolveBackendMediaUrl } from "@/lib/api-client";
 import { dicebearUrl } from "@/lib/dicebear";
@@ -80,6 +80,7 @@ export function CompatibilityCard({
   messageBusy,
   onConnect,
   onMessage,
+  onSendDoodle,
   onReact,
 }: {
   person: CompatibilityCardPerson;
@@ -88,6 +89,7 @@ export function CompatibilityCard({
   messageBusy?: boolean;
   onConnect?: (person: CompatibilityCardPerson) => void;
   onMessage?: (person: CompatibilityCardPerson) => void;
+  onSendDoodle?: (person: CompatibilityCardPerson) => void;
   onReact?: (person: CompatibilityCardPerson, reaction: ProfileReactionType) => void;
 }) {
   const { compatibilityScore } = person;
@@ -243,6 +245,18 @@ export function CompatibilityCard({
           >
             <MessageCircle className="h-3.5 w-3.5" />
             <span>Message</span>
+          </button>
+        )}
+
+        {onSendDoodle && (
+          <button
+            type="button"
+            onClick={() => onSendDoodle(person)}
+            aria-label={`Send a Doodle to ${person.displayName}`}
+            title="Send a Doodle icebreaker"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--primary)] transition hover:bg-[var(--surface-muted)] active:scale-95"
+          >
+            <PenTool className="h-4 w-4" />
           </button>
         )}
       </div>

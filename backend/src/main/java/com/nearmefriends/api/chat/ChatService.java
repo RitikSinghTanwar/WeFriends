@@ -19,6 +19,7 @@ import com.nearmefriends.api.chat.ChatDtos.MessageView;
 import com.nearmefriends.api.chat.ChatDtos.PollOptionView;
 import com.nearmefriends.api.chat.ChatDtos.PollView;
 import com.nearmefriends.api.chat.ChatDtos.ReplyPreview;
+import com.nearmefriends.api.chat.ChatDtos.SendDoodleRequest;
 import com.nearmefriends.api.chat.ChatDtos.SendStickerRequest;
 import com.nearmefriends.api.chat.ChatDtos.ShareLocationRequest;
 import com.nearmefriends.api.chat.ChatDtos.StickerPayload;
@@ -1052,6 +1053,34 @@ public class ChatService {
     }
 
     @Transactional
+    public MessageView sendDoodle(UUID actorId, UUID conversationId, SendDoodleRequest request) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        enforceCanSendInConversation(actorId, conversationId, access);
+
+        String payload = request != null && request.doodlePayload() != null
+            ? request.doodlePayload().trim()
+            : "";
+        if (payload.isEmpty() || payload.length() > 65536 || !payload.startsWith("{")) {
+            throw new BadRequestException("Invalid doodle drawing payload");
+        }
+
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(conversationId);
+        message.setSenderId(actorId);
+        message.setMessageType(MessageType.DOODLE);
+        message.setBody(encryptText(payload));
+        message.setStatus(MessageStatus.SENT);
+
+        return persistAndBroadcastMessage(actorId, access, message, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public UUID resolvePeerIdForSafeSpots(UUID actorId, UUID conversationId) {
+        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
+        return access.peerId();
+    }
+
+    @Transactional
     public MessageView sendAttachment(
         UUID actorId,
         UUID conversationId,
@@ -1865,6 +1894,7 @@ public class ChatService {
             case IMAGE -> lastMessage.isViewOnce() ? "View-once photo" : "Photo";
             case DOCUMENT -> "Document: " + (lastMessage.getMediaName() != null ? lastMessage.getMediaName() : decryptText(lastMessage.getBody()));
             case LOCATION -> "Live location";
+            case DOODLE -> "Sent a doodle";
             case DELETED -> "Message deleted";
             default -> decryptText(lastMessage.getBody());
         };
@@ -2009,7 +2039,9 @@ public class ChatService {
             ? new ReplyPreview(
                 repliedMessage.getId(),
                 repliedMessage.getSenderId(),
-                truncate(decryptText(repliedMessage.getBody()), 140)
+                repliedMessage.getMessageType() == MessageType.DOODLE
+                    ? "Doodle sketch"
+                    : truncate(decryptText(repliedMessage.getBody()), 140)
             )
             : null;
 

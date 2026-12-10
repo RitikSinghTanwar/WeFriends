@@ -26,6 +26,7 @@ export interface CompatibilityCardsViewProps {
   messagePendingUserId?: string | null;
   onConnect?: (person: CompatibilityCardPerson) => void;
   onMessage?: (person: CompatibilityCardPerson) => void;
+  onSendDoodle?: (person: CompatibilityCardPerson) => void;
   onReact?: (
     person: CompatibilityCardPerson,
     reaction: ProfileReactionType
@@ -43,6 +44,7 @@ export function CompatibilityCardsView({
   messagePendingUserId,
   onConnect,
   onMessage,
+  onSendDoodle,
   onReact,
   isLoading = false,
 }: CompatibilityCardsViewProps) {
@@ -148,6 +150,7 @@ export function CompatibilityCardsView({
             messageBusy={messagePendingUserId === profile.userId}
             onConnect={onConnect}
             onMessage={onMessage}
+            onSendDoodle={onSendDoodle}
             onReact={onReact}
           />
         ))}

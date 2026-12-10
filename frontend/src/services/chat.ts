@@ -40,6 +40,7 @@ export const messageTypeSchema = z.enum([
   "IMAGE",
   "DOCUMENT",
   "LOCATION",
+  "DOODLE",
   "DELETED",
 ]);
 
@@ -715,4 +716,46 @@ export async function fetchCallIceServers(): Promise<RTCIceServer[]> {
     if (entry.credential) server.credential = entry.credential;
     return server;
   });
+}
+
+export const safeSpotSuggestionSchema = z.object({
+  name: z.string(),
+  category: z.string(),
+  latitude: z.number(),
+  longitude: z.number(),
+  addressLabel: z.string(),
+  distanceLabel: z.string(),
+});
+
+export const safeSpotsResponseSchema = z.object({
+  midpointLatitude: z.number(),
+  midpointLongitude: z.number(),
+  suggestions: z.array(safeSpotSuggestionSchema),
+});
+
+export type SafeSpotSuggestionDto = z.infer<typeof safeSpotSuggestionSchema>;
+export type SafeSpotsResponseDto = z.infer<typeof safeSpotsResponseSchema>;
+
+export async function sendDoodleMessage(
+  conversationId: string,
+  doodlePayload: string
+): Promise<MessageViewDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/doodles`,
+    {
+      method: "POST",
+      body: JSON.stringify({ doodlePayload }),
+    }
+  );
+  return messageViewSchema.parse(data);
+}
+
+export async function fetchSafeSpotSuggestions(
+  conversationId: string
+): Promise<SafeSpotsResponseDto> {
+  const data = await apiFetch<unknown>(
+    `/api/v1/conversations/${conversationId}/safe-spots`,
+    { method: "POST" }
+  );
+  return safeSpotsResponseSchema.parse(data);
 }

@@ -210,6 +210,30 @@ public final class ChatDtos {
     ) {
     }
 
+    public record SendDoodleRequest(
+        @NotBlank(message = "Doodle drawing cannot be empty")
+        @Size(max = 65536, message = "Doodle drawing payload is too large")
+        String doodlePayload
+    ) {
+    }
+
+    public record SafeSpotSuggestion(
+        String name,
+        String category,
+        double latitude,
+        double longitude,
+        String addressLabel,
+        String distanceLabel
+    ) {
+    }
+
+    public record SafeSpotsResponse(
+        double midpointLatitude,
+        double midpointLongitude,
+        List<SafeSpotSuggestion> suggestions
+    ) {
+    }
+
     public record LocationShareView(
         double latitude,
         double longitude,

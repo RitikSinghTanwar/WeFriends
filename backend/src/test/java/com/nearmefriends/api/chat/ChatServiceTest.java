@@ -972,6 +972,35 @@ class ChatServiceTest {
         assertEquals(ConversationRequestStatus.ACCEPTED, conv.getRequestStatus());
     }
 
+    @Test
+    void sendsEncryptedDoodleAndDecryptsOnView() {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID convId = UUID.randomUUID();
+
+        Conversation conv = new Conversation();
+        conv.setId(convId);
+        conv.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+
+        when(conversationRepository.findById(convId)).thenReturn(Optional.of(conv));
+        when(memberRepository.findByIdConversationId(convId))
+            .thenReturn(List.of(member(convId, alice), member(convId, bob)));
+        when(userRepository.findById(bob)).thenReturn(Optional.of(activeUser(bob, "Bob")));
+        when(relationshipAccessLookup.isBlockedEitherWay(alice, bob)).thenReturn(false);
+        when(relationshipAccessLookup.areFriends(alice, bob)).thenReturn(true);
+        when(messageRepository.save(any())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            m.setCreatedAt(Instant.now());
+            return m;
+        });
+
+        String jsonPayload = "{\"width\":260,\"height\":180,\"strokes\":[{\"color\":\"#7c5dfa\",\"size\":4,\"points\":[10,20,40,50]}]}";
+        var sent = chatService.sendDoodle(alice, convId, new com.nearmefriends.api.chat.ChatDtos.SendDoodleRequest(jsonPayload));
+        assertEquals(MessageType.DOODLE, sent.messageType());
+        assertEquals(jsonPayload, sent.body());
+    }
+
     private static ConversationMember member(UUID convId, UUID userId) {
         ConversationMember m = new ConversationMember();
         m.setId(new ConversationMemberId(convId, userId));

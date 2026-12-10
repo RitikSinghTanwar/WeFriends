@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Bell, Moon, ShieldAlert, ShieldCheck, Sun, Trash2, UserX } from "lucide-react";
+import { DeadZonesCard } from "@/components/settings/dead-zones-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -333,6 +334,8 @@ export default function SettingsPage() {
               </Button>
             </CardContent>
           </Card>
+
+          <DeadZonesCard enabled={Boolean(user)} />
 
           <Card>
             <CardHeader>

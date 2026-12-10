@@ -7,5 +7,6 @@ public enum MessageType {
     IMAGE,
     DOCUMENT,
     LOCATION,
+    DOODLE,
     DELETED
 }

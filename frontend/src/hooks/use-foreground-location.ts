@@ -71,11 +71,19 @@ export function useForegroundLocation(fallbackCity?: string | null) {
         accuracyMeters: 800,
       },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
           setGeoError(null);
-          pushToast({
-            title: "Approximate Location: On",
-          });
+          if (res.inDeadZone) {
+            pushToast({
+              title: `Hidden in Dead Zone${res.deadZoneLabel ? ` (${res.deadZoneLabel})` : ""}`,
+              description: "Your profile stays invisible while inside this saved private zone.",
+              variant: "info",
+            });
+          } else {
+            pushToast({
+              title: "Approximate Location: On",
+            });
+          }
         },
         onError: () => {
           setGeoError("Sign in to enable live location.");
@@ -109,10 +117,18 @@ export function useForegroundLocation(fallbackCity?: string | null) {
             accuracyMeters: Math.round(position.coords.accuracy),
           },
           {
-            onSuccess: () => {
-              pushToast({
-                title: "Approximate Location: On",
-              });
+            onSuccess: (res) => {
+              if (res.inDeadZone) {
+                pushToast({
+                  title: `Hidden in Dead Zone${res.deadZoneLabel ? ` (${res.deadZoneLabel})` : ""}`,
+                  description: "Your profile stays invisible while inside this saved private zone.",
+                  variant: "info",
+                });
+              } else {
+                pushToast({
+                  title: "Approximate Location: On",
+                });
+              }
             },
             onError: () => {
               setGeoError("Sign in to enable live location.");

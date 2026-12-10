@@ -78,7 +78,7 @@ public class ActivityPinRepository {
             .param("category", category)
             .param("lon", longitude)
             .param("lat", latitude)
-            .param("areaLabel", areaLabel)
+            .param("areaLabel", areaLabel, java.sql.Types.VARCHAR)
             .param("maxParticipants", maxParticipants)
             .param("expiresAt", java.sql.Timestamp.from(expiresAt))
             .query(UUID.class)
@@ -148,8 +148,8 @@ public class ActivityPinRepository {
         int limit
     ) {
         String distanceFilter = globalScope
-            ? ""
-            : "AND ST_DWithin(sp.location, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :radiusMeters)";
+            ? " "
+            : "\n  AND ST_DWithin(sp.location, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :radiusMeters)\n";
         String sql = """
             SELECT
                 sp.id,
@@ -185,10 +185,7 @@ public class ActivityPinRepository {
                   WHERE (ub.blocker_id = :viewerId AND ub.blocked_id = sp.creator_id)
                      OR (ub.blocker_id = sp.creator_id AND ub.blocked_id = :viewerId)
               )
-            """ + distanceFilter + """
-            ORDER BY sp.created_at DESC
-            LIMIT :limit
-            """;
+            """ + distanceFilter + "\nORDER BY sp.created_at DESC\nLIMIT :limit";
 
         return jdbcClient.sql(sql)
             .param("viewerId", viewerId)

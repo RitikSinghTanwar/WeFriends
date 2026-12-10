@@ -19,7 +19,6 @@ import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.location.LocationDeadZoneRepository;
 import com.nearmefriends.api.location.UserLocationRepository;
 import com.nearmefriends.api.pins.ActivityPinDtos.CreateActivityPinRequest;
-import com.nearmefriends.api.pins.ActivityPinDtos.PinCategory;
 import com.nearmefriends.api.pins.ActivityPinRepository.RawActivityPin;
 import com.nearmefriends.api.profile.RelationshipAccessLookup;
 import com.nearmefriends.api.storage.MediaStorageService;
@@ -82,7 +81,7 @@ class ActivityPinServiceTest {
             ForbiddenException.class,
             () -> pinService.createPin(
                 userId,
-                new CreateActivityPinRequest("Chai at Jubilee Hills", PinCategory.CHAI_COFFEE, 17.4326, 78.4071, "Jubilee Hills", 180, 5)
+                new CreateActivityPinRequest("Chai at Jubilee Hills", "CHAI_COFFEE", 17.4326, 78.4071, "Jubilee Hills", 180, 5)
             )
         );
     }
@@ -126,7 +125,7 @@ class ActivityPinServiceTest {
 
         var created = pinService.createPin(
             creatorId,
-            new CreateActivityPinRequest("Need 1 player for badminton at 6 PM", PinCategory.SPORTS, 17.4326, 78.4071, "Jubilee Hills", 180, 4)
+            new CreateActivityPinRequest("Need 1 player for badminton at 6 PM", "SPORTS", 17.4326, 78.4071, "Jubilee Hills", 180, 4)
         );
         assertEquals(convId, created.conversationId());
         assertEquals(1, created.participantCount());

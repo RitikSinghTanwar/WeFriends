@@ -15,7 +15,6 @@ import {
   MapPin,
   Menu,
   PenTool,
-  Plus,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -830,10 +829,16 @@ export default function DiscoverPage() {
             setSelectedMarker(marker);
             setFocusMarker(marker);
           }}
-          onLocateMe={
-            isAuthenticated ? shareCurrentForegroundLocation : undefined
-          }
-          isLocating={isUpdating}
+          onDropPin={() => {
+            if (!isAuthenticated) {
+              pushToast({
+                title: "Sign in to drop an Activity Pin",
+                variant: "info",
+              });
+              return;
+            }
+            setDropPinModalOpen(true);
+          }}
           fullScreen
         />
 
@@ -989,27 +994,6 @@ export default function DiscoverPage() {
             {geoError}
           </div>
         )}
-
-        {/* Floating Drop "Right Now" Activity Pin button */}
-        <div className="pointer-events-auto absolute bottom-64 right-3 z-20 sm:bottom-64 sm:right-5">
-          <button
-            type="button"
-            onClick={() => {
-              if (!isAuthenticated) {
-                pushToast({
-                  title: "Sign in to drop an Activity Pin",
-                  variant: "info",
-                });
-                return;
-              }
-              setDropPinModalOpen(true);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-foreground)] shadow-xl transition hover:bg-[var(--primary-hover)] active:scale-95"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Drop Pin</span>
-          </button>
-        </div>
 
         {/* Selected Expiring Activity Pin Card */}
         {activePinCard && (

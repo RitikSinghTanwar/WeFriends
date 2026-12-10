@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eraser, Palette, RotateCcw, Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -21,7 +21,6 @@ export interface DoodlePayload {
 const CANVAS_WIDTH = 300;
 const CANVAS_HEIGHT = 200;
 
-// Theme-balanced ink palette legible on both light & dark card backgrounds
 const DOODLE_COLORS = [
   { id: "violet", value: "#7c5dfa", label: "Doodle Violet" },
   { id: "rose", value: "#f43f5e", label: "Coral Rose" },
@@ -29,28 +28,45 @@ const DOODLE_COLORS = [
   { id: "amber", value: "#f59e0b", label: "Warm Gold" },
 ] as const;
 
-export function parseDoodlePayload(raw: string): DoodlePayload | null {
-  if (!raw || !raw.startsWith("{")) return null;
+export function parseDoodlePayload(raw?: string | null): DoodlePayload | null {
+  if (!raw || !raw.trim().startsWith("{")) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<DoodlePayload>;
     if (!Array.isArray(parsed.strokes) || parsed.strokes.length === 0) {
       return null;
     }
+    const validStrokes = parsed.strokes.filter(
+      (s): s is DoodleStroke =>
+        Boolean(s) &&
+        typeof s.color === "string" &&
+        typeof s.size === "number" &&
+        Array.isArray(s.points) &&
+        s.points.length >= 2
+    );
+    if (validStrokes.length === 0) return null;
     return {
       width: typeof parsed.width === "number" && parsed.width > 0 ? parsed.width : CANVAS_WIDTH,
       height: typeof parsed.height === "number" && parsed.height > 0 ? parsed.height : CANVAS_HEIGHT,
-      strokes: parsed.strokes.filter(
-        (s): s is DoodleStroke =>
-          Boolean(s) &&
-          typeof s.color === "string" &&
-          typeof s.size === "number" &&
-          Array.isArray(s.points) &&
-          s.points.length >= 2
-      ),
+      strokes: validStrokes,
     };
   } catch {
     return null;
   }
+}
+
+function strokePointsToSvgPath(points: number[]): string {
+  if (points.length < 2) return "";
+  if (points.length < 4) {
+    return `M ${points[0]} ${points[1]} L ${points[0] + 0.01} ${points[1]}`;
+  }
+  const cmds: string[] = [`M ${points[0]} ${points[1]}`];
+  for (let i = 2; i < points.length - 2; i += 2) {
+    const midX = (points[i] + points[i + 2]) / 2;
+    const midY = (points[i + 1] + points[i + 3]) / 2;
+    cmds.push(`Q ${points[i]} ${points[i + 1]} ${midX} ${midY}`);
+  }
+  cmds.push(`L ${points[points.length - 2]} ${points[points.length - 1]}`);
+  return cmds.join(" ");
 }
 
 function renderStrokesToCanvas(
@@ -102,14 +118,7 @@ export function DoodleMessageCard({
   payloadRaw: string;
   isMine: boolean;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const parsed = parseDoodlePayload(payloadRaw);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !parsed) return;
-    renderStrokesToCanvas(canvas, parsed.strokes, parsed.width, parsed.height);
-  }, [parsed]);
+  const parsed = useMemo(() => parseDoodlePayload(payloadRaw), [payloadRaw]);
 
   if (!parsed) {
     return (
@@ -126,10 +135,24 @@ export function DoodleMessageCard({
           : "border-[var(--border)] bg-[var(--surface)]"
       )}
     >
-      <canvas
-        ref={canvasRef}
-        className="block h-[132px] w-[200px] sm:h-[146px] sm:w-[220px]"
-      />
+      <svg
+        viewBox={`0 0 ${parsed.width} ${parsed.height}`}
+        className="block h-[132px] w-[200px] rounded-xl bg-[var(--surface)] sm:h-[146px] sm:w-[220px]"
+        role="img"
+        aria-label="Doodle sketch"
+      >
+        {parsed.strokes.map((stroke, idx) => (
+          <path
+            key={idx}
+            d={strokePointsToSvgPath(stroke.points)}
+            fill="none"
+            stroke={stroke.color}
+            strokeWidth={stroke.size}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+      </svg>
       <div className="mt-1 flex items-center gap-1 px-1 text-[10px] font-medium opacity-70">
         <Sparkles className="h-2.5 w-2.5" />
         <span>Doodle sketch</span>
@@ -228,7 +251,9 @@ export function DoodleCanvasModal({
       height: CANVAS_HEIGHT,
       strokes,
     };
-    onSend(JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    setStrokes([]);
+    onSend(serialized);
   };
 
   return (

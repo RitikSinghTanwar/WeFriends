@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Loader2, LocateFixed, Minus, Plus } from "lucide-react";
+import { MapPinPlus } from "lucide-react";
 import {
   createCartoBasemapStyle,
   getProtomapsStyleUrl,
@@ -193,7 +193,17 @@ function createActivityPinElement(
           ? "💻"
           : pin.category === "FOOD"
             ? "🍽️"
-            : "📍";
+            : pin.category === "WALK_RUN"
+              ? "🚶"
+              : pin.category === "MUSIC"
+                ? "🎵"
+                : pin.category === "GAMING"
+                  ? "🎮"
+                  : pin.category === "STUDY"
+                    ? "📚"
+                    : pin.category === "MOVIES"
+                      ? "🎬"
+                      : "📌";
 
   const badgeTone = isSelected
     ? "bg-[#7c5dfa] text-white border-[#a78bfa] ring-2 ring-[#7c5dfa]/45"
@@ -332,8 +342,7 @@ export function NearbyMap({
   selectedPinId,
   onSelectPin,
   onSelectMarker,
-  onLocateMe,
-  isLocating = false,
+  onDropPin,
   fullScreen = true,
 }: {
   centerLatitude: number;
@@ -346,8 +355,7 @@ export function NearbyMap({
   selectedPinId?: string | null;
   onSelectPin?: (pin: ActivityPinDto) => void;
   onSelectMarker: (marker: NearbyMapMarkerDto) => void;
-  onLocateMe?: () => void;
-  isLocating?: boolean;
+  onDropPin?: () => void;
   fullScreen?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -738,15 +746,6 @@ export function NearbyMap({
     }
   }, [centerLatitude, centerLongitude, radiusKm, markers]);
 
-  const handleLocateClick = () => {
-    mapRef.current?.easeTo({
-      center: [centerLongitude, centerLatitude],
-      zoom: zoomForRadius(radiusKm),
-      duration: 340,
-    });
-    onLocateMe?.();
-  };
-
   return (
     <div
       className={
@@ -757,41 +756,20 @@ export function NearbyMap({
     >
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Bottom-Right Floating Controls */}
-      <div className="pointer-events-auto absolute bottom-24 right-3 z-20 flex flex-col gap-2 sm:bottom-24 sm:right-5">
-        <button
-          type="button"
-          onClick={handleLocateClick}
-          aria-label="Center map on my location"
-          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--foreground)] shadow-lg shadow-violet-950/10 dark:shadow-black/60 backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface-muted)]"
-        >
-          {isLocating ? (
-            <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
-          ) : (
-            <LocateFixed className="h-4 w-4 text-[var(--foreground)]" />
-          )}
-        </button>
-
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 shadow-lg shadow-violet-950/10 dark:shadow-black/60 backdrop-blur-md">
+      {/* Bottom-Right Drop Pin Button matching map style */}
+      {onDropPin && (
+        <div className="pointer-events-auto absolute bottom-24 right-3 z-20 sm:bottom-24 sm:right-5">
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
-            aria-label="Zoom in map"
-            className="flex h-10 w-10 items-center justify-center text-[var(--foreground)] transition active:scale-95 hover:bg-[var(--surface-muted)]"
+            onClick={onDropPin}
+            aria-label="Drop activity pin"
+            title="Drop a Right Now Pin"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--primary)] shadow-lg shadow-violet-950/15 dark:shadow-black/60 backdrop-blur-md transition active:scale-95 hover:bg-[var(--surface-muted)]"
           >
-            <Plus className="h-4 w-4" />
-          </button>
-          <div className="mx-2 h-px bg-[var(--border)]/80" />
-          <button
-            type="button"
-            onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
-            aria-label="Zoom out map"
-            className="flex h-10 w-10 items-center justify-center text-[var(--foreground)] transition active:scale-95 hover:bg-[var(--surface-muted)]"
-          >
-            <Minus className="h-4 w-4" />
+            <MapPinPlus className="h-5 w-5" />
           </button>
         </div>
-      </div>
+      )}
     </div>
   );
 }

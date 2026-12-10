@@ -294,9 +294,18 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   const idx = prev.findIndex((c) => c.id === event.conversationId);
                   if (idx === -1) return prev;
                   const target = prev[idx];
+                  const previewText =
+                    incoming.messageType === "DOODLE" ||
+                    (incoming.body.startsWith("{") && incoming.body.includes('"strokes"'))
+                      ? "Sent a doodle"
+                      : incoming.messageType === "LOCATION"
+                        ? "Live location"
+                        : incoming.messageType === "STICKER"
+                          ? "Sticker"
+                          : incoming.body.slice(0, 120);
                   const updated: ConversationSummaryDto = {
                     ...target,
-                    lastMessagePreview: incoming.body.slice(0, 120),
+                    lastMessagePreview: previewText,
                     lastMessageAt: incoming.createdAt,
                     unreadCount:
                       isFromPeer && !isOpenAndVisible

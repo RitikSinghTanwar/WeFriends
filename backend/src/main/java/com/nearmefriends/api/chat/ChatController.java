@@ -12,7 +12,6 @@ import com.nearmefriends.api.chat.ChatDtos.KlipyStickerSearchResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessagePageResponse;
 import com.nearmefriends.api.chat.ChatDtos.MessageReactionRequest;
 import com.nearmefriends.api.chat.ChatDtos.MessageView;
-import com.nearmefriends.api.chat.ChatDtos.SafeSpotsResponse;
 import com.nearmefriends.api.chat.ChatDtos.SendDoodleRequest;
 import com.nearmefriends.api.chat.ChatDtos.SendMessageRequest;
 import com.nearmefriends.api.chat.ChatDtos.SendStickerRequest;
@@ -63,27 +62,16 @@ public class ChatController {
     private final ChatService chatService;
     private final CallProperties callProperties;
     private final KlipyStickerService klipyStickerService;
-    private final SafeSpotService safeSpotService;
-
-    public ChatController(
-        ChatService chatService,
-        @Autowired(required = false) CallProperties callProperties,
-        @Autowired(required = false) KlipyStickerService klipyStickerService
-    ) {
-        this(chatService, callProperties, klipyStickerService, null);
-    }
 
     @Autowired
     public ChatController(
         ChatService chatService,
         @Autowired(required = false) CallProperties callProperties,
-        @Autowired(required = false) KlipyStickerService klipyStickerService,
-        @Autowired(required = false) SafeSpotService safeSpotService
+        @Autowired(required = false) KlipyStickerService klipyStickerService
     ) {
         this.chatService = chatService;
         this.callProperties = callProperties;
         this.klipyStickerService = klipyStickerService;
-        this.safeSpotService = safeSpotService;
     }
 
     @GetMapping
@@ -265,18 +253,6 @@ public class ChatController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(chatService.sendDoodle(principal.userId(), conversationId, request));
-    }
-
-    @PostMapping("/{conversationId}/safe-spots")
-    public SafeSpotsResponse suggestSafeSpots(
-        @AuthenticationPrincipal AuthenticatedUser principal,
-        @PathVariable UUID conversationId
-    ) {
-        UUID peerId = chatService.resolvePeerIdForSafeSpots(principal.userId(), conversationId);
-        if (safeSpotService == null) {
-            return new SafeSpotsResponse(12.9716, 77.5946, List.of());
-        }
-        return safeSpotService.suggestMidpointSafeSpots(principal.userId(), peerId);
     }
 
     @PostMapping(value = "/{conversationId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

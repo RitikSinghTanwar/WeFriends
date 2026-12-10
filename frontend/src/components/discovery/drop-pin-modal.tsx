@@ -1,7 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Coffee, Clock, Compass, Dumbbell, Laptop, MapPin, Utensils } from "lucide-react";
+import {
+  BookOpen,
+  Clock,
+  Coffee,
+  Compass,
+  Dumbbell,
+  Film,
+  Footprints,
+  Gamepad2,
+  Laptop,
+  MapPin,
+  Music,
+  Sparkles,
+  Utensils,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -18,7 +32,13 @@ const CATEGORIES: ReadonlyArray<{
   { value: "SPORTS", label: "Sports", example: "Need 1 player for badminton at 6 PM", icon: Dumbbell },
   { value: "COWORK", label: "Co-work", example: "Co-working at a cafe for 2 hours", icon: Laptop },
   { value: "FOOD", label: "Food", example: "Trying street food around here", icon: Utensils },
-  { value: "HANGOUT", label: "Hangout", example: "Evening walk & casual chat", icon: Compass },
+  { value: "WALK_RUN", label: "Walk / Run", example: "Evening walk at the park", icon: Footprints },
+  { value: "MUSIC", label: "Music / Jam", example: "Acoustic jam session nearby", icon: Music },
+  { value: "GAMING", label: "Gaming", example: "Looking for co-op / board game pals", icon: Gamepad2 },
+  { value: "STUDY", label: "Study / Books", example: "Quiet reading meetup at cafe", icon: BookOpen },
+  { value: "MOVIES", label: "Movies", example: "Catching an evening show nearby", icon: Film },
+  { value: "HANGOUT", label: "Hangout", example: "Free to chill & explore", icon: Compass },
+  { value: "CUSTOM", label: "Custom", example: "Write your own activity...", icon: Sparkles },
 ];
 
 const DURATIONS = [
@@ -47,12 +67,17 @@ export function DropPinModal({
   }) => void;
 }) {
   const [category, setCategory] = useState<PinCategory>("CHAI_COFFEE");
+  const [customCategory, setCustomCategory] = useState("");
   const [title, setTitle] = useState("");
   const [areaLabel, setAreaLabel] = useState(defaultAreaLabel ?? "");
   const [durationMinutes, setDurationMinutes] = useState(180);
   const [maxParticipants, setMaxParticipants] = useState(5);
 
   const selectedMeta = CATEGORIES.find((c) => c.value === category) ?? CATEGORIES[0];
+  const resolvedCategory =
+    category === "CUSTOM"
+      ? customCategory.trim() || "CUSTOM"
+      : category;
 
   return (
     <Modal
@@ -68,7 +93,7 @@ export function DropPinModal({
           if (trimmed.length < 3 || submitting) return;
           onSubmit({
             title: trimmed,
-            category,
+            category: resolvedCategory,
             areaLabel: areaLabel.trim() || undefined,
             durationMinutes,
             maxParticipants,
@@ -102,6 +127,16 @@ export function DropPinModal({
               );
             })}
           </div>
+          {category === "CUSTOM" && (
+            <Input
+              value={customCategory}
+              onChange={(e) => setCustomCategory(e.target.value)}
+              maxLength={32}
+              placeholder="Enter custom activity (e.g. Cycling, Photography)"
+              className="mt-2.5"
+              required
+            />
+          )}
         </div>
 
         <div>

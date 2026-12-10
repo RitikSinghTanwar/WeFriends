@@ -18,7 +18,6 @@ import com.nearmefriends.api.location.UserLocationRepository;
 import com.nearmefriends.api.pins.ActivityPinDtos.ActivityPinView;
 import com.nearmefriends.api.pins.ActivityPinDtos.CreateActivityPinRequest;
 import com.nearmefriends.api.pins.ActivityPinDtos.JoinActivityPinResponse;
-import com.nearmefriends.api.pins.ActivityPinDtos.PinCategory;
 import com.nearmefriends.api.pins.ActivityPinRepository.RawActivityPin;
 import com.nearmefriends.api.profile.RelationshipAccessLookup;
 import com.nearmefriends.api.storage.MediaStorageService;
@@ -119,7 +118,10 @@ public class ActivityPinService {
         }
 
         String title = request.title().trim();
-        String category = (request.category() != null ? request.category() : PinCategory.HANGOUT).name();
+        String rawCategory = request.category() != null ? request.category().trim() : "";
+        String category = rawCategory.isEmpty()
+            ? "HANGOUT"
+            : (rawCategory.length() > 32 ? rawCategory.substring(0, 32) : rawCategory);
         int durationMinutes = request.durationMinutes() != null
             ? Math.max(120, Math.min(240, request.durationMinutes()))
             : 180;

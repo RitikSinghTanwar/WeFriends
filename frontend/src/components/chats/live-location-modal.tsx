@@ -8,9 +8,9 @@ import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
 
 const DURATION_OPTIONS = [
-  { minutes: 15, label: "15 minutes" },
-  { minutes: 60, label: "1 hour" },
-  { minutes: 480, label: "8 hours" },
+  { minutes: 30, label: "30 min" },
+  { minutes: 360, label: "6 hr" },
+  { minutes: 540, label: "9 hr" },
 ] as const;
 
 export function LiveLocationModal({
@@ -29,7 +29,7 @@ export function LiveLocationModal({
     durationMinutes: number;
   }) => void;
 }) {
-  const [durationMinutes, setDurationMinutes] = useState<number>(60);
+  const [durationMinutes, setDurationMinutes] = useState<number>(30);
   const [label, setLabel] = useState("");
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);

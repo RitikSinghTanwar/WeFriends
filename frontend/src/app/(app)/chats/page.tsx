@@ -34,7 +34,6 @@ import {
   Search,
   Send,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Sticker,
   Trash2,
@@ -50,13 +49,13 @@ import { LocationMessageCard } from "@/components/chats/location-message-card";
 import { PhotoSendModal } from "@/components/chats/photo-send-modal";
 import { PollComposerModal } from "@/components/chats/poll-composer-modal";
 import { PollMessageCard } from "@/components/chats/poll-message-card";
-import { SafeSpotModal } from "@/components/chats/safe-spot-modal";
 import { StickerMessage } from "@/components/chats/sticker-message";
 import { StickerPickerPanel } from "@/components/chats/sticker-picker";
 import { ViewOncePhotoModal } from "@/components/chats/view-once-photo-modal";
 import {
   DoodleCanvasModal,
   DoodleMessageCard,
+  parseDoodlePayload,
 } from "@/components/doodle/doodle-canvas-modal";
 import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
@@ -81,7 +80,6 @@ import {
   deleteChatMessage,
   fetchConversationMessages,
   fetchConversations,
-  fetchSafeSpotSuggestions,
   markConversationRead,
   MAX_CHAT_ATTACHMENT_BYTES,
   MESSAGE_REACTION_EMOJIS,
@@ -594,7 +592,7 @@ function ChatMessageBubble({
                     ))}
                 </div>
               </div>
-            ) : msg.messageType === "DOODLE" ? (
+            ) : msg.messageType === "DOODLE" || Boolean(parseDoodlePayload(msg.body)) ? (
               <div className="space-y-1.5">
                 <DoodleMessageCard payloadRaw={msg.body} isMine={isMine} />
                 <div
@@ -793,7 +791,6 @@ function ChatsWorkspace() {
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [doodleModalOpen, setDoodleModalOpen] = useState(false);
-  const [safeSpotModalOpen, setSafeSpotModalOpen] = useState(false);
   const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
   const [viewOnceViewer, setViewOnceViewer] = useState<{
     dataUrl: string;
@@ -1319,13 +1316,6 @@ function ChatsWorkspace() {
         variant: "warning",
       });
     },
-  });
-
-  const safeSpotsQuery = useQuery({
-    queryKey: ["safe-spots", activeId],
-    queryFn: () => fetchSafeSpotSuggestions(activeId!),
-    enabled: Boolean(activeId && safeSpotModalOpen),
-    retry: false,
   });
 
   const updateLocationMutation = useMutation({
@@ -2559,7 +2549,10 @@ function ChatsWorkspace() {
                               : activeConversation.peer.displayName}
                           </p>
                           <p className="truncate text-xs text-[var(--muted-foreground)]">
-                            {replyingTo.body}
+                            {replyingTo.messageType === "DOODLE" ||
+                            Boolean(parseDoodlePayload(replyingTo.body))
+                              ? "Doodle sketch"
+                              : replyingTo.body}
                           </p>
                         </div>
                         <button
@@ -2727,20 +2720,6 @@ function ChatsWorkspace() {
                                 <PenTool className="h-5 w-5" />
                               </span>
                               <span>Doodle</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPlusMenuOpen(false);
-                                setSafeSpotModalOpen(true);
-                              }}
-                              className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
-                            >
-                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-500/15 text-teal-500">
-                                <ShieldCheck className="h-5 w-5" />
-                              </span>
-                              <span>Safe Spot</span>
                             </button>
                           </div>
                         </>
@@ -3156,30 +3135,6 @@ function ChatsWorkspace() {
                 doodlePayload,
               })
             }
-          />
-
-          <SafeSpotModal
-            open={safeSpotModalOpen}
-            loading={safeSpotsQuery.isLoading || safeSpotsQuery.isFetching}
-            sharing={shareLocationMutation.isPending}
-            data={safeSpotsQuery.data}
-            onClose={() => setSafeSpotModalOpen(false)}
-            onShareSpot={(spot) => {
-              shareLocationMutation.mutate(
-                {
-                  convId: activeId,
-                  payload: {
-                    latitude: spot.latitude,
-                    longitude: spot.longitude,
-                    label: `Safe Spot: ${spot.name}`,
-                    durationMinutes: 120,
-                  },
-                },
-                {
-                  onSuccess: () => setSafeSpotModalOpen(false),
-                }
-              );
-            }}
           />
         </>
       )}

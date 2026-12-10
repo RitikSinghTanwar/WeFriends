@@ -217,23 +217,6 @@ public final class ChatDtos {
     ) {
     }
 
-    public record SafeSpotSuggestion(
-        String name,
-        String category,
-        double latitude,
-        double longitude,
-        String addressLabel,
-        String distanceLabel
-    ) {
-    }
-
-    public record SafeSpotsResponse(
-        double midpointLatitude,
-        double midpointLongitude,
-        List<SafeSpotSuggestion> suggestions
-    ) {
-    }
-
     public record LocationShareView(
         double latitude,
         double longitude,

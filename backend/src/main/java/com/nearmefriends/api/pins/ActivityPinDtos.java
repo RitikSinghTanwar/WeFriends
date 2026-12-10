@@ -27,7 +27,8 @@ public final class ActivityPinDtos {
         @NotBlank(message = "Add a short micro-plan title")
         @Size(min = 3, max = 140, message = "Title must be between 3 and 140 characters")
         String title,
-        PinCategory category,
+        @Size(max = 32, message = "Activity category must be 32 characters or fewer")
+        String category,
         @NotNull(message = "Latitude is required")
         @DecimalMin("-90.0") @DecimalMax("90.0")
         Double latitude,

@@ -1,15 +1,9 @@
 import { z } from "zod";
 import { apiFetch } from "@/lib/api-client";
 
-export const pinCategorySchema = z.enum([
-  "CHAI_COFFEE",
-  "SPORTS",
-  "COWORK",
-  "HANGOUT",
-  "FOOD",
-]);
+export const pinCategorySchema = z.string();
 
-export type PinCategory = z.infer<typeof pinCategorySchema>;
+export type PinCategory = string;
 
 export const activityPinViewSchema = z.object({
   id: z.string(),

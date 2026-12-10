@@ -1074,12 +1074,6 @@ public class ChatService {
         return persistAndBroadcastMessage(actorId, access, message, null, null);
     }
 
-    @Transactional(readOnly = true)
-    public UUID resolvePeerIdForSafeSpots(UUID actorId, UUID conversationId) {
-        ConversationAccess access = verifyMembershipAndPeerAccess(actorId, conversationId);
-        return access.peerId();
-    }
-
     @Transactional
     public MessageView sendAttachment(
         UUID actorId,

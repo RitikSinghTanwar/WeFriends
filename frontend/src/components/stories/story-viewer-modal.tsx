@@ -259,8 +259,17 @@ export function StoryViewerModal({
         }}
         className="relative flex h-[86dvh] max-h-[700px] w-full max-w-sm flex-col justify-between overflow-hidden rounded-[28px] border border-white/15 text-white shadow-2xl"
       >
+        {activeStory.mediaUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={resolveBackendMediaUrl(activeStory.mediaUrl) ?? ""}
+            alt={activeStory.caption || "Story"}
+            className="absolute inset-0 z-0 h-full w-full object-cover"
+          />
+        )}
+
         {/* Top live-filling segmented progress + author header */}
-        <div className="relative z-20 space-y-2.5 bg-gradient-to-b from-black/80 via-black/40 to-transparent p-4 pb-6">
+        <div className="relative z-20 space-y-2.5 bg-gradient-to-b from-black/75 via-black/35 to-transparent p-4 pb-6">
           <div className="flex gap-1" aria-label="Story progress">
             {activeTray.stories.map((item, idx) => {
               const fillWidth =
@@ -367,15 +376,8 @@ export function StoryViewerModal({
         </div>
 
         {/* Story Canvas */}
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-5">
-          {activeStory.mediaUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={resolveBackendMediaUrl(activeStory.mediaUrl) ?? ""}
-              alt={activeStory.caption || "Story"}
-              className="max-h-full w-full rounded-2xl object-contain"
-            />
-          ) : (
+        <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-hidden px-5">
+          {!activeStory.mediaUrl && (
             <p className="whitespace-pre-wrap text-center text-xl font-semibold leading-relaxed text-white">
               {activeStory.caption}
             </p>

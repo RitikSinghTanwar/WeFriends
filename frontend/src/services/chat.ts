@@ -209,6 +209,8 @@ export const callSignalTypeSchema = z.enum([
   "DECLINE",
   "BUSY",
   "HANGUP",
+  "CAMERA_OFF",
+  "CAMERA_ON",
 ]);
 
 export const callSignalEventSchema = z.object({

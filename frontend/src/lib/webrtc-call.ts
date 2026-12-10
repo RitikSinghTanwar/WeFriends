@@ -43,6 +43,8 @@ interface CallState {
   remoteStream: MediaStream | null;
   micMuted: boolean;
   cameraOff: boolean;
+  remoteCameraOff: boolean;
+  minimized: boolean;
   connectedAt: number | null;
   errorMessage: string | null;
   callHistory: CallHistoryEntry[];
@@ -68,6 +70,8 @@ export const useCallStore = create<CallState>(() => ({
   remoteStream: null,
   micMuted: false,
   cameraOff: false,
+  remoteCameraOff: false,
+  minimized: false,
   connectedAt: null,
   errorMessage: null,
   callHistory: [],
@@ -221,6 +225,8 @@ function cleanupCallResources(): void {
     remoteStream: null,
     micMuted: false,
     cameraOff: false,
+    remoteCameraOff: false,
+    minimized: false,
     connectedAt: null,
     errorMessage: null,
   });
@@ -395,6 +401,8 @@ export async function startCall(params: {
     remoteStream: null,
     micMuted: false,
     cameraOff: false,
+    remoteCameraOff: false,
+    minimized: false,
     connectedAt: null,
     errorMessage: null,
   });
@@ -574,6 +582,10 @@ export async function endCall(): Promise<void> {
   }
 }
 
+export function setCallMinimized(minimized: boolean): void {
+  useCallStore.setState({ minimized });
+}
+
 export function toggleCallMic(): void {
   const state = useCallStore.getState();
   if (!state.localStream) return;
@@ -592,6 +604,13 @@ export function toggleCallCamera(): void {
     track.enabled = !nextOff;
   }
   useCallStore.setState({ cameraOff: nextOff });
+  if (state.callId && state.conversationId) {
+    void emitSignal(state.conversationId, {
+      callId: state.callId,
+      signalType: nextOff ? "CAMERA_OFF" : "CAMERA_ON",
+      mediaType: state.mediaType,
+    }).catch(() => {});
+  }
 }
 
 export async function switchCallCamera(): Promise<void> {
@@ -603,21 +622,52 @@ export async function switchCallCamera(): Promise<void> {
   try {
     const settings = videoTrack.getSettings();
     const nextFacing = settings.facingMode === "environment" ? "user" : "environment";
-    const newStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: nextFacing },
-      audio: false,
-    });
-    const newVideoTrack = newStream.getVideoTracks()[0];
+    let newStream: MediaStream | null = null;
+    try {
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: nextFacing } },
+        audio: false,
+      });
+    } catch {
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      const videoInputs = devices.filter((d) => d.kind === "videoinput");
+      const currentDeviceId = settings.deviceId;
+      const otherDevice = videoInputs.find((d) => d.deviceId && d.deviceId !== currentDeviceId);
+      if (otherDevice) {
+        newStream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: otherDevice.deviceId } },
+          audio: false,
+        });
+      } else {
+        newStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: nextFacing },
+          audio: false,
+        });
+      }
+    }
+    const newVideoTrack = newStream?.getVideoTracks()[0];
     if (!newVideoTrack) return;
+    newVideoTrack.enabled = true;
     const videoSender = peerConnection.getSenders().find((s) => s.track?.kind === "video");
     if (videoSender) await videoSender.replaceTrack(newVideoTrack);
     localStream.removeTrack(videoTrack);
     videoTrack.stop();
     localStream.addTrack(newVideoTrack);
-    // Force re-render so localVideoCallbackRef re-attaches the new track
-    useCallStore.setState({ localStream: localStream });
+    const updatedStream = new MediaStream(localStream.getTracks());
+    useCallStore.setState({ localStream: updatedStream, cameraOff: false });
+    if (state.callId && state.conversationId && state.cameraOff) {
+      void emitSignal(state.conversationId, {
+        callId: state.callId,
+        signalType: "CAMERA_ON",
+        mediaType: state.mediaType,
+      }).catch(() => {});
+    }
   } catch {
-    // Camera switch not supported or permission denied
+    useUiStore.getState().pushToast({
+      title: "Unable to switch camera",
+      description: "Only one camera is available on this device.",
+      variant: "info",
+    });
   }
 }
 
@@ -655,6 +705,8 @@ export async function handleIncomingCallSignal(
       remoteStream: null,
       micMuted: false,
       cameraOff: false,
+      remoteCameraOff: false,
+      minimized: false,
       connectedAt: null,
       errorMessage: null,
     });
@@ -738,6 +790,14 @@ export async function handleIncomingCallSignal(
       });
       recordCallHistory("ended");
       cleanupCallResources();
+      break;
+    }
+    case "CAMERA_OFF": {
+      useCallStore.setState({ remoteCameraOff: true });
+      break;
+    }
+    case "CAMERA_ON": {
+      useCallStore.setState({ remoteCameraOff: false });
       break;
     }
   }

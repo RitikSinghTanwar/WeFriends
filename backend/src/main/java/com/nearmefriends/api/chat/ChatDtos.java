@@ -517,7 +517,9 @@ public final class ChatDtos {
         ICE_CANDIDATE,
         DECLINE,
         BUSY,
-        HANGUP
+        HANGUP,
+        CAMERA_OFF,
+        CAMERA_ON
     }
 
     public record CallSignalRequest(

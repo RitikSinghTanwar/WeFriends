@@ -259,6 +259,43 @@ public class ActivityPinRepository {
             .update();
     }
 
+    public int updatePin(
+        UUID pinId,
+        UUID creatorId,
+        String title,
+        String category,
+        double latitude,
+        double longitude,
+        String areaLabel,
+        int maxParticipants,
+        Instant expiresAt,
+        Instant now
+    ) {
+        return jdbcClient.sql("""
+            UPDATE status_pins
+            SET title = :title,
+                category = :category,
+                location = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
+                area_label = :areaLabel,
+                max_participants = :maxParticipants,
+                expires_at = :expiresAt
+            WHERE id = :pinId
+              AND creator_id = :creatorId
+              AND expires_at > :now
+            """)
+            .param("pinId", pinId)
+            .param("creatorId", creatorId)
+            .param("title", title)
+            .param("category", category)
+            .param("lon", longitude)
+            .param("lat", latitude)
+            .param("areaLabel", areaLabel, java.sql.Types.VARCHAR)
+            .param("maxParticipants", maxParticipants)
+            .param("expiresAt", java.sql.Timestamp.from(expiresAt))
+            .param("now", java.sql.Timestamp.from(now))
+            .update();
+    }
+
     public int deleteByIdAndCreator(UUID pinId, UUID creatorId) {
         return jdbcClient.sql("DELETE FROM status_pins WHERE id = :pinId AND creator_id = :creatorId")
             .param("pinId", pinId)

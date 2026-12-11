@@ -196,7 +196,7 @@ public class OpenStreetMapService {
             .limit(6)
             .forEach(p -> merged.put(dedupKey(p), p));
 
-        // 2. Query open-source OSM Photon (fast prefix typeahead with strong local bias) + Nominatim fallback
+        // 2. Query open-source OSM Photon + Overpass local name regex fallback + Nominatim fallback
         String searchCacheKey = String.format(
             Locale.ROOT,
             "%s|%.2f,%.2f",
@@ -214,7 +214,14 @@ public class OpenStreetMapService {
             List<PlacePoiView> nomResults = photonResults.size() < 4
                 ? queryNominatim(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null)
                 : List.of();
+            long nearbyCount = photonResults.stream()
+                .filter(p -> haversineMeters(biasLat, biasLng, p.latitude(), p.longitude()) <= 25_000.0)
+                .count();
+            List<PlacePoiView> overpassNameResults = nearbyCount < 3
+                ? queryOverpassByName(trimmed, biasLat, biasLng)
+                : List.of();
             Map<String, PlacePoiView> combinedRemote = new LinkedHashMap<>();
+            for (PlacePoiView p : overpassNameResults) combinedRemote.putIfAbsent(dedupKey(p), p);
             for (PlacePoiView p : photonResults) combinedRemote.putIfAbsent(dedupKey(p), p);
             for (PlacePoiView p : nomResults) combinedRemote.putIfAbsent(dedupKey(p), p);
             remoteResults = new ArrayList<>(combinedRemote.values());
@@ -291,20 +298,24 @@ public class OpenStreetMapService {
         String ql = String.format(
             Locale.ROOT,
             """
-            [out:json][timeout:10];
+            [out:json][timeout:11];
             (
-              nwr(around:%d,%f,%f)["name"]["leisure"~"^(park|garden|playground|sports_centre|fitness_centre|stadium)$"];
+              nwr(around:%d,%f,%f)["name"]["leisure"];
               nwr(around:%d,%f,%f)["name"]["amenity"];
               nwr(around:%d,%f,%f)["name"]["shop"];
               nwr(around:%d,%f,%f)["name"]["office"];
+              nwr(around:%d,%f,%f)["name"]["craft"];
               nwr(around:%d,%f,%f)["name"]["healthcare"];
-              nwr(around:%d,%f,%f)["name"]["tourism"~"^(hotel|attraction|museum|viewpoint)$"];
+              nwr(around:%d,%f,%f)["name"]["tourism"];
               nwr(around:%d,%f,%f)["name"]["railway"~"^(station|subway_entrance)$"];
               node(around:%d,%f,%f)["name"]["highway"="bus_stop"];
+              nwr(around:%d,%f,%f)["name"]["place"~"^(neighbourhood|suburb|quarter|square)$"];
               nwr(around:%d,%f,%f)["name"]["building"]["amenity"!~"."]["shop"!~"."]["leisure"!~"."]["office"!~"."];
             );
-            out center 280;
+            out center 480;
             """,
+            radiusMeters, lat, lng,
+            radiusMeters, lat, lng,
             radiusMeters, lat, lng,
             radiusMeters, lat, lng,
             radiusMeters, lat, lng,
@@ -322,7 +333,7 @@ public class OpenStreetMapService {
             try {
                 HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
-                    .timeout(Duration.ofSeconds(11))
+                    .timeout(Duration.ofSeconds(12))
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .header("Accept", "application/json")
                     .header("User-Agent", "DoodleFriendsApp/1.0 (+https://github.com/RitikSinghTanwar/WeFriends)")
@@ -338,6 +349,40 @@ public class OpenStreetMapService {
             }
         }
         return null;
+    }
+
+    private List<PlacePoiView> queryOverpassByName(String rawQuery, double lat, double lng) {
+        String safePattern = rawQuery.replaceAll("[\\\\^$.|?*+()\\[\\]{}\"]", "").trim();
+        if (safePattern.length() < 2) {
+            return List.of();
+        }
+        String ql = String.format(
+            Locale.ROOT,
+            """
+            [out:json][timeout:6];
+            nwr(around:20000,%f,%f)["name"~"%s",i];
+            out center 16;
+            """,
+            lat, lng, safePattern
+        );
+        String formBody = "data=" + URLEncoder.encode(ql, StandardCharsets.UTF_8);
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(OVERPASS_ENDPOINTS.get(0)))
+                .timeout(Duration.ofSeconds(6))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Accept", "application/json")
+                .header("User-Agent", "DoodleFriendsApp/1.0 (+https://github.com/RitikSinghTanwar/WeFriends)")
+                .POST(HttpRequest.BodyPublishers.ofString(formBody))
+                .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                return parseOverpassResponse(response.body(), lat, lng);
+            }
+        } catch (Exception ex) {
+            log.debug("[OSM] Overpass name search error: {}", ex.getMessage());
+        }
+        return List.of();
     }
 
     List<PlacePoiView> parseOverpassResponse(String body, double centerLat, double centerLng) {
@@ -383,7 +428,7 @@ public class OpenStreetMapService {
 
         return unique.values().stream()
             .sorted(Comparator.comparingDouble(p -> haversineMeters(centerLat, centerLng, p.latitude(), p.longitude())))
-            .limit(240)
+            .limit(400)
             .toList();
     }
 

@@ -73,6 +73,25 @@ export async function joinActivityPin(
   return joinActivityPinResponseSchema.parse(data);
 }
 
+export async function updateActivityPin(
+  pinId: string,
+  payload: {
+    title: string;
+    category: PinCategory;
+    latitude?: number;
+    longitude?: number;
+    areaLabel?: string;
+    durationMinutes?: number;
+    maxParticipants: number;
+  }
+): Promise<ActivityPinDto> {
+  const data = await apiFetch<unknown>(`/api/v1/pins/${pinId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  return activityPinViewSchema.parse(data);
+}
+
 export async function deleteActivityPin(pinId: string): Promise<void> {
   await apiFetch<void>(`/api/v1/pins/${pinId}`, {
     method: "DELETE",

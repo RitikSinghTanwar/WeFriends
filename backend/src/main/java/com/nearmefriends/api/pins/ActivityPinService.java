@@ -18,6 +18,7 @@ import com.nearmefriends.api.location.UserLocationRepository;
 import com.nearmefriends.api.pins.ActivityPinDtos.ActivityPinView;
 import com.nearmefriends.api.pins.ActivityPinDtos.CreateActivityPinRequest;
 import com.nearmefriends.api.pins.ActivityPinDtos.JoinActivityPinResponse;
+import com.nearmefriends.api.pins.ActivityPinDtos.UpdateActivityPinRequest;
 import com.nearmefriends.api.pins.ActivityPinRepository.RawActivityPin;
 import com.nearmefriends.api.profile.RelationshipAccessLookup;
 import com.nearmefriends.api.storage.MediaStorageService;
@@ -223,6 +224,78 @@ public class ActivityPinService {
 
         int updatedCount = pinRepository.countJoins(pinId);
         return new JoinActivityPinResponse(pinId, pin.conversationId(), updatedCount, true);
+    }
+
+    @Transactional
+    public ActivityPinView updatePin(UUID actorId, UUID pinId, UpdateActivityPinRequest request) {
+        Instant now = Instant.now();
+        RawActivityPin existing = pinRepository.findActiveById(pinId, actorId, DEFAULT_INDIA_LAT, DEFAULT_INDIA_LON, now)
+            .orElseThrow(() -> new NotFoundException("Activity pin not found or expired"));
+
+        if (!actorId.equals(existing.creatorId())) {
+            throw new ForbiddenException("Only the creator can edit this activity pin");
+        }
+
+        double targetLat = request.latitude() != null ? request.latitude() : existing.exactLatitude();
+        double targetLon = request.longitude() != null ? request.longitude() : existing.exactLongitude();
+
+        if (deadZoneRepository != null) {
+            var matchedZone = deadZoneRepository.findMatchingEnabledZoneLabel(actorId, targetLat, targetLon);
+            if (matchedZone.isPresent()) {
+                throw new ForbiddenException(
+                    "Target spot is inside your Privacy Dead Zone (" + matchedZone.get() + ")."
+                );
+            }
+        }
+
+        String title = request.title().trim();
+        String rawCategory = request.category() != null ? request.category().trim() : "";
+        String category = rawCategory.isEmpty()
+            ? existing.category()
+            : (rawCategory.length() > 32 ? rawCategory.substring(0, 32) : rawCategory);
+        int requestedMax = request.maxParticipants() != null
+            ? Math.max(2, Math.min(20, request.maxParticipants()))
+            : existing.maxParticipants();
+        int maxParticipants = Math.max(existing.participantCount(), requestedMax);
+        String areaLabel = request.areaLabel() != null && !request.areaLabel().isBlank()
+            ? request.areaLabel().trim()
+            : null;
+        Instant expiresAt = request.durationMinutes() != null
+            ? existing.createdAt().plus(Math.max(120, Math.min(240, request.durationMinutes())), ChronoUnit.MINUTES)
+            : existing.expiresAt();
+        if (!expiresAt.isAfter(now.plus(5, ChronoUnit.MINUTES))) {
+            expiresAt = now.plus(
+                request.durationMinutes() != null ? Math.max(120, Math.min(240, request.durationMinutes())) : 120,
+                ChronoUnit.MINUTES
+            );
+        }
+
+        int updatedRows = pinRepository.updatePin(
+            pinId,
+            actorId,
+            title,
+            category,
+            targetLat,
+            targetLon,
+            areaLabel,
+            maxParticipants,
+            expiresAt,
+            now
+        );
+        if (updatedRows == 0) {
+            throw new NotFoundException("Activity pin not found or expired");
+        }
+
+        if (existing.conversationId() != null) {
+            conversationRepository.findById(existing.conversationId()).ifPresent(conv -> {
+                conv.setTitle(title.length() > 96 ? title.substring(0, 96) : title);
+                conversationRepository.save(conv);
+            });
+        }
+
+        RawActivityPin reloaded = pinRepository.findActiveById(pinId, actorId, targetLat, targetLon, now)
+            .orElse(existing);
+        return toPinView(actorId, reloaded, true, now);
     }
 
     @Transactional

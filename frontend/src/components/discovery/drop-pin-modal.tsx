@@ -30,7 +30,7 @@ import {
   searchGeoPlaces,
   type PlacePoiDto,
 } from "@/services/geo";
-import type { PinCategory } from "@/services/pins";
+import type { ActivityPinDto, PinCategory } from "@/services/pins";
 
 const CATEGORIES: ReadonlyArray<{
   value: PinCategory;
@@ -67,6 +67,7 @@ export function DropPinModal({
   open,
   defaultAreaLabel,
   targetPlace,
+  editingPin,
   mapCenterLat,
   mapCenterLng,
   submitting = false,
@@ -76,6 +77,7 @@ export function DropPinModal({
   open: boolean;
   defaultAreaLabel?: string | null;
   targetPlace?: DropPinTargetPlace | null;
+  editingPin?: ActivityPinDto | null;
   mapCenterLat?: number;
   mapCenterLng?: number;
   submitting?: boolean;
@@ -90,21 +92,52 @@ export function DropPinModal({
     maxParticipants: number;
   }) => void;
 }) {
-  const [category, setCategory] = useState<PinCategory>("CHAI_COFFEE");
-  const [customCategory, setCustomCategory] = useState("");
-  const [title, setTitle] = useState("");
+  const initialBuiltIn = editingPin
+    ? CATEGORIES.find((c) => c.value === editingPin.category)?.value
+    : undefined;
+  const [category, setCategory] = useState<PinCategory>(
+    editingPin ? (initialBuiltIn ?? "CUSTOM") : "CHAI_COFFEE"
+  );
+  const [customCategory, setCustomCategory] = useState(
+    editingPin && !initialBuiltIn ? editingPin.category : ""
+  );
+  const [title, setTitle] = useState(editingPin?.title ?? "");
   const [areaLabel, setAreaLabel] = useState(
-    targetPlace?.name ?? defaultAreaLabel ?? ""
+    editingPin?.areaLabel ?? targetPlace?.name ?? defaultAreaLabel ?? ""
   );
   const [pickedDestination, setPickedDestination] =
-    useState<DropPinTargetPlace | null>(targetPlace ?? null);
+    useState<DropPinTargetPlace | null>(
+      targetPlace ??
+        (editingPin?.areaLabel
+          ? {
+              name: editingPin.areaLabel,
+              latitude: editingPin.approximateLatitude,
+              longitude: editingPin.approximateLongitude,
+            }
+          : null)
+    );
   const [placeQuery, setPlaceQuery] = useState("");
   const [placeResults, setPlaceResults] = useState<PlacePoiDto[]>([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [suggestedPlaces, setSuggestedPlaces] = useState<PlacePoiDto[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
-  const [durationMinutes, setDurationMinutes] = useState(180);
-  const [maxParticipants, setMaxParticipants] = useState(5);
+  const [durationMinutes, setDurationMinutes] = useState(() => {
+    if (!editingPin) return 180;
+    const totalMin = Math.round(
+      (new Date(editingPin.expiresAt).getTime() -
+        new Date(editingPin.createdAt).getTime()) /
+        60_000
+    );
+    if (totalMin >= 210) return 240;
+    if (totalMin <= 150) return 120;
+    return 180;
+  });
+  const [maxParticipants, setMaxParticipants] = useState(
+    editingPin?.maxParticipants ?? 5
+  );
+  const minParticipantsAllowed = editingPin
+    ? Math.max(2, editingPin.participantCount)
+    : 2;
 
   const selectedMeta = CATEGORIES.find((c) => c.value === category) ?? CATEGORIES[0];
   const resolvedCategory =
@@ -167,8 +200,12 @@ export function DropPinModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Drop a Right Now Pin"
-      description="Share where you're going (or your plan nearby) so others can tap I'm in to join."
+      title={editingPin ? "Edit Activity Pin" : "Drop a Right Now Pin"}
+      description={
+        editingPin
+          ? "Update your activity, spot, expiry time, or member limit."
+          : "Share where you're going (or your plan nearby) so others can tap I'm in to join."
+      }
     >
       <form
         onSubmit={(e) => {
@@ -417,9 +454,9 @@ export function DropPinModal({
           </div>
           <input
             type="range"
-            min={2}
+            min={minParticipantsAllowed}
             max={12}
-            value={maxParticipants}
+            value={Math.max(minParticipantsAllowed, maxParticipants)}
             onChange={(e) => setMaxParticipants(Number(e.target.value))}
             className="w-full accent-[var(--primary)]"
           />
@@ -434,7 +471,13 @@ export function DropPinModal({
             size="sm"
             disabled={title.trim().length < 3 || submitting}
           >
-            {submitting ? "Dropping Pin..." : "Drop Pin Now"}
+            {submitting
+              ? editingPin
+                ? "Saving..."
+                : "Dropping Pin..."
+              : editingPin
+                ? "Save Changes"
+                : "Drop Pin Now"}
           </Button>
         </div>
       </form>

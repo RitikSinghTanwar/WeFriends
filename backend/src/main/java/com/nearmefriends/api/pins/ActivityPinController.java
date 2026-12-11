@@ -3,6 +3,7 @@ package com.nearmefriends.api.pins;
 import com.nearmefriends.api.pins.ActivityPinDtos.ActivityPinView;
 import com.nearmefriends.api.pins.ActivityPinDtos.CreateActivityPinRequest;
 import com.nearmefriends.api.pins.ActivityPinDtos.JoinActivityPinResponse;
+import com.nearmefriends.api.pins.ActivityPinDtos.UpdateActivityPinRequest;
 import com.nearmefriends.api.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -54,6 +56,15 @@ public class ActivityPinController {
         @PathVariable UUID pinId
     ) {
         return pinService.joinPin(principal.userId(), pinId);
+    }
+
+    @PutMapping("/{pinId}")
+    public ActivityPinView updatePin(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable UUID pinId,
+        @Valid @RequestBody UpdateActivityPinRequest request
+    ) {
+        return pinService.updatePin(principal.userId(), pinId, request);
     }
 
     @DeleteMapping("/{pinId}")

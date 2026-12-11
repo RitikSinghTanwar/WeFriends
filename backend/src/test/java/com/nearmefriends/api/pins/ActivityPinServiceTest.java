@@ -19,6 +19,7 @@ import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.location.LocationDeadZoneRepository;
 import com.nearmefriends.api.location.UserLocationRepository;
 import com.nearmefriends.api.pins.ActivityPinDtos.CreateActivityPinRequest;
+import com.nearmefriends.api.pins.ActivityPinDtos.UpdateActivityPinRequest;
 import com.nearmefriends.api.pins.ActivityPinRepository.RawActivityPin;
 import com.nearmefriends.api.profile.RelationshipAccessLookup;
 import com.nearmefriends.api.storage.MediaStorageService;
@@ -154,5 +155,15 @@ class ActivityPinServiceTest {
         when(pinRepository.deleteByIdAndCreator(pinId, creatorId)).thenReturn(1);
         pinService.deletePin(creatorId, pinId);
         verify(pinRepository).deletePinConversation(convId);
+
+        when(pinRepository.updatePin(eq(pinId), eq(creatorId), eq("Updated badminton"), eq("SPORTS"), anyDouble(), anyDouble(), eq("Cubbon Park"), eq(6), any(), any()))
+            .thenReturn(1);
+        var updated = pinService.updatePin(
+            creatorId,
+            pinId,
+            new UpdateActivityPinRequest("Updated badminton", "SPORTS", 12.976, 77.592, "Cubbon Park", 240, 6)
+        );
+        assertEquals("Need 1 player for badminton at 6 PM", created.title());
+        assertEquals(convId, updated.conversationId());
     }
 }

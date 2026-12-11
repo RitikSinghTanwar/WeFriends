@@ -16,6 +16,7 @@ import {
   MapPin,
   Menu,
   MoreVertical,
+  Pencil,
   PenTool,
   Search,
   Share2,
@@ -72,6 +73,7 @@ import {
   deleteActivityPin,
   fetchNearbyActivityPins,
   joinActivityPin,
+  updateActivityPin,
   type ActivityPinDto,
   type PinCategory,
 } from "@/services/pins";
@@ -202,6 +204,7 @@ export default function DiscoverPage() {
   const [dropPinModalOpen, setDropPinModalOpen] = useState(false);
   const [pinPrefillLabel, setPinPrefillLabel] = useState<string | null>(null);
   const [pinTargetPlace, setPinTargetPlace] = useState<DropPinTargetPlace | null>(null);
+  const [editingPin, setEditingPin] = useState<ActivityPinDto | null>(null);
   const [sharePlaceTarget, setSharePlaceTarget] =
     useState<ShareableLocationTarget | null>(null);
   const [doodleTarget, setDoodleTarget] = useState<{
@@ -473,6 +476,41 @@ export default function DiscoverPage() {
     onError: (err) => {
       pushToast({
         title: "Could not drop pin",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
+  });
+
+  const updatePinMutation = useMutation({
+    mutationFn: ({
+      pinId,
+      payload,
+    }: {
+      pinId: string;
+      payload: {
+        title: string;
+        category: PinCategory;
+        areaLabel?: string;
+        latitude?: number;
+        longitude?: number;
+        durationMinutes: number;
+        maxParticipants: number;
+      };
+    }) => updateActivityPin(pinId, payload),
+    onSuccess: async (pin) => {
+      setDropPinModalOpen(false);
+      setEditingPin(null);
+      setPinPrefillLabel(null);
+      setPinTargetPlace(null);
+      setSelectedPin(pin);
+      await queryClient.invalidateQueries({ queryKey: ["activity-pins"] });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      pushToast({ title: "Activity Pin updated", variant: "info" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not update pin",
         description: err instanceof ApiError ? err.message : "Please try again.",
         variant: "warning",
       });
@@ -1367,20 +1405,36 @@ export default function DiscoverPage() {
                             Share to Chat
                           </button>
                           {activePinCard.mine && (
-                            <button
-                              type="button"
-                              disabled={deletePinMutation.isPending}
-                              onClick={() =>
-                                deletePinMutation.mutate({
-                                  pinId: activePinCard.id,
-                                  conversationId: activePinCard.conversationId,
-                                })
-                              }
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Delete Pin
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPinMenuOpen(false);
+                                  setEditingPin(activePinCard);
+                                  setPinTargetPlace(null);
+                                  setPinPrefillLabel(activePinCard.areaLabel ?? null);
+                                  setDropPinModalOpen(true);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-[var(--primary)]" />
+                                Edit Pin
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletePinMutation.isPending}
+                                onClick={() =>
+                                  deletePinMutation.mutate({
+                                    pinId: activePinCard.id,
+                                    conversationId: activePinCard.conversationId,
+                                  })
+                                }
+                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete Pin
+                              </button>
+                            </>
                           )}
                         </div>
                       )}
@@ -1579,7 +1633,7 @@ export default function DiscoverPage() {
         <DropPinModal
           key={
             dropPinModalOpen
-              ? `${pinTargetPlace?.name ?? pinPrefillLabel ?? "open"}`
+              ? `${editingPin?.id ?? pinTargetPlace?.name ?? pinPrefillLabel ?? "open"}`
               : "closed"
           }
           open={dropPinModalOpen}
@@ -1587,15 +1641,23 @@ export default function DiscoverPage() {
             pinPrefillLabel ?? myProfile?.areaLabel ?? myProfile?.city ?? currentUser?.city
           }
           targetPlace={pinTargetPlace}
+          editingPin={editingPin}
           mapCenterLat={searchBiasLat}
           mapCenterLng={searchBiasLng}
-          submitting={dropPinMutation.isPending}
+          submitting={dropPinMutation.isPending || updatePinMutation.isPending}
           onClose={() => {
             setDropPinModalOpen(false);
+            setEditingPin(null);
             setPinPrefillLabel(null);
             setPinTargetPlace(null);
           }}
-          onSubmit={(payload) => dropPinMutation.mutate(payload)}
+          onSubmit={(payload) => {
+            if (editingPin) {
+              updatePinMutation.mutate({ pinId: editingPin.id, payload });
+            } else {
+              dropPinMutation.mutate(payload);
+            }
+          }}
         />
 
         <SharePlaceModal

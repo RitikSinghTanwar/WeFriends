@@ -763,21 +763,6 @@ function ChatsWorkspace() {
   const { data: currentUser, isLoading: authLoading } = useCurrentUser();
   const isAuthenticated = Boolean(currentUser);
 
-  const [manualSelection, setManualSelection] = useState<{
-    baseParam: string | null;
-    convId: string | null;
-  } | null>(null);
-  const hasManualOverride =
-    manualSelection !== null && manualSelection.baseParam === initialConversationId;
-  const selectedConvId = hasManualOverride
-    ? manualSelection.convId
-    : initialConversationId;
-  const setSelectedConvId = useCallback(
-    (convId: string | null) => {
-      setManualSelection({ baseParam: initialConversationId, convId });
-    },
-    [initialConversationId]
-  );
   const [inboxTab, setInboxTab] = useState<"chats" | "requests">("chats");
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -826,49 +811,12 @@ function ChatsWorkspace() {
   const lastScrolledConvRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
 
-  const effectiveSelectedId = selectedConvId;
+  const effectiveSelectedId = initialConversationId;
 
   useEffect(() => {
     setChatThreadOpen(Boolean(effectiveSelectedId));
     return () => setChatThreadOpen(false);
   }, [effectiveSelectedId, setChatThreadOpen]);
-
-  const pushedInboxGuardRef = useRef(false);
-
-  const handlePopStateCallback = useCallback(() => {
-    pushedInboxGuardRef.current = false;
-    setSelectedConvId(null);
-    setReplyingTo(null);
-    setShowScrollToBottom(false);
-    isNearBottomRef.current = true;
-    prependAnchorRef.current = null;
-  }, [setSelectedConvId]);
-
-  // Push a single lightweight history guard only when opening a thread from the /chats inbox
-  // so mobile hardware Back returns to the inbox instead of colliding with ?conversationId routes.
-  useEffect(() => {
-    if (typeof window === "undefined" || !effectiveSelectedId) return;
-
-    if (!initialConversationId && !pushedInboxGuardRef.current && !window.history.state?.chatInboxGuard) {
-      pushedInboxGuardRef.current = true;
-      window.history.pushState({ ...(window.history.state ?? {}), chatInboxGuard: true }, "");
-    }
-
-    const handlePopState = () => {
-      handlePopStateCallback();
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, [effectiveSelectedId, initialConversationId, handlePopStateCallback]);
-
-  useEffect(() => {
-    return () => {
-      pushedInboxGuardRef.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     const expiryTimers = typingExpiryTimersRef.current;
@@ -879,22 +827,25 @@ function ChatsWorkspace() {
   }, []);
 
   const selectConversation = useCallback((convId: string | null) => {
-    setSelectedConvId(convId);
     setTrackedLocationMsgId(null);
     setReplyingTo(null);
+    setPlusMenuOpen(false);
+    setStickerPickerOpen(false);
     setShowScrollToBottom(false);
     isNearBottomRef.current = true;
     prependAnchorRef.current = null;
     if (convId === null) {
-      if (searchParams.get("conversationId")) {
-        pushedInboxGuardRef.current = false;
-        router.replace("/chats");
-      } else if (pushedInboxGuardRef.current && typeof window !== "undefined") {
-        pushedInboxGuardRef.current = false;
-        window.history.back();
+      if (initialConversationId) {
+        router.replace("/chats", { scroll: false });
       }
+      return;
     }
-  }, [router, searchParams, setSelectedConvId]);
+    if (!initialConversationId) {
+      router.push(`/chats?conversationId=${convId}`, { scroll: false });
+    } else if (convId !== initialConversationId) {
+      router.replace(`/chats?conversationId=${convId}`, { scroll: false });
+    }
+  }, [initialConversationId, router]);
 
   const conversationsQuery = useQuery({
     queryKey: ["conversations"],
@@ -1614,6 +1565,7 @@ function ChatsWorkspace() {
           m.messageType === "LOCATION" &&
           m.senderId === currentUser?.id &&
           m.location &&
+          !m.location.label?.startsWith("📍 ") &&
           !m.location.expired &&
           !m.deleted
       )
@@ -2213,7 +2165,7 @@ function ChatsWorkspace() {
               </div>
             )
           ) : (
-            <>
+            <div key={activeConversation.id} className="flex min-h-0 flex-1 flex-col">
               {/* Thread Header — sticky so keyboard never pushes it off screen */}
               <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)]/80 bg-[var(--surface)] px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -2851,7 +2803,7 @@ function ChatsWorkspace() {
                   </>
                 )}
               </div>
-            </>
+            </div>
           )}
         </Card>
       </div>

@@ -16,6 +16,7 @@ import {
   Menu,
   PenTool,
   Search,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
@@ -24,7 +25,14 @@ import {
   X,
 } from "lucide-react";
 import { DoodleLoader } from "@/components/ui/doodle-loader";
-import { DropPinModal } from "@/components/discovery/drop-pin-modal";
+import {
+  DropPinModal,
+  type DropPinTargetPlace,
+} from "@/components/discovery/drop-pin-modal";
+import {
+  SharePlaceModal,
+  type ShareableLocationTarget,
+} from "@/components/discovery/share-place-modal";
 import { DoodleCanvasModal } from "@/components/doodle/doodle-canvas-modal";
 
 const NearbyMap = dynamic(
@@ -74,7 +82,12 @@ import {
   type NearbySearchResponse,
   type ProfileReactionType,
 } from "@/services/discovery";
-import { formatDistanceLabel, haversineMeters, type PlacePoiDto } from "@/services/geo";
+import {
+  formatDistanceLabel,
+  haversineMeters,
+  searchGeoPlaces,
+  type PlacePoiDto,
+} from "@/services/geo";
 import {
   acceptFriendRequest,
   fetchFriends,
@@ -132,8 +145,12 @@ export default function DiscoverPage() {
   const [selectedMarker, setSelectedMarker] = useState<NearbyMapMarkerDto | null>(null);
   const [selectedPin, setSelectedPin] = useState<ActivityPinDto | null>(null);
   const [selectedPlace, setSelectedPlace] = useState<PlacePoiDto | null>(null);
+  const [focusedPlace, setFocusedPlace] = useState<PlacePoiDto | null>(null);
   const [dropPinModalOpen, setDropPinModalOpen] = useState(false);
   const [pinPrefillLabel, setPinPrefillLabel] = useState<string | null>(null);
+  const [pinTargetPlace, setPinTargetPlace] = useState<DropPinTargetPlace | null>(null);
+  const [sharePlaceTarget, setSharePlaceTarget] =
+    useState<ShareableLocationTarget | null>(null);
   const [doodleTarget, setDoodleTarget] = useState<{
     userId: string;
     displayName: string;
@@ -291,6 +308,32 @@ export default function DiscoverPage() {
     retry: false,
   });
 
+  const activeMarkersLatLng = useMemo(() => {
+    const cLat = nearbyMapQuery.data?.centerLatitude;
+    const cLng = nearbyMapQuery.data?.centerLongitude;
+    return cLat != null && cLng != null ? { lat: cLat, lng: cLng } : null;
+  }, [nearbyMapQuery.data?.centerLatitude, nearbyMapQuery.data?.centerLongitude]);
+
+  const mapPlacesSearchQuery = useQuery({
+    queryKey: [
+      "map-places-search",
+      debouncedQuery,
+      activeMarkersLatLng?.lat ?? 0,
+      activeMarkersLatLng?.lng ?? 0,
+    ],
+    queryFn: () =>
+      searchGeoPlaces(
+        debouncedQuery,
+        activeMarkersLatLng?.lat,
+        activeMarkersLatLng?.lng
+      ),
+    enabled:
+      isAuthenticated &&
+      discoveryView === "map" &&
+      debouncedQuery.trim().length >= 2,
+    retry: false,
+  });
+
   const activityPinsQuery = useQuery({
     queryKey: ["activity-pins", debouncedRadius],
     queryFn: () => fetchNearbyActivityPins(debouncedRadius),
@@ -303,9 +346,22 @@ export default function DiscoverPage() {
       title: string;
       category: PinCategory;
       areaLabel?: string;
+      latitude?: number;
+      longitude?: number;
       durationMinutes: number;
       maxParticipants: number;
     }) => {
+      if (payload.latitude != null && payload.longitude != null) {
+        return createActivityPin({
+          title: payload.title,
+          category: payload.category,
+          areaLabel: payload.areaLabel,
+          durationMinutes: payload.durationMinutes,
+          maxParticipants: payload.maxParticipants,
+          latitude: payload.latitude,
+          longitude: payload.longitude,
+        });
+      }
       const center = await new Promise<{ latitude: number; longitude: number }>(
         (resolve) => {
           if (
@@ -329,13 +385,21 @@ export default function DiscoverPage() {
         }
       );
       return createActivityPin({
-        ...payload,
+        title: payload.title,
+        category: payload.category,
+        areaLabel: payload.areaLabel,
+        durationMinutes: payload.durationMinutes,
+        maxParticipants: payload.maxParticipants,
         latitude: center.latitude,
         longitude: center.longitude,
       });
     },
     onSuccess: async (pin) => {
       setDropPinModalOpen(false);
+      setPinPrefillLabel(null);
+      setPinTargetPlace(null);
+      setFocusedPlace(null);
+      setSelectedPlace(null);
       setSelectedPin(pin);
       setCardDismissed(true);
       await queryClient.invalidateQueries({ queryKey: ["activity-pins"] });
@@ -818,17 +882,20 @@ export default function DiscoverPage() {
           centerLongitude={mapCenterLng}
           radiusKm={radiusKm}
           markers={activeMarkers}
-          selectedMarkerId={activePinCard ? null : (displayedMarker?.userId ?? null)}
+          selectedMarkerId={activePinCard || selectedPlace ? null : (displayedMarker?.userId ?? null)}
           focusMarker={focusMarker}
+          focusedPlace={focusedPlace}
           activityPins={activePins}
           selectedPinId={activePinCard?.id ?? null}
           onSelectPin={(pin) => {
             setSelectedPlace(null);
+            setFocusedPlace(null);
             setSelectedPin(pin);
             setCardDismissed(true);
           }}
           onSelectMarker={(marker) => {
             setSelectedPlace(null);
+            setFocusedPlace(null);
             setSelectedPin(null);
             setCardDismissed(false);
             setSelectedMarker(marker);
@@ -839,6 +906,7 @@ export default function DiscoverPage() {
             setSelectedPin(null);
             setCardDismissed(true);
             setSelectedPlace(place);
+            setFocusedPlace(place);
           }}
           onDropPin={() => {
             if (!isAuthenticated) {
@@ -849,6 +917,7 @@ export default function DiscoverPage() {
               return;
             }
             setPinPrefillLabel(null);
+            setPinTargetPlace(null);
             setDropPinModalOpen(true);
           }}
           fullScreen
@@ -879,8 +948,8 @@ export default function DiscoverPage() {
                     setQuery(e.target.value);
                     setSearchFocused(true);
                   }}
-                  placeholder="Search name, @username, city, or area..."
-                  aria-label="Search users, username, area or interests"
+                  placeholder="Search people, shops, parks, or places..."
+                  aria-label="Search users, shops, parks, or places"
                   className="min-w-0 flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-slate-400 focus:outline-none"
                 />
                 {query && (
@@ -908,46 +977,104 @@ export default function DiscoverPage() {
               </div>
 
               {searchFocused && debouncedQuery.trim().length > 0 && (
-                <div className="absolute left-13 right-0 top-12 z-40 max-h-64 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-2xl backdrop-blur-xl">
-                  {mapPeopleSearchQuery.isFetching && mapSearchSuggestions.length === 0 ? (
+                <div className="absolute left-13 right-0 top-12 z-40 max-h-72 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+                  {(mapPeopleSearchQuery.isFetching || mapPlacesSearchQuery.isFetching) &&
+                  mapSearchSuggestions.length === 0 &&
+                  (mapPlacesSearchQuery.data ?? []).length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-4 text-xs text-[var(--muted-foreground)]">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Searching people...
+                      Searching people & places...
                     </div>
-                  ) : mapSearchSuggestions.length === 0 ? (
+                  ) : mapSearchSuggestions.length === 0 &&
+                    (mapPlacesSearchQuery.data ?? []).length === 0 ? (
                     <p className="px-3 py-3 text-xs text-[var(--muted-foreground)]">
-                      No users or locations matched &ldquo;{debouncedQuery.trim()}&rdquo;
+                      No users, shops, or places matched &ldquo;{debouncedQuery.trim()}&rdquo;
                     </p>
                   ) : (
-                    mapSearchSuggestions.map((item) => (
-                      <button
-                        key={item.userId}
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          handleSelectMapSuggestion(item);
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--surface-muted)]"
-                      >
-                        <Avatar
-                          src={item.avatarUrl}
-                          name={item.displayName}
-                          gender={item.gender}
-                          className="h-8 w-8 shrink-0 text-[11px]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[var(--foreground)]">
-                            {item.displayName}
+                    <div className="space-y-1">
+                      {(mapPlacesSearchQuery.data ?? []).length > 0 && (
+                        <div>
+                          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                            Places & Shops
                           </p>
-                          <p className="truncate text-[11px] text-[var(--muted-foreground)]">
-                            {item.subtitle}
-                          </p>
+                          {(mapPlacesSearchQuery.data ?? []).map((place) => (
+                            <button
+                              key={place.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setSearchFocused(false);
+                                setSelectedPin(null);
+                                setCardDismissed(true);
+                                setSelectedPlace(place);
+                                setFocusedPlace(place);
+                              }}
+                              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                <MapPin className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                                  {place.name}
+                                </p>
+                                <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                                  {place.tagLabel}
+                                  {place.subtitle ? ` · ${place.subtitle}` : ""}
+                                </p>
+                              </div>
+                              <span className="shrink-0 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                {formatDistanceLabel(
+                                  haversineMeters(
+                                    mapCenterLat,
+                                    mapCenterLng,
+                                    place.latitude,
+                                    place.longitude
+                                  )
+                                )}
+                              </span>
+                            </button>
+                          ))}
                         </div>
-                        <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
-                          {item.marker ? "On map" : "View"}
-                        </span>
-                      </button>
-                    ))
+                      )}
+
+                      {mapSearchSuggestions.length > 0 && (
+                        <div>
+                          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                            People
+                          </p>
+                          {mapSearchSuggestions.map((item) => (
+                            <button
+                              key={item.userId}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleSelectMapSuggestion(item);
+                              }}
+                              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--surface-muted)]"
+                            >
+                              <Avatar
+                                src={item.avatarUrl}
+                                name={item.displayName}
+                                gender={item.gender}
+                                className="h-8 w-8 shrink-0 text-[11px]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                                  {item.displayName}
+                                </p>
+                                <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                                  {item.subtitle}
+                                </p>
+                              </div>
+                              <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
+                                {item.marker ? "On map" : "View"}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -1007,13 +1134,13 @@ export default function DiscoverPage() {
           </div>
         )}
 
-        {/* Selected Local Place (OSM POI) Card */}
+        {/* Selected Local Place (OSM POI / Searched Place) Card */}
         {selectedPlace && !activePinCard && (
-          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-88">
+          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-96">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl backdrop-blur-md">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[var(--primary)]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                     <MapPin className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
@@ -1021,7 +1148,8 @@ export default function DiscoverPage() {
                       {selectedPlace.name}
                     </p>
                     <p className="truncate text-[11px] text-[var(--muted-foreground)]">
-                      {selectedPlace.tagLabel} ·{" "}
+                      {selectedPlace.tagLabel}
+                      {selectedPlace.subtitle ? ` · ${selectedPlace.subtitle}` : ""} ·{" "}
                       {formatDistanceLabel(
                         haversineMeters(
                           mapCenterLat,
@@ -1035,7 +1163,10 @@ export default function DiscoverPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedPlace(null)}
+                  onClick={() => {
+                    setSelectedPlace(null);
+                    setFocusedPlace(null);
+                  }}
                   aria-label="Close place details"
                   className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
                 >
@@ -1043,7 +1174,26 @@ export default function DiscoverPage() {
                 </button>
               </div>
 
-              <div className="mt-2.5 flex items-center justify-end gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
+                {isAuthenticated && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setSharePlaceTarget({
+                        name: selectedPlace.name,
+                        subtitle: selectedPlace.subtitle || selectedPlace.tagLabel,
+                        latitude: selectedPlace.latitude,
+                        longitude: selectedPlace.longitude,
+                      });
+                    }}
+                    className="rounded-full px-3.5"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    Share to Chat
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"
@@ -1055,6 +1205,11 @@ export default function DiscoverPage() {
                       });
                       return;
                     }
+                    setPinTargetPlace({
+                      name: selectedPlace.name,
+                      latitude: selectedPlace.latitude,
+                      longitude: selectedPlace.longitude,
+                    });
                     setPinPrefillLabel(selectedPlace.name);
                     setSelectedPlace(null);
                     setDropPinModalOpen(true);
@@ -1127,6 +1282,25 @@ export default function DiscoverPage() {
                   <Button
                     type="button"
                     size="sm"
+                    variant="secondary"
+                    aria-label="Share activity pin to chat or group"
+                    onClick={() => {
+                      setSharePlaceTarget({
+                        name: activePinCard.areaLabel
+                          ? `${activePinCard.title} (${activePinCard.areaLabel})`
+                          : activePinCard.title,
+                        subtitle: `${activePinCard.creatorDisplayName} · ${activePinCard.distanceLabel}`,
+                        latitude: activePinCard.approximateLatitude,
+                        longitude: activePinCard.approximateLongitude,
+                      });
+                    }}
+                    className="rounded-full px-2.5"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     disabled={joinPinMutation.isPending}
                     onClick={() => {
                       if (activePinCard.joinedByViewer && activePinCard.conversationId) {
@@ -1146,7 +1320,7 @@ export default function DiscoverPage() {
         )}
 
         {/* Authenticated but Location Off Prompt Pill (hidden in All over mode) */}
-        {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && !activePinCard && (
+        {isAuthenticated && !canQueryLiveDiscovery && !isGlobalScope && !activePinCard && !selectedPlace && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-80">
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl shadow-violet-950/15 backdrop-blur-md">
               <div className="min-w-0">
@@ -1185,7 +1359,7 @@ export default function DiscoverPage() {
         )}
 
         {/* Bottom-Left Selected User Card matching reference UI */}
-        {displayedMarker && !activePinCard && (!isAuthenticated || canLoadDiscoveryData) && (
+        {displayedMarker && !activePinCard && !selectedPlace && (!isAuthenticated || canLoadDiscoveryData) && (
           <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-80">
             {(() => {
               const connect = renderConnectState(displayedMarker);
@@ -1282,17 +1456,32 @@ export default function DiscoverPage() {
         />
 
         <DropPinModal
-          key={dropPinModalOpen ? (pinPrefillLabel ?? "open") : "closed"}
+          key={
+            dropPinModalOpen
+              ? `${pinTargetPlace?.name ?? pinPrefillLabel ?? "open"}`
+              : "closed"
+          }
           open={dropPinModalOpen}
           defaultAreaLabel={
             pinPrefillLabel ?? myProfile?.areaLabel ?? myProfile?.city ?? currentUser?.city
           }
+          targetPlace={pinTargetPlace}
+          mapCenterLat={mapCenterLat}
+          mapCenterLng={mapCenterLng}
           submitting={dropPinMutation.isPending}
           onClose={() => {
             setDropPinModalOpen(false);
             setPinPrefillLabel(null);
+            setPinTargetPlace(null);
           }}
           onSubmit={(payload) => dropPinMutation.mutate(payload)}
+        />
+
+        <SharePlaceModal
+          key={sharePlaceTarget?.name ?? "closed"}
+          open={Boolean(sharePlaceTarget)}
+          place={sharePlaceTarget}
+          onClose={() => setSharePlaceTarget(null)}
         />
 
         <DoodleCanvasModal

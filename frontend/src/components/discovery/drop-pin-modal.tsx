@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   Clock,
@@ -11,8 +11,11 @@ import {
   Footprints,
   Gamepad2,
   Laptop,
+  Loader2,
   MapPin,
   Music,
+  Navigation,
+  Search,
   Sparkles,
   Utensils,
 } from "lucide-react";
@@ -20,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
+import { searchGeoPlaces, type PlacePoiDto } from "@/services/geo";
 import type { PinCategory } from "@/services/pins";
 
 const CATEGORIES: ReadonlyArray<{
@@ -28,7 +32,7 @@ const CATEGORIES: ReadonlyArray<{
   example: string;
   icon: typeof Coffee;
 }> = [
-  { value: "CHAI_COFFEE", label: "Chai / Coffee", example: "Grabbing chai nearby", icon: Coffee },
+  { value: "CHAI_COFFEE", label: "Chai / Coffee", example: "Grabbing chai at Third Wave", icon: Coffee },
   { value: "SPORTS", label: "Sports", example: "Need 1 player for badminton at 6 PM", icon: Dumbbell },
   { value: "COWORK", label: "Co-work", example: "Co-working at a cafe for 2 hours", icon: Laptop },
   { value: "FOOD", label: "Food", example: "Trying street food around here", icon: Utensils },
@@ -47,21 +51,35 @@ const DURATIONS = [
   { minutes: 240, label: "4 hours" },
 ];
 
+export interface DropPinTargetPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
 export function DropPinModal({
   open,
   defaultAreaLabel,
+  targetPlace,
+  mapCenterLat,
+  mapCenterLng,
   submitting = false,
   onClose,
   onSubmit,
 }: {
   open: boolean;
   defaultAreaLabel?: string | null;
+  targetPlace?: DropPinTargetPlace | null;
+  mapCenterLat?: number;
+  mapCenterLng?: number;
   submitting?: boolean;
   onClose: () => void;
   onSubmit: (payload: {
     title: string;
     category: PinCategory;
     areaLabel?: string;
+    latitude?: number;
+    longitude?: number;
     durationMinutes: number;
     maxParticipants: number;
   }) => void;
@@ -69,7 +87,14 @@ export function DropPinModal({
   const [category, setCategory] = useState<PinCategory>("CHAI_COFFEE");
   const [customCategory, setCustomCategory] = useState("");
   const [title, setTitle] = useState("");
-  const [areaLabel, setAreaLabel] = useState(defaultAreaLabel ?? "");
+  const [areaLabel, setAreaLabel] = useState(
+    targetPlace?.name ?? defaultAreaLabel ?? ""
+  );
+  const [pickedDestination, setPickedDestination] =
+    useState<DropPinTargetPlace | null>(targetPlace ?? null);
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placeResults, setPlaceResults] = useState<PlacePoiDto[]>([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(180);
   const [maxParticipants, setMaxParticipants] = useState(5);
 
@@ -79,12 +104,27 @@ export function DropPinModal({
       ? customCategory.trim() || "CUSTOM"
       : category;
 
+  useEffect(() => {
+    const trimmed = placeQuery.trim();
+    if (!open || trimmed.length < 2) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSearchingPlaces(true);
+      void searchGeoPlaces(trimmed, mapCenterLat, mapCenterLng)
+        .then((res) => setPlaceResults(res))
+        .catch(() => setPlaceResults([]))
+        .finally(() => setSearchingPlaces(false));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [open, placeQuery, mapCenterLat, mapCenterLng]);
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Drop a Right Now Pin"
-      description="Share a spontaneous 2–4 hour plan. People nearby can tap I'm in to join a mini chat thread."
+      description="Share where you're going (or your plan nearby) so others can tap I'm in to join."
     >
       <form
         onSubmit={(e) => {
@@ -94,7 +134,9 @@ export function DropPinModal({
           onSubmit({
             title: trimmed,
             category: resolvedCategory,
-            areaLabel: areaLabel.trim() || undefined,
+            areaLabel: (pickedDestination?.name || areaLabel).trim() || undefined,
+            latitude: pickedDestination?.latitude,
+            longitude: pickedDestination?.longitude,
             durationMinutes,
             maxParticipants,
           });
@@ -152,6 +194,91 @@ export function DropPinModal({
           />
         </div>
 
+        <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]">
+              <Navigation className="h-3.5 w-3.5 text-[var(--primary)]" />
+              Where are you going?
+            </label>
+            {pickedDestination && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPickedDestination(null);
+                  setAreaLabel(defaultAreaLabel ?? "");
+                  setPlaceQuery("");
+                }}
+                className="text-[11px] font-medium text-[var(--primary)] hover:underline"
+              >
+                Use my GPS instead
+              </button>
+            )}
+          </div>
+
+          {pickedDestination ? (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate font-semibold">
+                Pin at {pickedDestination.name}
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                <Input
+                  value={placeQuery}
+                  onChange={(e) => setPlaceQuery(e.target.value)}
+                  placeholder="Search a cafe, park, mall, or spot..."
+                  className="h-9 bg-[var(--surface)] pl-8 text-xs"
+                />
+                {searchingPlaces && (
+                  <Loader2 className="absolute right-3 top-2.5 h-3.5 w-3.5 animate-spin text-[var(--primary)]" />
+                )}
+              </div>
+
+              {placeQuery.trim().length >= 2 && placeResults.length > 0 && (
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-sm">
+                  {placeResults.map((poi) => (
+                    <button
+                      key={poi.id}
+                      type="button"
+                      onClick={() => {
+                        setPickedDestination({
+                          name: poi.name,
+                          latitude: poi.latitude,
+                          longitude: poi.longitude,
+                        });
+                        setAreaLabel(poi.name);
+                        setPlaceQuery("");
+                        setPlaceResults([]);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-[var(--surface-muted)]"
+                    >
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-[var(--foreground)]">
+                          {poi.name}
+                        </p>
+                        <p className="truncate text-[10px] text-[var(--muted-foreground)]">
+                          {poi.tagLabel}
+                          {poi.subtitle ? ` · ${poi.subtitle}` : ""}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {placeQuery.trim().length < 2 && (
+                <p className="text-[11px] text-[var(--muted-foreground)]">
+                  Leave empty to drop at your current location, or search any place above so friends know where to join.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[var(--foreground)]">
@@ -162,7 +289,7 @@ export function DropPinModal({
               value={areaLabel}
               onChange={(e) => setAreaLabel(e.target.value)}
               maxLength={120}
-              placeholder="e.g. Jubilee Hills"
+              placeholder="e.g. Cubbon Park, Jubilee Hills"
             />
           </div>
 

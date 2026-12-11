@@ -8,6 +8,7 @@ export const placePoiSchema = z.object({
   tagLabel: z.string(),
   latitude: z.number(),
   longitude: z.number(),
+  subtitle: z.string().optional().default(""),
 });
 
 export const nearbyPlacesResponseSchema = z.object({
@@ -42,6 +43,22 @@ export async function fetchNearbyPlaces(
     cache: "no-store",
   });
   return nearbyPlacesResponseSchema.parse(data);
+}
+
+export async function searchGeoPlaces(
+  query: string,
+  lat?: number,
+  lng?: number
+): Promise<PlacePoiDto[]> {
+  const sp = new URLSearchParams({ q: query.trim() });
+  if (lat !== undefined && lng !== undefined) {
+    sp.set("lat", lat.toFixed(5));
+    sp.set("lng", lng.toFixed(5));
+  }
+  const data = await apiFetch<unknown>(`/api/v1/geo/search?${sp.toString()}`, {
+    cache: "no-store",
+  });
+  return z.array(placePoiSchema).parse(data);
 }
 
 export async function fetchWalkingRoute(

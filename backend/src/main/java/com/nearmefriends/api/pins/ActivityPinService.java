@@ -166,6 +166,13 @@ public class ActivityPinService {
         RawActivityPin created = pinRepository.findActiveById(pinId, actorId, request.latitude(), request.longitude(), now)
             .orElseThrow(() -> new IllegalStateException("Created pin could not be loaded"));
 
+        // Named destination pins (e.g., meetup at a cafe/park) use exact public spot coordinates
+        // while bare GPS pins without a named destination keep fuzzy privacy rounding.
+        boolean hasNamedSpot = created.areaLabel() != null && !created.areaLabel().isBlank();
+        var pinCoords = hasNamedSpot
+            ? new LocationPrivacyHelper.SafeCoordinates(round4(created.exactLatitude()), round4(created.exactLongitude()))
+            : LocationPrivacyHelper.privacySafePoint(created.id(), created.exactLatitude(), created.exactLongitude(), now);
+
         return new ActivityPinView(
             created.id(),
             created.creatorId(),
@@ -175,8 +182,8 @@ public class ActivityPinService {
             created.conversationId(),
             created.title(),
             created.category(),
-            LocationPrivacyHelper.privacySafePoint(created.creatorId(), created.exactLatitude(), created.exactLongitude(), now).latitude(),
-            LocationPrivacyHelper.privacySafePoint(created.creatorId(), created.exactLatitude(), created.exactLongitude(), now).longitude(),
+            pinCoords.latitude(),
+            pinCoords.longitude(),
             created.areaLabel(),
             "Right here",
             created.participantCount(),
@@ -232,12 +239,15 @@ public class ActivityPinService {
     }
 
     private ActivityPinView toPinView(UUID viewerId, RawActivityPin raw, boolean viewerHasLocation, Instant now) {
-        var safePoint = LocationPrivacyHelper.privacySafePoint(
-            raw.creatorId(),
-            raw.exactLatitude(),
-            raw.exactLongitude(),
-            now
-        );
+        boolean hasNamedSpot = raw.areaLabel() != null && !raw.areaLabel().isBlank();
+        var safePoint = hasNamedSpot
+            ? new LocationPrivacyHelper.SafeCoordinates(round4(raw.exactLatitude()), round4(raw.exactLongitude()))
+            : LocationPrivacyHelper.privacySafePoint(
+                raw.id(),
+                raw.exactLatitude(),
+                raw.exactLongitude(),
+                now
+            );
         String distanceLabel = viewerHasLocation
             ? LocationPrivacyHelper.formatApproximateDistance(
                 LocationPrivacyHelper.coarsenDistanceMeters(raw.exactDistanceMeters())
@@ -264,5 +274,9 @@ public class ActivityPinService {
             raw.expiresAt(),
             raw.createdAt()
         );
+    }
+
+    private static double round4(double value) {
+        return Math.round(value * 10_000.0) / 10_000.0;
     }
 }

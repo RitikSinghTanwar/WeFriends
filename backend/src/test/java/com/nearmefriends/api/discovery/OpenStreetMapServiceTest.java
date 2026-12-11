@@ -41,19 +41,51 @@ class OpenStreetMapServiceTest {
                   "lat": 12.9740,
                   "lon": 77.5970,
                   "tags": { "amenity": "cafe" }
+                },
+                {
+                  "type": "way",
+                  "id": 505,
+                  "center": { "lat": 12.9745, "lon": 77.5975 },
+                  "tags": { "name": "Prestigia Tech Tower", "building": "commercial" }
                 }
               ]
             }
             """;
 
         var places = service.parseOverpassResponse(sampleJson, 12.9716, 77.5946);
-        assertEquals(3, places.size());
+        assertEquals(4, places.size());
         assertEquals("Cubbon Park", places.get(0).name());
         assertEquals("park", places.get(0).category());
         assertEquals("Third Wave Coffee", places.get(1).name());
         assertEquals("cafe", places.get(1).category());
         assertEquals("MG Road Metro", places.get(2).name());
         assertEquals("transit", places.get(2).category());
+        assertEquals("Prestigia Tech Tower", places.get(3).name());
+        assertEquals("building", places.get(3).category());
+    }
+
+    @Test
+    void parsesNominatimSearchResults() {
+        String nominatimJson = """
+            [
+              {
+                "place_id": 9911,
+                "lat": "12.9756",
+                "lon": "77.6066",
+                "class": "shop",
+                "type": "mall",
+                "name": "Garuda Mall",
+                "display_name": "Garuda Mall, Magrath Road, Bengaluru, Karnataka",
+                "address": { "suburb": "Ashok Nagar", "city": "Bengaluru" }
+              }
+            ]
+            """;
+
+        var results = service.parseNominatimResponse(nominatimJson);
+        assertEquals(1, results.size());
+        assertEquals("Garuda Mall", results.get(0).name());
+        assertEquals("shop", results.get(0).category());
+        assertEquals("Ashok Nagar, Bengaluru", results.get(0).subtitle());
     }
 
     @Test

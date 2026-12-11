@@ -38,7 +38,12 @@ export function LocationMessageCard({
     return () => clearInterval(timer);
   }, [location.expired]);
 
+  const isStaticPlace = Boolean(location.label?.startsWith("📍 "));
+  const displayLabel = isStaticPlace
+    ? location.label!.replace(/^📍\s*/, "")
+    : location.label || "Live location";
   const isExpired =
+    isStaticPlace ||
     location.expired ||
     (location.expiresAt ? new Date(location.expiresAt).getTime() <= nowMs : true);
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
@@ -65,12 +70,14 @@ export function LocationMessageCard({
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-bold">
-            {location.label || "Live location"}
+            {displayLabel}
           </p>
           <p className="text-[11px] opacity-80">
-            {isExpired
-              ? "Live location ended"
-              : `Live until ${formatIstShort(location.expiresAt)} IST`}
+            {isStaticPlace
+              ? "Pinned place"
+              : isExpired
+                ? "Live location ended"
+                : `Live until ${formatIstShort(location.expiresAt)} IST`}
           </p>
           <p className="mt-0.5 text-[10px] opacity-70 tabular-nums">
             {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
@@ -91,7 +98,7 @@ export function LocationMessageCard({
             )}
           >
             <Navigation className="h-3 w-3" />
-            {isExpired ? "View Map" : "Live Map"}
+            {isStaticPlace ? "Route Map" : isExpired ? "View Map" : "Live Map"}
           </button>
         )}
 

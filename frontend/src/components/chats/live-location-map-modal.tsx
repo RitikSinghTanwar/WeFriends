@@ -126,6 +126,8 @@ export function LiveLocationMapModal({
 
   const targetLat = location?.latitude ?? 0;
   const targetLng = location?.longitude ?? 0;
+  const isStaticPlace = Boolean(location?.label?.startsWith("📍 "));
+  const showViewerRoute = Boolean(location && (!isMine || isStaticPlace));
 
   // Watch the viewer's own live GPS so distance & colored walking route update in real time
   useEffect(() => {
@@ -151,7 +153,7 @@ export function LiveLocationMapModal({
 
   // Fetch open-source OSRM highlighted route whenever either person moves >= 18m
   useEffect(() => {
-    if (!open || !location || !myCoords || isMine) return;
+    if (!open || !location || !myCoords || !showViewerRoute) return;
 
     const prev = lastRouteKeyRef.current;
     const now = Date.now();
@@ -198,17 +200,17 @@ export function LiveLocationMapModal({
     return () => {
       cancelled = true;
     };
-  }, [open, location, myCoords, targetLat, targetLng, isMine]);
+  }, [open, location, myCoords, targetLat, targetLng, showViewerRoute]);
 
   const directDistanceMeters = useMemo(() => {
-    if (!location || !myCoords || isMine) return null;
+    if (!location || !myCoords || !showViewerRoute) return null;
     return haversineMeters(
       myCoords.latitude,
       myCoords.longitude,
       location.latitude,
       location.longitude
     );
-  }, [location, myCoords, isMine]);
+  }, [location, myCoords, showViewerRoute]);
 
   const displayedDistanceMeters =
     directDistanceMeters != null
@@ -230,7 +232,7 @@ export function LiveLocationMapModal({
       const coords: [number, number][] =
         routeState?.coordinates && routeState.coordinates.length >= 2
           ? routeState.coordinates
-          : !isMine && myCoords && location
+          : showViewerRoute && myCoords && location
             ? [
                 [myCoords.longitude, myCoords.latitude],
                 [location.longitude, location.latitude],
@@ -295,14 +297,14 @@ export function LiveLocationMapModal({
         });
       }
     },
-    [routeState, isMine, myCoords, location]
+    [routeState, showViewerRoute, myCoords, location]
   );
 
   const fitBothMarkers = useCallback(() => {
     const map = mapRef.current;
     if (!map || !location) return;
     autoFollowRef.current = true;
-    if (!isMine && myCoords) {
+    if (showViewerRoute && myCoords) {
       const bounds = new maplibregl.LngLatBounds();
       bounds.extend([location.longitude, location.latitude]);
       bounds.extend([myCoords.longitude, myCoords.latitude]);
@@ -323,7 +325,7 @@ export function LiveLocationMapModal({
         duration: 420,
       });
     }
-  }, [isMine, location, myCoords, routeState]);
+  }, [showViewerRoute, location, myCoords, routeState]);
 
   // Mount MapLibre GL instance while modal is open
   useEffect(() => {
@@ -400,7 +402,7 @@ export function LiveLocationMapModal({
 
     targetMarkerRef.current?.setLngLat([location.longitude, location.latitude]);
 
-    if (!isMine && myCoords) {
+    if (showViewerRoute && myCoords) {
       if (!meMarkerRef.current) {
         meMarkerRef.current = new maplibregl.Marker({
           element: createMeLiveDot(),
@@ -420,7 +422,7 @@ export function LiveLocationMapModal({
     if (autoFollowRef.current) {
       fitBothMarkers();
     }
-  }, [open, location, isMine, myCoords, syncRouteLayerOnMap, fitBothMarkers]);
+  }, [open, location, showViewerRoute, myCoords, syncRouteLayerOnMap, fitBothMarkers]);
 
   if (!open || !location) return null;
 
@@ -448,11 +450,17 @@ export function LiveLocationMapModal({
                 </span>
               )}
               <p className="truncate text-sm font-bold text-[var(--foreground)]">
-                {isMine ? "Your Live Location" : `${senderName}'s Live Location`}
+                {isStaticPlace
+                  ? location.label!.replace(/^📍\s*/, "")
+                  : isMine
+                    ? "Your Live Location"
+                    : `${senderName}'s Live Location`}
               </p>
             </div>
             <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">
-              {location.label || (isExpired ? "Live share ended" : "Sharing live path")}
+              {isStaticPlace
+                ? `Pinned destination · Shared by ${isMine ? "you" : senderName}`
+                : location.label || (isExpired ? "Live share ended" : "Sharing live path")}
             </p>
           </div>
 
@@ -467,7 +475,7 @@ export function LiveLocationMapModal({
         </div>
 
         {/* Highlighted Distance + ETA Strip */}
-        {!isMine && (
+        {showViewerRoute && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)]/70 bg-blue-500/10 px-4 py-2 text-xs">
             <div className="flex items-center gap-2 font-semibold text-blue-700 dark:text-blue-300">
               <Footprints className="h-4 w-4 shrink-0" />

@@ -127,6 +127,12 @@ function placePoiEmoji(category: string): string {
       return "🍽️";
     case "shop":
       return "🛍️";
+    case "building":
+      return "🏢";
+    case "medical":
+      return "🏥";
+    case "finance":
+      return "🏧";
     case "transit":
       return "🚇";
     case "fitness":
@@ -138,6 +144,25 @@ function placePoiEmoji(category: string): string {
     default:
       return "📍";
   }
+}
+
+function createFocusedPlaceElement(place: PlacePoiDto): HTMLDivElement {
+  const root = document.createElement("div");
+  root.className = "pointer-events-none flex flex-col items-center";
+  root.innerHTML = `
+    <div class="relative flex flex-col items-center">
+      <span class="rounded-full bg-[#10b981] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-lg ring-2 ring-white/90 max-w-[170px] truncate mb-1">
+        ${escapeHtml(place.name)}
+      </span>
+      <div class="relative flex h-9 w-9 items-center justify-center">
+        <span class="absolute -inset-1.5 rounded-full bg-emerald-400/35 animate-ping"></span>
+        <span class="relative flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-xs text-white shadow-xl ring-[2.5px] ring-white">
+          ${placePoiEmoji(place.category)}
+        </span>
+      </div>
+    </div>
+  `;
+  return root;
 }
 
 function placesToGeoJson(places: PlacePoiDto[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
@@ -154,6 +179,7 @@ function placesToGeoJson(places: PlacePoiDto[]): GeoJSON.FeatureCollection<GeoJS
         name: place.name,
         category: place.category,
         tagLabel: place.tagLabel,
+        subtitle: place.subtitle ?? "",
         label: `${placePoiEmoji(place.category)} ${place.name}`,
       },
     })),
@@ -389,6 +415,7 @@ export function NearbyMap({
   markers,
   selectedMarkerId,
   focusMarker,
+  focusedPlace,
   activityPins = [],
   selectedPinId,
   onSelectPin,
@@ -404,6 +431,7 @@ export function NearbyMap({
   markers: NearbyMapMarkerDto[];
   selectedMarkerId?: string | null;
   focusMarker?: NearbyMapMarkerDto | null;
+  focusedPlace?: PlacePoiDto | null;
   activityPins?: ActivityPinDto[];
   selectedPinId?: string | null;
   onSelectPin?: (pin: ActivityPinDto) => void;
@@ -416,6 +444,7 @@ export function NearbyMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const centerMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const focusedPlaceMarkerRef = useRef<maplibregl.Marker | null>(null);
   const domMarkersRef = useRef<maplibregl.Marker[]>([]);
   const pinMarkersRef = useRef<maplibregl.Marker[]>([]);
   const markersRef = useRef<NearbyMapMarkerDto[]>(markers);
@@ -654,6 +683,12 @@ export function NearbyMap({
               "#f97316",
               "shop",
               "#8b5cf6",
+              "building",
+              "#64748b",
+              "medical",
+              "#ef4444",
+              "finance",
+              "#0ea5e9",
               "transit",
               "#3b82f6",
               "fitness",
@@ -664,14 +699,14 @@ export function NearbyMap({
             ],
             "circle-stroke-width": 1.4,
             "circle-stroke-color": isDark ? "#18181f" : "#ffffff",
-            "circle-opacity": 0.9,
+            "circle-opacity": 0.92,
           },
         });
         map.addLayer({
           id: "osm-places-label",
           type: "symbol",
           source: "osm-places",
-          minzoom: 13.4,
+          minzoom: 12.9,
           layout: {
             "text-field": ["get", "label"],
             "text-size": 11,
@@ -679,6 +714,7 @@ export function NearbyMap({
             "text-anchor": "top",
             "text-max-width": 11,
             "text-allow-overlap": false,
+            "text-optional": true,
           },
           paint: {
             "text-color": isDark ? "#e4e4e7" : "#27272a",
@@ -686,6 +722,26 @@ export function NearbyMap({
             "text-halo-width": 1.5,
           },
         });
+      }
+
+      // Enhance native vector buildings/POIs contrast & zoom visibility when Protomaps v5 is active
+      // without changing the basemap theme or adding network overhead.
+      const styleLayers = map.getStyle()?.layers ?? [];
+      for (const layer of styleLayers) {
+        try {
+          if (layer.id === "buildings" && layer.type === "fill") {
+            map.setLayerZoomRange(layer.id, 13, 24);
+            map.setPaintProperty(
+              layer.id,
+              "fill-outline-color",
+              isDark ? "rgba(148,163,184,0.22)" : "rgba(100,116,139,0.22)"
+            );
+          } else if (layer.id === "pois" && layer.type === "symbol") {
+            map.setLayerZoomRange(layer.id, 13.2, 24);
+          }
+        } catch {
+          // Ignore non-vector or read-only style layers
+        }
       }
     };
 
@@ -697,7 +753,7 @@ export function NearbyMap({
       const prevQuery = lastPlacesQueryRef.current;
       if (
         prevQuery &&
-        haversineMeters(prevQuery.lat, prevQuery.lng, c.lat, c.lng) < 300
+        haversineMeters(prevQuery.lat, prevQuery.lng, c.lat, c.lng) < 260
       ) {
         return;
       }
@@ -706,7 +762,7 @@ export function NearbyMap({
       }
       placesDebounceRef.current = setTimeout(() => {
         lastPlacesQueryRef.current = { lat: c.lat, lng: c.lng };
-        const radiusMeters = zoom >= 14.5 ? 900 : 1600;
+        const radiusMeters = zoom >= 14.5 ? 950 : 1650;
         void fetchNearbyPlaces(c.lat, c.lng, radiusMeters)
           .then((res) => {
             placesCacheDataRef.current = res.places;
@@ -786,6 +842,7 @@ export function NearbyMap({
         name: String(props.name ?? "Place"),
         category: String(props.category ?? "shop"),
         tagLabel: String(props.tagLabel ?? "Place"),
+        subtitle: String(props.subtitle ?? ""),
         longitude: Number(coords[0]),
         latitude: Number(coords[1]),
       });
@@ -837,6 +894,8 @@ export function NearbyMap({
         p.remove();
       }
       pinMarkersRef.current = [];
+      focusedPlaceMarkerRef.current?.remove();
+      focusedPlaceMarkerRef.current = null;
       centerMarker.remove();
       centerMarkerRef.current = null;
       map.remove();
@@ -875,6 +934,30 @@ export function NearbyMap({
       duration: 400,
     });
   }, [focusMarker]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    focusedPlaceMarkerRef.current?.remove();
+    focusedPlaceMarkerRef.current = null;
+
+    if (!focusedPlace) return;
+
+    const pinMarker = new maplibregl.Marker({
+      element: createFocusedPlaceElement(focusedPlace),
+      anchor: "bottom",
+    })
+      .setLngLat([focusedPlace.longitude, focusedPlace.latitude])
+      .addTo(map);
+    focusedPlaceMarkerRef.current = pinMarker;
+
+    map.flyTo({
+      center: [focusedPlace.longitude, focusedPlace.latitude],
+      zoom: Math.max(map.getZoom(), 15.2),
+      duration: 460,
+    });
+  }, [focusedPlace]);
 
   useEffect(() => {
     if (themeRef.current === resolvedTheme) return;

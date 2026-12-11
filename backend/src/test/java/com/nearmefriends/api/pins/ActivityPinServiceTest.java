@@ -149,5 +149,10 @@ class ActivityPinServiceTest {
         verify(pinRepository).addJoin(pinId, joinerId);
         verify(memberRepository).saveAndFlush(any(ConversationMember.class));
         verify(memberRepository).save(any(ConversationMember.class));
+
+        when(pinRepository.findConversationIdByIdAndCreator(pinId, creatorId)).thenReturn(Optional.of(convId));
+        when(pinRepository.deleteByIdAndCreator(pinId, creatorId)).thenReturn(1);
+        pinService.deletePin(creatorId, pinId);
+        verify(pinRepository).deletePinConversation(convId);
     }
 }

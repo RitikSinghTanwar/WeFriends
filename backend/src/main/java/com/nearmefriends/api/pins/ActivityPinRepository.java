@@ -217,6 +217,48 @@ public class ActivityPinRepository {
         return count != null ? count : 0;
     }
 
+    public Optional<UUID> findConversationIdByIdAndCreator(UUID pinId, UUID creatorId) {
+        return jdbcClient.sql("""
+            SELECT conversation_id FROM status_pins
+            WHERE id = :pinId AND creator_id = :creatorId AND conversation_id IS NOT NULL
+            """)
+            .param("pinId", pinId)
+            .param("creatorId", creatorId)
+            .query(UUID.class)
+            .optional();
+    }
+
+    public List<UUID> findExpiredConversationIds(Instant now) {
+        return jdbcClient.sql("""
+            SELECT DISTINCT conversation_id FROM status_pins
+            WHERE expires_at <= :now AND conversation_id IS NOT NULL
+            """)
+            .param("now", java.sql.Timestamp.from(now))
+            .query(UUID.class)
+            .list();
+    }
+
+    public int deletePinConversation(UUID conversationId) {
+        return jdbcClient.sql("""
+            DELETE FROM conversations
+            WHERE id = :convId AND type = 'GROUP' AND direct_pair_key LIKE 'pin:%'
+            """)
+            .param("convId", conversationId)
+            .update();
+    }
+
+    public int deleteOrphanPinConversations() {
+        return jdbcClient.sql("""
+            DELETE FROM conversations c
+            WHERE c.type = 'GROUP'
+              AND c.direct_pair_key LIKE 'pin:%'
+              AND NOT EXISTS (
+                  SELECT 1 FROM status_pins sp WHERE sp.conversation_id = c.id
+              )
+            """)
+            .update();
+    }
+
     public int deleteByIdAndCreator(UUID pinId, UUID creatorId) {
         return jdbcClient.sql("DELETE FROM status_pins WHERE id = :pinId AND creator_id = :creatorId")
             .param("pinId", pinId)

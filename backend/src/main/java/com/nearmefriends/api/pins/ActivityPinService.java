@@ -227,15 +227,25 @@ public class ActivityPinService {
 
     @Transactional
     public void deletePin(UUID actorId, UUID pinId) {
+        UUID convId = pinRepository.findConversationIdByIdAndCreator(pinId, actorId).orElse(null);
         if (pinRepository.deleteByIdAndCreator(pinId, actorId) == 0) {
             throw new NotFoundException("Activity pin not found");
         }
+        if (convId != null) {
+            pinRepository.deletePinConversation(convId);
+        }
     }
 
-    @Scheduled(fixedDelay = 300_000L)
+    @Scheduled(fixedDelay = 60_000L)
     @Transactional
     public void purgeExpiredPins() {
-        pinRepository.deleteExpired(Instant.now());
+        Instant now = Instant.now();
+        List<UUID> expiredConvIds = pinRepository.findExpiredConversationIds(now);
+        pinRepository.deleteExpired(now);
+        for (UUID convId : expiredConvIds) {
+            pinRepository.deletePinConversation(convId);
+        }
+        pinRepository.deleteOrphanPinConversations();
     }
 
     private ActivityPinView toPinView(UUID viewerId, RawActivityPin raw, boolean viewerHasLocation, Instant now) {

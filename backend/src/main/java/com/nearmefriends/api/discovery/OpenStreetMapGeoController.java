@@ -43,6 +43,16 @@ public class OpenStreetMapGeoController {
         return osmService.searchPlaces(query, lat, lng);
     }
 
+    @GetMapping("/suggestions")
+    public List<PlacePoiView> suggestPlaces(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @RequestParam(defaultValue = "HANGOUT") String category,
+        @RequestParam double lat,
+        @RequestParam double lng
+    ) {
+        return osmService.suggestPlacesForActivity(category, lat, lng);
+    }
+
     @GetMapping("/walking-route")
     public WalkingRouteResponse getWalkingRoute(
         @AuthenticationPrincipal AuthenticatedUser principal,

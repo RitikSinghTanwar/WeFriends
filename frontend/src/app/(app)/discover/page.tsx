@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
+  Clock,
   Globe2,
   LayoutGrid,
   Loader2,
@@ -14,6 +15,7 @@ import {
   Map as MapIcon,
   MapPin,
   Menu,
+  MoreVertical,
   PenTool,
   Search,
   Share2,
@@ -112,6 +114,25 @@ function formatRadiusLabel(radiusKm: number): string {
   return radiusKm <= 0 ? "All over" : `${radiusKm} km`;
 }
 
+function formatPinExpirySummary(expiresAtIso: string, nowMs: number): string {
+  const expiryMs = new Date(expiresAtIso).getTime();
+  if (!Number.isFinite(expiryMs)) return "Expires soon";
+  const diffMin = Math.max(0, Math.round((expiryMs - nowMs) / 60_000));
+  const remainingText =
+    diffMin <= 1
+      ? "<1m left"
+      : diffMin >= 60
+        ? `${Math.floor(diffMin / 60)}h ${diffMin % 60}m left`
+        : `${diffMin}m left`;
+  const istTime = new Date(expiryMs).toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return `Expires in ${remainingText} (${istTime} IST)`;
+}
+
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -144,6 +165,8 @@ export default function DiscoverPage() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [selectedMarker, setSelectedMarker] = useState<NearbyMapMarkerDto | null>(null);
   const [selectedPin, setSelectedPin] = useState<ActivityPinDto | null>(null);
+  const [pinMenuOpen, setPinMenuOpen] = useState(false);
+  const [pinNowMs, setPinNowMs] = useState<number>(() => Date.now());
   const [selectedPlace, setSelectedPlace] = useState<PlacePoiDto | null>(null);
   const [focusedPlace, setFocusedPlace] = useState<PlacePoiDto | null>(null);
   const [dropPinModalOpen, setDropPinModalOpen] = useState(false);
@@ -442,13 +465,36 @@ export default function DiscoverPage() {
   });
 
   const deletePinMutation = useMutation({
-    mutationFn: deleteActivityPin,
-    onSuccess: async () => {
+    mutationFn: ({ pinId }: { pinId: string; conversationId?: string | null }) =>
+      deleteActivityPin(pinId),
+    onSuccess: async (_res, vars) => {
+      setPinMenuOpen(false);
       setSelectedPin(null);
       await queryClient.invalidateQueries({ queryKey: ["activity-pins"] });
-      pushToast({ title: "Activity Pin ended", variant: "info" });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      if (vars.conversationId) {
+        queryClient.removeQueries({
+          queryKey: ["conversation-messages", vars.conversationId],
+        });
+      }
+      pushToast({ title: "Activity Pin & group deleted", variant: "info" });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not delete pin",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
     },
   });
+
+  useEffect(() => {
+    if (!selectedPin) return;
+    const timer = setInterval(() => {
+      setPinNowMs(Date.now());
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [selectedPin]);
 
   const sendDoodleIcebreakerMutation = useMutation({
     mutationFn: async ({
@@ -890,12 +936,14 @@ export default function DiscoverPage() {
           onSelectPin={(pin) => {
             setSelectedPlace(null);
             setFocusedPlace(null);
+            setPinMenuOpen(false);
             setSelectedPin(pin);
             setCardDismissed(true);
           }}
           onSelectMarker={(marker) => {
             setSelectedPlace(null);
             setFocusedPlace(null);
+            setPinMenuOpen(false);
             setSelectedPin(null);
             setCardDismissed(false);
             setSelectedMarker(marker);
@@ -903,6 +951,7 @@ export default function DiscoverPage() {
           }}
           placesEnabled={isAuthenticated}
           onSelectPlace={(place) => {
+            setPinMenuOpen(false);
             setSelectedPin(null);
             setCardDismissed(true);
             setSelectedPlace(place);
@@ -977,7 +1026,7 @@ export default function DiscoverPage() {
               </div>
 
               {searchFocused && debouncedQuery.trim().length > 0 && (
-                <div className="absolute left-13 right-0 top-12 z-40 max-h-72 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+                <div className="absolute left-0 right-0 top-13 z-40 max-h-80 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/98 p-2 shadow-2xl backdrop-blur-xl">
                   {(mapPeopleSearchQuery.isFetching || mapPlacesSearchQuery.isFetching) &&
                   mapSearchSuggestions.length === 0 &&
                   (mapPlacesSearchQuery.data ?? []).length === 0 ? (
@@ -991,10 +1040,10 @@ export default function DiscoverPage() {
                       No users, shops, or places matched &ldquo;{debouncedQuery.trim()}&rdquo;
                     </p>
                   ) : (
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       {(mapPlacesSearchQuery.data ?? []).length > 0 && (
                         <div>
-                          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                          <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
                             Places & Shops
                           </p>
                           {(mapPlacesSearchQuery.data ?? []).map((place) => (
@@ -1004,26 +1053,27 @@ export default function DiscoverPage() {
                               onMouseDown={(e) => {
                                 e.preventDefault();
                                 setSearchFocused(false);
+                                setPinMenuOpen(false);
                                 setSelectedPin(null);
                                 setCardDismissed(true);
                                 setSelectedPlace(place);
                                 setFocusedPlace(place);
                               }}
-                              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--surface-muted)]"
+                              className="flex w-full items-start gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-[var(--surface-muted)]"
                             >
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                                 <MapPin className="h-4 w-4" />
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                                <p className="line-clamp-2 text-xs font-semibold leading-snug text-[var(--foreground)]">
                                   {place.name}
                                 </p>
-                                <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                                <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--muted-foreground)]">
                                   {place.tagLabel}
                                   {place.subtitle ? ` · ${place.subtitle}` : ""}
                                 </p>
                               </div>
-                              <span className="shrink-0 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                              <span className="mt-0.5 shrink-0 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                                 {formatDistanceLabel(
                                   haversineMeters(
                                     mapCenterLat,
@@ -1080,8 +1130,8 @@ export default function DiscoverPage() {
               )}
             </div>
 
-            {/* Right: Glowing Location Icon Button + Profile Avatar */}
-            <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+            {/* Right: Theme-matched Location Icon Button (green when Location On) */}
+            <div className="pointer-events-auto flex shrink-0 items-center">
               <button
                 type="button"
                 onClick={handleToggleLocation}
@@ -1089,37 +1139,23 @@ export default function DiscoverPage() {
                 aria-label={isLocationOn ? "Location sharing is on" : "Location sharing is off"}
                 title={isLocationOn ? "Location: On" : "Location: Off"}
                 className={cn(
-                  "flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95",
+                  "flex h-11 w-11 items-center justify-center rounded-2xl border backdrop-blur-md transition active:scale-95",
                   isLocationOn
-                    ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.5)]"
+                    ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.45)]"
                     : "border-[var(--border)] bg-[var(--surface)]/92 text-[var(--muted-foreground)] shadow-lg shadow-violet-950/10 hover:text-[var(--foreground)]"
                 )}
               >
                 {isUpdating ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
+                  <Loader2 className="h-5 w-5 animate-spin text-[var(--primary)]" />
                 ) : (
                   <MapPin
                     className={cn(
-                      "h-4 w-4 transition",
-                      isLocationOn && "drop-shadow-[0_0_6px_rgba(16,185,129,0.8)]"
+                      "h-5 w-5 transition",
+                      isLocationOn && "drop-shadow-[0_0_6px_rgba(16,185,129,0.75)]"
                     )}
                   />
                 )}
               </button>
-
-              <Link
-                href={isAuthenticated ? "/profile" : "/login"}
-                aria-label="Profile"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-0.5 shadow-lg shadow-violet-950/10 backdrop-blur-md"
-              >
-                <Avatar
-                  src={myProfile?.avatarUrl}
-                  name={currentUser?.fullName ?? "Me"}
-                  gender={myProfile?.gender}
-                  initials={currentUser ? undefined : "ME"}
-                  className="h-8 w-8 text-[11px]"
-                />
-              </Link>
             </div>
           </div>
 
@@ -1225,7 +1261,7 @@ export default function DiscoverPage() {
 
         {/* Selected Expiring Activity Pin Card */}
         {activePinCard && (
-          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-88">
+          <div className="pointer-events-auto absolute bottom-24 left-3 right-16 z-20 sm:bottom-24 sm:left-6 sm:right-auto sm:w-96">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-3.5 shadow-xl backdrop-blur-md">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -1240,18 +1276,78 @@ export default function DiscoverPage() {
                       {activePinCard.title}
                     </p>
                     <p className="truncate text-[11px] text-[var(--muted-foreground)]">
-                      {activePinCard.creatorDisplayName} · {activePinCard.distanceLabel}
+                      {activePinCard.creatorDisplayName}
+                      {activePinCard.areaLabel ? ` · ${activePinCard.areaLabel}` : ""} ·{" "}
+                      {activePinCard.distanceLabel}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPin(null)}
-                  aria-label="Close activity pin"
-                  className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setPinMenuOpen((prev) => !prev)}
+                      aria-label="Pin options"
+                      className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
+                    {pinMenuOpen && (
+                      <div className="absolute right-0 top-8 z-30 min-w-[152px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-xl">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPinMenuOpen(false);
+                            setSharePlaceTarget({
+                              name: activePinCard.areaLabel
+                                ? `${activePinCard.title} (${activePinCard.areaLabel})`
+                                : activePinCard.title,
+                              subtitle: `${activePinCard.creatorDisplayName} · ${activePinCard.distanceLabel}`,
+                              latitude: activePinCard.approximateLatitude,
+                              longitude: activePinCard.approximateLongitude,
+                            });
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                        >
+                          <Share2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+                          Share to Chat
+                        </button>
+                        {activePinCard.mine && (
+                          <button
+                            type="button"
+                            disabled={deletePinMutation.isPending}
+                            onClick={() =>
+                              deletePinMutation.mutate({
+                                pinId: activePinCard.id,
+                                conversationId: activePinCard.conversationId,
+                              })
+                            }
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete Pin
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinMenuOpen(false);
+                      setSelectedPin(null);
+                    }}
+                    aria-label="Close activity pin"
+                    className="rounded-full p-1 text-[var(--muted-foreground)] hover:bg-[var(--surface-muted)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+                <span>{formatPinExpirySummary(activePinCard.expiresAt, pinNowMs)}</span>
               </div>
 
               <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -1262,58 +1358,25 @@ export default function DiscoverPage() {
                   </span>
                   <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                     <ShieldCheck className="h-3 w-3" />
-                    ~500m zone
+                    {activePinCard.areaLabel ? "Spot pin" : "~500m zone"}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  {activePinCard.mine && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={deletePinMutation.isPending}
-                      onClick={() => deletePinMutation.mutate(activePinCard.id)}
-                      className="text-rose-500 hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    aria-label="Share activity pin to chat or group"
-                    onClick={() => {
-                      setSharePlaceTarget({
-                        name: activePinCard.areaLabel
-                          ? `${activePinCard.title} (${activePinCard.areaLabel})`
-                          : activePinCard.title,
-                        subtitle: `${activePinCard.creatorDisplayName} · ${activePinCard.distanceLabel}`,
-                        latitude: activePinCard.approximateLatitude,
-                        longitude: activePinCard.approximateLongitude,
-                      });
-                    }}
-                    className="rounded-full px-2.5"
-                  >
-                    <Share2 className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={joinPinMutation.isPending}
-                    onClick={() => {
-                      if (activePinCard.joinedByViewer && activePinCard.conversationId) {
-                        router.push(`/chats?conversationId=${activePinCard.conversationId}`);
-                        return;
-                      }
-                      joinPinMutation.mutate(activePinCard);
-                    }}
-                    className="rounded-full px-4"
-                  >
-                    {activePinCard.joinedByViewer ? "Open Thread" : "I'm in"}
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={joinPinMutation.isPending}
+                  onClick={() => {
+                    if (activePinCard.joinedByViewer && activePinCard.conversationId) {
+                      router.push(`/chats?conversationId=${activePinCard.conversationId}`);
+                      return;
+                    }
+                    joinPinMutation.mutate(activePinCard);
+                  }}
+                  className="rounded-full px-4"
+                >
+                  {activePinCard.joinedByViewer ? "Open Thread" : "I'm in"}
+                </Button>
               </div>
             </div>
           </div>

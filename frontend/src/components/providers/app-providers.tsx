@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUiStore, type AppTheme } from "@/store/ui-store";
 
@@ -20,7 +20,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
             gcTime: 5 * 60_000,
             retry: 1,
             refetchOnWindowFocus: false,
-            placeholderData: keepPreviousData,
           },
         },
       })

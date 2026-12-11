@@ -669,9 +669,9 @@ export function NearbyMap({
           id: "osm-places-circle",
           type: "circle",
           source: "osm-places",
-          minzoom: 12.2,
+          minzoom: 11.2,
           paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.2, 3.2, 15.5, 5.5],
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.2, 2.8, 15.5, 5.5],
             "circle-color": [
               "match",
               ["get", "category"],
@@ -706,7 +706,7 @@ export function NearbyMap({
           id: "osm-places-label",
           type: "symbol",
           source: "osm-places",
-          minzoom: 12.9,
+          minzoom: 12.0,
           layout: {
             "text-field": ["get", "label"],
             "text-size": 11,
@@ -748,12 +748,12 @@ export function NearbyMap({
     const refreshPlacesForViewport = () => {
       if (!placesEnabledRef.current) return;
       const zoom = map.getZoom();
-      if (zoom < 12.2) return;
+      if (zoom < 10.8) return;
       const c = map.getCenter();
       const prevQuery = lastPlacesQueryRef.current;
       if (
         prevQuery &&
-        haversineMeters(prevQuery.lat, prevQuery.lng, c.lat, c.lng) < 260
+        haversineMeters(prevQuery.lat, prevQuery.lng, c.lat, c.lng) < 250
       ) {
         return;
       }
@@ -762,7 +762,7 @@ export function NearbyMap({
       }
       placesDebounceRef.current = setTimeout(() => {
         lastPlacesQueryRef.current = { lat: c.lat, lng: c.lng };
-        const radiusMeters = zoom >= 14.5 ? 950 : 1650;
+        const radiusMeters = zoom >= 14 ? 1100 : zoom >= 12.4 ? 1900 : 2800;
         void fetchNearbyPlaces(c.lat, c.lng, radiusMeters)
           .then((res) => {
             placesCacheDataRef.current = res.places;

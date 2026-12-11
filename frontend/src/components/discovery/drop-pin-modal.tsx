@@ -23,7 +23,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
-import { searchGeoPlaces, type PlacePoiDto } from "@/services/geo";
+import {
+  fetchActivityPlaceSuggestions,
+  formatDistanceLabel,
+  haversineMeters,
+  searchGeoPlaces,
+  type PlacePoiDto,
+} from "@/services/geo";
 import type { PinCategory } from "@/services/pins";
 
 const CATEGORIES: ReadonlyArray<{
@@ -95,6 +101,8 @@ export function DropPinModal({
   const [placeQuery, setPlaceQuery] = useState("");
   const [placeResults, setPlaceResults] = useState<PlacePoiDto[]>([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [suggestedPlaces, setSuggestedPlaces] = useState<PlacePoiDto[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(180);
   const [maxParticipants, setMaxParticipants] = useState(5);
 
@@ -105,18 +113,54 @@ export function DropPinModal({
       : category;
 
   useEffect(() => {
+    if (!open || mapCenterLat == null || mapCenterLng == null || pickedDestination) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      setLoadingSuggestions(true);
+      void fetchActivityPlaceSuggestions(resolvedCategory, mapCenterLat, mapCenterLng)
+        .then((res) => {
+          if (!cancelled) setSuggestedPlaces(res);
+        })
+        .catch(() => {
+          if (!cancelled) setSuggestedPlaces([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingSuggestions(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, resolvedCategory, mapCenterLat, mapCenterLng, pickedDestination]);
+
+  useEffect(() => {
     const trimmed = placeQuery.trim();
     if (!open || trimmed.length < 2) {
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(() => {
+      if (cancelled) return;
       setSearchingPlaces(true);
       void searchGeoPlaces(trimmed, mapCenterLat, mapCenterLng)
-        .then((res) => setPlaceResults(res))
-        .catch(() => setPlaceResults([]))
-        .finally(() => setSearchingPlaces(false));
+        .then((res) => {
+          if (!cancelled) setPlaceResults(res);
+        })
+        .catch(() => {
+          if (!cancelled) setPlaceResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchingPlaces(false);
+        });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [open, placeQuery, mapCenterLat, mapCenterLng]);
 
   return (
@@ -271,9 +315,57 @@ export function DropPinModal({
               )}
 
               {placeQuery.trim().length < 2 && (
-                <p className="text-[11px] text-[var(--muted-foreground)]">
-                  Leave empty to drop at your current location, or search any place above so friends know where to join.
-                </p>
+                <div className="space-y-1.5">
+                  {loadingSuggestions ? (
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+                      <Loader2 className="h-3 w-3 animate-spin text-[var(--primary)]" />
+                      Finding good nearby places for {selectedMeta.label}...
+                    </div>
+                  ) : suggestedPlaces.length > 0 ? (
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+                        Good nearby spots for {selectedMeta.label}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestedPlaces.map((poi) => (
+                          <button
+                            key={poi.id}
+                            type="button"
+                            onClick={() => {
+                              setPickedDestination({
+                                name: poi.name,
+                                latitude: poi.latitude,
+                                longitude: poi.longitude,
+                              });
+                              setAreaLabel(poi.name);
+                              setPlaceQuery("");
+                            }}
+                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--foreground)] transition hover:border-[var(--primary)] hover:bg-[var(--primary)]/10"
+                          >
+                            <MapPin className="h-3 w-3 shrink-0 text-[var(--primary)]" />
+                            <span className="truncate">{poi.name}</span>
+                            {mapCenterLat != null && mapCenterLng != null && (
+                              <span className="shrink-0 text-[10px] text-[var(--muted-foreground)]">
+                                {formatDistanceLabel(
+                                  haversineMeters(
+                                    mapCenterLat,
+                                    mapCenterLng,
+                                    poi.latitude,
+                                    poi.longitude
+                                  )
+                                )}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-[var(--muted-foreground)]">
+                      Leave empty to drop at your current location, or search any place above so friends know where to join.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )}

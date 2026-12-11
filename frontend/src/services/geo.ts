@@ -61,6 +61,22 @@ export async function searchGeoPlaces(
   return z.array(placePoiSchema).parse(data);
 }
 
+export async function fetchActivityPlaceSuggestions(
+  category: string,
+  lat: number,
+  lng: number
+): Promise<PlacePoiDto[]> {
+  const sp = new URLSearchParams({
+    category: category.trim() || "HANGOUT",
+    lat: lat.toFixed(5),
+    lng: lng.toFixed(5),
+  });
+  const data = await apiFetch<unknown>(`/api/v1/geo/suggestions?${sp.toString()}`, {
+    cache: "no-store",
+  });
+  return z.array(placePoiSchema).parse(data);
+}
+
 export async function fetchWalkingRoute(
   fromLat: number,
   fromLng: number,

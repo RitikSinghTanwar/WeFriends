@@ -86,6 +86,29 @@ class OpenStreetMapServiceTest {
         assertEquals("Garuda Mall", results.get(0).name());
         assertEquals("shop", results.get(0).category());
         assertEquals("Ashok Nagar, Bengaluru", results.get(0).subtitle());
+
+        String photonJson = """
+            {
+              "features": [
+                {
+                  "geometry": { "coordinates": [77.6412, 12.9784] },
+                  "properties": {
+                    "osm_id": 4455,
+                    "osm_key": "amenity",
+                    "osm_value": "cafe",
+                    "name": "Third Wave Coffee Roasters",
+                    "street": "100 Feet Road",
+                    "district": "Indiranagar",
+                    "city": "Bengaluru"
+                  }
+                }
+              ]
+            }
+            """;
+        var photonResults = service.parsePhotonResponse(photonJson);
+        assertEquals(1, photonResults.size());
+        assertEquals("Third Wave Coffee Roasters", photonResults.get(0).name());
+        assertEquals("cafe", photonResults.get(0).category());
     }
 
     @Test

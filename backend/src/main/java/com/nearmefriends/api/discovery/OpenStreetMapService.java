@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +23,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Open-source geospatial enrichment using OpenStreetMap (Overpass + Nominatim) for local places
- * (parks, shops, buildings, cafes, medical, banks, transit) and OSRM for live pedestrian walking routes.
+ * Open-source geospatial enrichment using OpenStreetMap (Overpass + Photon + Nominatim)
+ * for local places, shops, buildings, and activity-matched recommendations, plus OSRM for live walking routes.
  */
 @Service
 public class OpenStreetMapService {
@@ -34,6 +35,7 @@ public class OpenStreetMapService {
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter"
     );
+    private static final String PHOTON_SEARCH_URL = "https://photon.komoot.io/api/";
     private static final String NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
     private static final String OSRM_FOOT_BASE = "https://router.project-osrm.org/route/v1/foot";
 
@@ -94,8 +96,8 @@ public class OpenStreetMapService {
     public NearbyPlacesResponse findNearbyPlaces(double latitude, double longitude, int requestedRadiusMeters) {
         double lat = clamp(latitude, -85.0, 85.0);
         double lng = clamp(longitude, -180.0, 180.0);
-        int radiusMeters = Math.max(300, Math.min(2500, requestedRadiusMeters));
-        int snappedRadius = radiusMeters <= 900 ? 900 : (radiusMeters <= 1600 ? 1600 : 2500);
+        int radiusMeters = Math.max(300, Math.min(3000, requestedRadiusMeters));
+        int snappedRadius = radiusMeters <= 1000 ? 1000 : (radiusMeters <= 1800 ? 1800 : 3000);
 
         String cacheKey = String.format(
             Locale.ROOT,
@@ -122,6 +124,51 @@ public class OpenStreetMapService {
         return new NearbyPlacesResponse(lat, lng, snappedRadius, fallback);
     }
 
+    public List<PlacePoiView> suggestPlacesForActivity(String rawCategory, double latitude, double longitude) {
+        double lat = clamp(latitude, -85.0, 85.0);
+        double lng = clamp(longitude, -180.0, 180.0);
+        String cat = rawCategory != null ? rawCategory.trim().toUpperCase(Locale.ROOT) : "HANGOUT";
+
+        NearbyPlacesResponse nearby = findNearbyPlaces(lat, lng, 2200);
+        List<PlacePoiView> pool = nearby.places();
+        if (pool.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> preferredCategories = switch (cat) {
+            case "CHAI_COFFEE" -> Set.of("cafe", "food");
+            case "SPORTS" -> Set.of("fitness", "park");
+            case "COWORK" -> Set.of("cafe", "study");
+            case "FOOD" -> Set.of("food", "cafe");
+            case "WALK_RUN" -> Set.of("park", "fitness");
+            case "MUSIC" -> Set.of("entertainment", "cafe", "park");
+            case "GAMING" -> Set.of("entertainment", "shop", "cafe");
+            case "STUDY" -> Set.of("study", "cafe");
+            case "MOVIES" -> Set.of("entertainment", "shop");
+            default -> Set.of("cafe", "park", "food", "shop", "entertainment", "place");
+        };
+
+        String customNeedle = cat.toLowerCase(Locale.ROOT);
+        List<PlacePoiView> matched = pool.stream()
+            .filter(p ->
+                preferredCategories.contains(p.category())
+                    || p.name().toLowerCase(Locale.ROOT).contains(customNeedle)
+                    || p.tagLabel().toLowerCase(Locale.ROOT).contains(customNeedle)
+            )
+            .sorted(Comparator.comparingDouble(p -> haversineMeters(lat, lng, p.latitude(), p.longitude())))
+            .limit(6)
+            .toList();
+
+        if (!matched.isEmpty()) {
+            return matched;
+        }
+        return pool.stream()
+            .filter(p -> !"transit".equals(p.category()) && !"finance".equals(p.category()))
+            .sorted(Comparator.comparingDouble(p -> haversineMeters(lat, lng, p.latitude(), p.longitude())))
+            .limit(6)
+            .toList();
+    }
+
     public List<PlacePoiView> searchPlaces(String rawQuery, Double nearLatitude, Double nearLongitude) {
         String trimmed = rawQuery != null ? rawQuery.trim() : "";
         if (trimmed.length() < 2) {
@@ -132,13 +179,14 @@ public class OpenStreetMapService {
         double biasLat = hasBias ? clamp(nearLatitude, -85.0, 85.0) : 20.5937;
         double biasLng = hasBias ? clamp(nearLongitude, -180.0, 180.0) : 78.9629;
 
-        // 1. Collect instant matches from any cached Overpass neighborhood POIs
+        // 1. Collect instant matches from cached Overpass neighborhood POIs
         Map<String, PlacePoiView> merged = new LinkedHashMap<>();
         List<PlacePoiView> cachedMatches = new ArrayList<>();
         for (CachedPlaces bucket : placesCache.values()) {
             for (PlacePoiView poi : bucket.places()) {
                 if (poi.name().toLowerCase(Locale.ROOT).contains(needle)
-                    || poi.tagLabel().toLowerCase(Locale.ROOT).contains(needle)) {
+                    || poi.tagLabel().toLowerCase(Locale.ROOT).contains(needle)
+                    || poi.subtitle().toLowerCase(Locale.ROOT).contains(needle)) {
                     cachedMatches.add(poi);
                 }
             }
@@ -148,7 +196,7 @@ public class OpenStreetMapService {
             .limit(5)
             .forEach(p -> merged.put(dedupKey(p), p));
 
-        // 2. Query open-source OpenStreetMap Nominatim (cached 10 min)
+        // 2. Query open-source OSM Photon (fast prefix typeahead) + Nominatim fallback (cached 10 min)
         String searchCacheKey = String.format(
             Locale.ROOT,
             "%s|%.2f,%.2f",
@@ -162,7 +210,10 @@ public class OpenStreetMapService {
         if (cached != null && Duration.between(cached.cachedAt(), now).compareTo(SEARCH_TTL) < 0) {
             remoteResults = cached.results();
         } else {
-            remoteResults = queryNominatim(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null);
+            List<PlacePoiView> photonResults = queryPhoton(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null);
+            remoteResults = !photonResults.isEmpty()
+                ? photonResults
+                : queryNominatim(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null);
             if (!remoteResults.isEmpty()) {
                 pruneIfOversized(searchCache);
                 searchCache.put(searchCacheKey, new CachedSearch(now, remoteResults));
@@ -232,18 +283,22 @@ public class OpenStreetMapService {
         String ql = String.format(
             Locale.ROOT,
             """
-            [out:json][timeout:9];
+            [out:json][timeout:10];
             (
               nwr(around:%d,%f,%f)["name"]["leisure"~"^(park|garden|playground|sports_centre|fitness_centre|stadium)$"];
-              nwr(around:%d,%f,%f)["name"]["amenity"~"^(cafe|restaurant|fast_food|bakery|pharmacy|hospital|clinic|bank|atm|library|cinema|school|college|university|fuel|place_of_worship|ice_cream|bar|pub)$"];
+              nwr(around:%d,%f,%f)["name"]["amenity"];
               nwr(around:%d,%f,%f)["name"]["shop"];
+              nwr(around:%d,%f,%f)["name"]["office"];
+              nwr(around:%d,%f,%f)["name"]["healthcare"];
               nwr(around:%d,%f,%f)["name"]["tourism"~"^(hotel|attraction|museum|viewpoint)$"];
               nwr(around:%d,%f,%f)["name"]["railway"~"^(station|subway_entrance)$"];
               node(around:%d,%f,%f)["name"]["highway"="bus_stop"];
-              nwr(around:%d,%f,%f)["name"]["building"]["amenity"!~"."]["shop"!~"."]["leisure"!~"."];
+              nwr(around:%d,%f,%f)["name"]["building"]["amenity"!~"."]["shop"!~"."]["leisure"!~"."]["office"!~"."];
             );
-            out center 180;
+            out center 240;
             """,
+            radiusMeters, lat, lng,
+            radiusMeters, lat, lng,
             radiusMeters, lat, lng,
             radiusMeters, lat, lng,
             radiusMeters, lat, lng,
@@ -259,7 +314,7 @@ public class OpenStreetMapService {
             try {
                 HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofSeconds(11))
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .header("Accept", "application/json")
                     .header("User-Agent", "DoodleFriendsApp/1.0 (+https://github.com/RitikSinghTanwar/WeFriends)")
@@ -290,7 +345,12 @@ public class OpenStreetMapService {
         Map<String, PlacePoiView> unique = new LinkedHashMap<>();
         for (JsonNode el : elements) {
             JsonNode tags = el.path("tags");
-            String name = tags.path("name").asString("").trim();
+            String englishName = tags.path("name:en").asString("").trim();
+            String intName = tags.path("int_name").asString("").trim();
+            String defaultName = tags.path("name").asString("").trim();
+            String name = !englishName.isEmpty()
+                ? englishName
+                : (!defaultName.isEmpty() ? defaultName : intName);
             if (name.isEmpty() || name.length() > 80) {
                 continue;
             }
@@ -313,20 +373,92 @@ public class OpenStreetMapService {
             unique.putIfAbsent(dedupKey(poi), poi);
         }
 
-        // Prioritize closest landmarks up to 140 items rendered by GPU without clutter or lag
         return unique.values().stream()
             .sorted(Comparator.comparingDouble(p -> haversineMeters(centerLat, centerLng, p.latitude(), p.longitude())))
-            .limit(140)
+            .limit(180)
             .toList();
+    }
+
+    private List<PlacePoiView> queryPhoton(String query, Double biasLat, Double biasLng) {
+        String encodedQ = URLEncoder.encode(query, StandardCharsets.UTF_8);
+        StringBuilder url = new StringBuilder(PHOTON_SEARCH_URL)
+            .append("?q=").append(encodedQ)
+            .append("&lang=en&limit=8");
+        if (biasLat != null && biasLng != null) {
+            url.append(String.format(Locale.ROOT, "&lat=%f&lon=%f", biasLat, biasLng));
+        }
+
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url.toString()))
+                .timeout(Duration.ofSeconds(4))
+                .header("Accept", "application/json")
+                .header("User-Agent", "DoodleFriendsApp/1.0 (+https://github.com/RitikSinghTanwar/WeFriends)")
+                .GET()
+                .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.debug("[OSM] Photon returned HTTP {}", response.statusCode());
+                return List.of();
+            }
+            return parsePhotonResponse(response.body());
+        } catch (Exception ex) {
+            log.debug("[OSM] Photon search error: {}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    List<PlacePoiView> parsePhotonResponse(String body) {
+        if (body == null || body.isBlank()) {
+            return List.of();
+        }
+        JsonNode root = objectMapper.readTree(body);
+        JsonNode features = root.path("features");
+        if (!features.isArray()) {
+            return List.of();
+        }
+
+        List<PlacePoiView> out = new ArrayList<>();
+        for (JsonNode feat : features) {
+            JsonNode coords = feat.path("geometry").path("coordinates");
+            if (!coords.isArray() || coords.size() < 2) {
+                continue;
+            }
+            double lon = coords.get(0).asDouble(Double.NaN);
+            double lat = coords.get(1).asDouble(Double.NaN);
+            if (Double.isNaN(lat) || Double.isNaN(lon)) {
+                continue;
+            }
+            JsonNode props = feat.path("properties");
+            String name = props.path("name").asString("").trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            String osmKey = props.path("osm_key").asString("");
+            String osmVal = props.path("osm_value").asString("");
+            CategoryInfo info = classifyNominatim(osmKey, osmVal);
+            String street = props.path("street").asString("").trim();
+            String district = props.path("district").asString(props.path("locality").asString("")).trim();
+            String city = props.path("city").asString("").trim();
+            String subtitle = List.of(street, district, city).stream()
+                .filter(s -> !s.isEmpty() && !s.equalsIgnoreCase(name))
+                .distinct()
+                .limit(2)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse(info.tagLabel());
+            String id = "pho:" + props.path("osm_id").asString(name);
+            out.add(new PlacePoiView(id, name, info.category(), info.tagLabel(), lat, lon, subtitle));
+        }
+        return out;
     }
 
     private List<PlacePoiView> queryNominatim(String query, Double biasLat, Double biasLng) {
         String encodedQ = URLEncoder.encode(query, StandardCharsets.UTF_8);
         StringBuilder url = new StringBuilder(NOMINATIM_SEARCH_URL)
             .append("?q=").append(encodedQ)
-            .append("&format=jsonv2&addressdetails=1&limit=8");
+            .append("&format=jsonv2&addressdetails=1&namedetails=1&accept-language=en&limit=8");
         if (biasLat != null && biasLng != null) {
-            double delta = 0.25; // ~27km bias box around current map center
+            double delta = 0.25;
             url.append(String.format(
                 Locale.ROOT,
                 "&viewbox=%f,%f,%f,%f",
@@ -375,11 +507,14 @@ public class OpenStreetMapService {
                 continue;
             }
             String displayName = item.path("display_name").asString("").trim();
+            String englishName = item.path("namedetails").path("name:en").asString("").trim();
             String explicitName = item.path("name").asString("").trim();
             String firstPart = displayName.contains(",")
                 ? displayName.substring(0, displayName.indexOf(',')).trim()
                 : displayName;
-            String name = !explicitName.isEmpty() ? explicitName : firstPart;
+            String name = !englishName.isEmpty()
+                ? englishName
+                : (!explicitName.isEmpty() ? explicitName : firstPart);
             if (name.isEmpty()) {
                 continue;
             }
@@ -501,12 +636,13 @@ public class OpenStreetMapService {
             case "railway", "aeroway" -> new CategoryInfo("transit", "Transit");
             case "highway" -> "bus_stop".equals(osmType) ? new CategoryInfo("transit", "Bus Stop") : new CategoryInfo("place", "Road");
             case "shop" -> new CategoryInfo("shop", "Shop");
-            case "building" -> new CategoryInfo("building", "Building");
+            case "office", "building" -> new CategoryInfo("building", "Building");
+            case "healthcare" -> new CategoryInfo("medical", "Medical");
             case "tourism" -> new CategoryInfo("place", "Landmark");
             case "amenity" -> switch (osmType) {
                 case "cafe", "bakery", "ice_cream" -> new CategoryInfo("cafe", "Cafe");
                 case "restaurant", "fast_food", "bar", "pub" -> new CategoryInfo("food", "Food");
-                case "pharmacy", "hospital", "clinic" -> new CategoryInfo("medical", "Medical");
+                case "pharmacy", "hospital", "clinic", "doctors" -> new CategoryInfo("medical", "Medical");
                 case "bank", "atm" -> new CategoryInfo("finance", "Bank / ATM");
                 case "cinema" -> new CategoryInfo("entertainment", "Cinema");
                 case "library", "school", "college", "university" -> new CategoryInfo("study", "Campus / Study");
@@ -534,18 +670,22 @@ public class OpenStreetMapService {
                 : new CategoryInfo("transit", "Transit");
         }
 
+        if (!tags.path("healthcare").asString("").isEmpty()) {
+            return new CategoryInfo("medical", "Medical");
+        }
+
         String amenity = tags.path("amenity").asString("");
         if (!amenity.isEmpty()) {
             return switch (amenity) {
                 case "cafe", "bakery", "ice_cream" -> new CategoryInfo("cafe", "Cafe");
                 case "restaurant", "fast_food", "bar", "pub" -> new CategoryInfo("food", "Food");
-                case "pharmacy", "hospital", "clinic" -> new CategoryInfo("medical", "Medical");
+                case "pharmacy", "hospital", "clinic", "doctors" -> new CategoryInfo("medical", "Medical");
                 case "bank", "atm" -> new CategoryInfo("finance", "Bank / ATM");
                 case "fuel" -> new CategoryInfo("transit", "Fuel");
                 case "place_of_worship" -> new CategoryInfo("place", "Landmark");
                 case "cinema" -> new CategoryInfo("entertainment", "Cinema");
                 case "library", "school", "college", "university" -> new CategoryInfo("study", "Campus / Library");
-                default -> new CategoryInfo("food", "Place");
+                default -> new CategoryInfo("place", "Place");
             };
         }
 
@@ -561,6 +701,10 @@ public class OpenStreetMapService {
                 return new CategoryInfo("shop", "Bookshop");
             }
             return new CategoryInfo("shop", "Shop");
+        }
+
+        if (!tags.path("office").asString("").isEmpty()) {
+            return new CategoryInfo("building", "Office / Hub");
         }
 
         String tourism = tags.path("tourism").asString("");

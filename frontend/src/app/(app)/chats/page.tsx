@@ -1529,11 +1529,16 @@ function ChatsWorkspace() {
   );
 
   const combinedMessages = useMemo(() => {
-    const pagedNewestFirst = (messagesQuery.data?.pages ?? []).flatMap(
-      (p) => p.items
+    if (!activeId) return [];
+    const pagedNewestFirst = messagesQuery.isPlaceholderData
+      ? []
+      : (messagesQuery.data?.pages ?? []).flatMap((p) => p.items);
+    const paged = [...pagedNewestFirst]
+      .filter((m) => m.conversationId === activeId)
+      .reverse();
+    const liveMessages = (liveMessagesByConv[activeId] ?? []).filter(
+      (m) => m.conversationId === activeId
     );
-    const paged = [...pagedNewestFirst].reverse();
-    const liveMessages = activeId ? (liveMessagesByConv[activeId] ?? []) : [];
     const map = new Map<string, MessageViewDto>();
     for (const m of paged) map.set(m.id, m);
     for (const m of liveMessages) {
@@ -1556,7 +1561,7 @@ function ChatsWorkspace() {
       (a, b) =>
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-  }, [messagesQuery.data?.pages, liveMessagesByConv, activeId]);
+  }, [messagesQuery.data?.pages, messagesQuery.isPlaceholderData, liveMessagesByConv, activeId]);
 
   const outgoingLocationKey = useMemo(() => {
     return combinedMessages

@@ -423,6 +423,7 @@ export function NearbyMap({
   onDropPin,
   placesEnabled = false,
   onSelectPlace,
+  onViewportChange,
   fullScreen = true,
 }: {
   centerLatitude: number;
@@ -439,6 +440,7 @@ export function NearbyMap({
   onDropPin?: () => void;
   placesEnabled?: boolean;
   onSelectPlace?: (place: PlacePoiDto) => void;
+  onViewportChange?: (lat: number, lng: number) => void;
   fullScreen?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -454,6 +456,7 @@ export function NearbyMap({
   const onSelectRef = useRef(onSelectMarker);
   const onSelectPinRef = useRef(onSelectPin);
   const onSelectPlaceRef = useRef(onSelectPlace);
+  const onViewportChangeRef = useRef(onViewportChange);
   const placesEnabledRef = useRef(placesEnabled);
   const placesCacheDataRef = useRef<PlacePoiDto[]>([]);
   const lastPlacesQueryRef = useRef<{ lat: number; lng: number } | null>(null);
@@ -548,6 +551,7 @@ export function NearbyMap({
     onSelectRef.current = onSelectMarker;
     onSelectPinRef.current = onSelectPin;
     onSelectPlaceRef.current = onSelectPlace;
+    onViewportChangeRef.current = onViewportChange;
     placesEnabledRef.current = placesEnabled;
     renderDomPins();
   }, [
@@ -558,6 +562,7 @@ export function NearbyMap({
     onSelectMarker,
     onSelectPin,
     onSelectPlace,
+    onViewportChange,
     placesEnabled,
     renderDomPins,
   ]);
@@ -665,79 +670,43 @@ export function NearbyMap({
               ? placesToGeoJson(placesCacheDataRef.current)
               : createEmptyPlacesGeoCollection(),
         });
-        map.addLayer({
-          id: "osm-places-circle",
-          type: "circle",
-          source: "osm-places",
-          minzoom: 11.2,
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.2, 2.8, 15.5, 5.5],
-            "circle-color": [
-              "match",
-              ["get", "category"],
-              "park",
-              "#10b981",
-              "cafe",
-              "#f59e0b",
-              "food",
-              "#f97316",
-              "shop",
-              "#8b5cf6",
-              "building",
-              "#64748b",
-              "medical",
-              "#ef4444",
-              "finance",
-              "#0ea5e9",
-              "transit",
-              "#3b82f6",
-              "fitness",
-              "#ec4899",
-              "entertainment",
-              "#ec4899",
-              "#6366f1",
-            ],
-            "circle-stroke-width": 1.4,
-            "circle-stroke-color": isDark ? "#18181f" : "#ffffff",
-            "circle-opacity": 0.92,
-          },
-        });
+        // Render labeled place/shop/park/building markers ONLY when zoomed in (no noisy bare dots on overview)
         map.addLayer({
           id: "osm-places-label",
           type: "symbol",
           source: "osm-places",
-          minzoom: 12.0,
+          minzoom: 13.4,
           layout: {
             "text-field": ["get", "label"],
-            "text-size": 11,
-            "text-offset": [0, 0.9],
-            "text-anchor": "top",
-            "text-max-width": 11,
+            "text-size": 11.5,
+            "text-offset": [0, 0],
+            "text-anchor": "center",
+            "text-max-width": 12,
             "text-allow-overlap": false,
             "text-optional": true,
           },
           paint: {
-            "text-color": isDark ? "#e4e4e7" : "#27272a",
+            "text-color": isDark ? "#f4f4f5" : "#18181b",
             "text-halo-color": isDark ? "#09090b" : "#fbf8f3",
-            "text-halo-width": 1.5,
+            "text-halo-width": 1.8,
           },
         });
       }
 
-      // Enhance native vector buildings/POIs contrast & zoom visibility when Protomaps v5 is active
-      // without changing the basemap theme or adding network overhead.
+      // Enhance native vector buildings/POIs/places visibility when Protomaps v5 is active
+      // without changing the basemap theme or adding unlabeled dot clutter.
       const styleLayers = map.getStyle()?.layers ?? [];
       for (const layer of styleLayers) {
         try {
           if (layer.id === "buildings" && layer.type === "fill") {
-            map.setLayerZoomRange(layer.id, 13, 24);
+            map.setLayerZoomRange(layer.id, 12.5, 24);
             map.setPaintProperty(
               layer.id,
               "fill-outline-color",
-              isDark ? "rgba(148,163,184,0.22)" : "rgba(100,116,139,0.22)"
+              isDark ? "rgba(148,163,184,0.24)" : "rgba(100,116,139,0.24)"
             );
           } else if (layer.id === "pois" && layer.type === "symbol") {
-            map.setLayerZoomRange(layer.id, 13.2, 24);
+            map.setLayerZoomRange(layer.id, 12.6, 24);
           }
         } catch {
           // Ignore non-vector or read-only style layers
@@ -748,7 +717,7 @@ export function NearbyMap({
     const refreshPlacesForViewport = () => {
       if (!placesEnabledRef.current) return;
       const zoom = map.getZoom();
-      if (zoom < 10.8) return;
+      if (zoom < 13.0) return;
       const c = map.getCenter();
       const prevQuery = lastPlacesQueryRef.current;
       if (
@@ -762,7 +731,7 @@ export function NearbyMap({
       }
       placesDebounceRef.current = setTimeout(() => {
         lastPlacesQueryRef.current = { lat: c.lat, lng: c.lng };
-        const radiusMeters = zoom >= 14 ? 1100 : zoom >= 12.4 ? 1900 : 2800;
+        const radiusMeters = zoom >= 15 ? 900 : 1500;
         void fetchNearbyPlaces(c.lat, c.lng, radiusMeters)
           .then((res) => {
             placesCacheDataRef.current = res.places;
@@ -848,12 +817,11 @@ export function NearbyMap({
       });
     };
 
-    map.on("click", "osm-places-circle", handlePlaceLayerClick);
     map.on("click", "osm-places-label", handlePlaceLayerClick);
-    map.on("mouseenter", "osm-places-circle", () => {
+    map.on("mouseenter", "osm-places-label", () => {
       map.getCanvas().style.cursor = "pointer";
     });
-    map.on("mouseleave", "osm-places-circle", () => {
+    map.on("mouseleave", "osm-places-label", () => {
       map.getCanvas().style.cursor = "";
     });
 
@@ -869,6 +837,8 @@ export function NearbyMap({
     map.on("moveend", () => {
       renderDomPins();
       refreshPlacesForViewport();
+      const c = map.getCenter();
+      onViewportChangeRef.current?.(c.lat, c.lng);
     });
 
     const centerMarker = new maplibregl.Marker({

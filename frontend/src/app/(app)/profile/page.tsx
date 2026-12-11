@@ -23,9 +23,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Skeleton } from "@/components/ui/skeleton";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-auth";
 import { useStoryTrays } from "@/hooks/use-stories";
 import { ApiError } from "@/lib/api-client";
@@ -408,11 +408,7 @@ function ProfileContent() {
       <div className="relative z-10 -mt-7 flex-1 rounded-t-[28px] bg-[var(--surface)] px-5 pb-28 pt-2">
         <div className="mx-auto max-w-xl space-y-5">
           {isLoading ? (
-            <div className="space-y-4 pt-6">
-              <Skeleton className="mx-auto h-24 w-24 rounded-full" />
-              <Skeleton className="mx-auto h-8 w-48" />
-              <Skeleton className="h-32 rounded-2xl" />
-            </div>
+            <DoodleLoader compact label="Loading profile..." />
           ) : isError || !profile ? (
             <div className="pt-6">
               <Card>
@@ -800,7 +796,7 @@ function ProfileContent() {
 
 export default function ProfilePage() {
   return (
-    <Suspense fallback={<Skeleton className="h-64" />}>
+    <Suspense fallback={<DoodleLoader fullScreen label="Loading profile..." />}>
       <ProfileContent />
     </Suspense>
   );

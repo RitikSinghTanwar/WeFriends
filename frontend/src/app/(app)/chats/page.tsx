@@ -68,7 +68,6 @@ import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useChatStomp } from "@/hooks/use-chat-stomp";
 import { useStoryTrays } from "@/hooks/use-stories";
@@ -1898,12 +1897,7 @@ function ChatsWorkspace() {
   }, []);
 
   if (authLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-44" />
-        <Skeleton className="h-96" />
-      </div>
-    );
+    return <DoodleLoader label="Opening chats..." />;
   }
 
   if (!isAuthenticated) {
@@ -2009,10 +2003,7 @@ function ChatsWorkspace() {
           </div>
 
           {conversationsQuery.isLoading ? (
-            <div className="space-y-2">
-              <Skeleton className="h-16" />
-              <Skeleton className="h-16" />
-            </div>
+            <DoodleLoader compact label="Loading conversations..." />
           ) : filteredConversations.length === 0 ? (
             <EmptyState
               icon={MessageCircle}
@@ -2356,9 +2347,8 @@ function ChatsWorkspace() {
                   )}
 
                   {messagesQuery.isLoading && combinedMessages.length === 0 ? (
-                    <div className="my-auto flex flex-col items-center justify-center gap-2 py-8 text-xs text-[var(--muted-foreground)]">
-                      <Loader2 className="h-5 w-5 animate-spin text-[var(--primary)]" />
-                      Loading messages...
+                    <div className="my-auto flex flex-1 items-center justify-center">
+                      <DoodleLoader compact label="Loading messages..." />
                     </div>
                   ) : combinedMessages.length === 0 ? (
                     <p className="my-auto text-center text-xs text-[var(--muted-foreground)]">
@@ -3187,7 +3177,7 @@ function ChatsWorkspace() {
 
 export default function ChatsPage() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<DoodleLoader fullScreen label="Opening chats..." />}>
       <ChatsWorkspace />
     </Suspense>
   );

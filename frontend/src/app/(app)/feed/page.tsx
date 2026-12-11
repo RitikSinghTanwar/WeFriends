@@ -16,8 +16,8 @@ import {
 import { PostCard } from "@/components/feed/post-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { ApiError, resolveBackendMediaUrl } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -95,13 +95,7 @@ export default function FeedPage() {
   });
 
   if (authLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-44" />
-        <Skeleton className="h-36" />
-        <Skeleton className="h-48" />
-      </div>
-    );
+    return <DoodleLoader label="Loading feed..." />;
   }
 
   if (!isAuthenticated) {
@@ -283,10 +277,7 @@ export default function FeedPage() {
 
       {/* Feed List */}
       {feedQuery.isLoading ? (
-        <div className="space-y-4">
-          <Skeleton className="h-44" />
-          <Skeleton className="h-44" />
-        </div>
+        <DoodleLoader compact label="Loading posts..." />
       ) : feedQuery.isError ? (
         <EmptyState
           icon={Newspaper}

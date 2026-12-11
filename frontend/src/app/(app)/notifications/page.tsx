@@ -14,8 +14,8 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -135,13 +135,7 @@ export default function NotificationsPage() {
   }, [notificationsQuery.data?.items, category]);
 
   if (authLoading) {
-    return (
-      <div className="mx-auto w-full max-w-2xl space-y-4">
-        <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
-      </div>
-    );
+    return <DoodleLoader label="Loading notifications..." />;
   }
 
   if (!isAuthenticated) {
@@ -215,11 +209,7 @@ export default function NotificationsPage() {
       </div>
 
       {notificationsQuery.isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-        </div>
+        <DoodleLoader compact label="Loading notifications..." />
       ) : notificationsQuery.isError ? (
         <EmptyState
           icon={Bell}

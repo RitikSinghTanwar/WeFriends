@@ -24,9 +24,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { PostCard } from "@/components/feed/post-card";
 import { BrandWordmark } from "@/components/ui/brand-wordmark";
 import { Button } from "@/components/ui/button";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useStoryTrays } from "@/hooks/use-stories";
 import { ApiError, userProfileHref } from "@/lib/api-client";
@@ -239,7 +239,7 @@ export function UserProfileClient() {
   }
 
   if (isLoading) {
-    return <Skeleton className="h-64" />;
+    return <DoodleLoader label="Loading profile..." />;
   }
 
   if (isError || !profile) {

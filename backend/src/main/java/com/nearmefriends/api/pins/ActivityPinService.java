@@ -185,7 +185,7 @@ public class ActivityPinService {
             pinCoords.latitude(),
             pinCoords.longitude(),
             created.areaLabel(),
-            "Right here",
+            hasNamedSpot ? "Spot pin" : "Right here",
             created.participantCount(),
             created.maxParticipants(),
             true,
@@ -262,7 +262,7 @@ public class ActivityPinService {
             ? LocationPrivacyHelper.formatApproximateDistance(
                 LocationPrivacyHelper.coarsenDistanceMeters(raw.exactDistanceMeters())
             )
-            : (raw.areaLabel() != null ? raw.areaLabel() : "Nearby");
+            : (hasNamedSpot ? "Spot pin" : "Nearby");
 
         return new ActivityPinView(
             raw.id(),

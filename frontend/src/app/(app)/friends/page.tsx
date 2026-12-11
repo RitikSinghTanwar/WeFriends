@@ -21,10 +21,10 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DoodleLoader } from "@/components/ui/doodle-loader";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { ApiError, userProfileHref } from "@/lib/api-client";
 import { useGsapReveal } from "@/lib/gsap-animations";
@@ -240,13 +240,7 @@ function FriendsContent() {
   }, [friendsQuery.data, searchQuery]);
 
   if (authLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-44" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
-    );
+    return <DoodleLoader label="Loading friends..." />;
   }
 
   if (!isAuthenticated) {
@@ -354,10 +348,7 @@ function FriendsContent() {
           </div>
 
           {friendsQuery.isLoading ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </div>
+            <DoodleLoader compact label="Loading friends..." />
           ) : friendsQuery.isError ? (
             <EmptyState
               icon={Users}
@@ -493,10 +484,7 @@ function FriendsContent() {
           </div>
 
           {peopleDirectoryQuery.isLoading ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <Skeleton className="h-28 rounded-2xl" />
-              <Skeleton className="h-28 rounded-2xl" />
-            </div>
+            <DoodleLoader compact label="Searching people..." />
           ) : peopleDirectoryQuery.isError ? (
             <EmptyState
               icon={Users}
@@ -623,10 +611,7 @@ function FriendsContent() {
       {activeTab === "received" && (
         <section className="space-y-3">
           {receivedQuery.isLoading ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </div>
+            <DoodleLoader compact label="Loading requests..." />
           ) : receivedQuery.isError ? (
             <EmptyState
               icon={Inbox}
@@ -708,10 +693,7 @@ function FriendsContent() {
       {activeTab === "sent" && (
         <section className="space-y-3">
           {sentQuery.isLoading ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </div>
+            <DoodleLoader compact label="Loading sent requests..." />
           ) : sentQuery.isError ? (
             <EmptyState
               icon={Send}
@@ -822,7 +804,7 @@ function FriendsContent() {
 
 export default function FriendsPage() {
   return (
-    <Suspense fallback={<Skeleton className="h-64" />}>
+    <Suspense fallback={<DoodleLoader fullScreen label="Loading friends..." />}>
       <FriendsContent />
     </Suspense>
   );

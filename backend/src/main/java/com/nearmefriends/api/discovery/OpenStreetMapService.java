@@ -193,10 +193,10 @@ public class OpenStreetMapService {
         }
         cachedMatches.stream()
             .sorted(Comparator.comparingDouble(p -> haversineMeters(biasLat, biasLng, p.latitude(), p.longitude())))
-            .limit(5)
+            .limit(6)
             .forEach(p -> merged.put(dedupKey(p), p));
 
-        // 2. Query open-source OSM Photon (fast prefix typeahead) + Nominatim fallback (cached 10 min)
+        // 2. Query open-source OSM Photon (fast prefix typeahead with strong local bias) + Nominatim fallback
         String searchCacheKey = String.format(
             Locale.ROOT,
             "%s|%.2f,%.2f",
@@ -211,9 +211,13 @@ public class OpenStreetMapService {
             remoteResults = cached.results();
         } else {
             List<PlacePoiView> photonResults = queryPhoton(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null);
-            remoteResults = !photonResults.isEmpty()
-                ? photonResults
-                : queryNominatim(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null);
+            List<PlacePoiView> nomResults = photonResults.size() < 4
+                ? queryNominatim(trimmed, hasBias ? biasLat : null, hasBias ? biasLng : null)
+                : List.of();
+            Map<String, PlacePoiView> combinedRemote = new LinkedHashMap<>();
+            for (PlacePoiView p : photonResults) combinedRemote.putIfAbsent(dedupKey(p), p);
+            for (PlacePoiView p : nomResults) combinedRemote.putIfAbsent(dedupKey(p), p);
+            remoteResults = new ArrayList<>(combinedRemote.values());
             if (!remoteResults.isEmpty()) {
                 pruneIfOversized(searchCache);
                 searchCache.put(searchCacheKey, new CachedSearch(now, remoteResults));
@@ -224,7 +228,11 @@ public class OpenStreetMapService {
             merged.putIfAbsent(dedupKey(remote), remote);
         }
 
-        return merged.values().stream().limit(8).toList();
+        // Always rank nearby places first (closest distance from map/user center)
+        return merged.values().stream()
+            .sorted(Comparator.comparingDouble(p -> haversineMeters(biasLat, biasLng, p.latitude(), p.longitude())))
+            .limit(8)
+            .toList();
     }
 
     public WalkingRouteResponse findWalkingRoute(
@@ -295,7 +303,7 @@ public class OpenStreetMapService {
               node(around:%d,%f,%f)["name"]["highway"="bus_stop"];
               nwr(around:%d,%f,%f)["name"]["building"]["amenity"!~"."]["shop"!~"."]["leisure"!~"."]["office"!~"."];
             );
-            out center 240;
+            out center 280;
             """,
             radiusMeters, lat, lng,
             radiusMeters, lat, lng,
@@ -375,7 +383,7 @@ public class OpenStreetMapService {
 
         return unique.values().stream()
             .sorted(Comparator.comparingDouble(p -> haversineMeters(centerLat, centerLng, p.latitude(), p.longitude())))
-            .limit(180)
+            .limit(240)
             .toList();
     }
 
@@ -385,7 +393,7 @@ public class OpenStreetMapService {
             .append("?q=").append(encodedQ)
             .append("&lang=en&limit=8");
         if (biasLat != null && biasLng != null) {
-            url.append(String.format(Locale.ROOT, "&lat=%f&lon=%f", biasLat, biasLng));
+            url.append(String.format(Locale.ROOT, "&lat=%f&lon=%f&location_bias_scale=0.1", biasLat, biasLng));
         }
 
         try {

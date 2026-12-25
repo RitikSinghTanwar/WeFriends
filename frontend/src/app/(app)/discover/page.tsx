@@ -1707,6 +1707,12 @@ export default function DiscoverPage() {
             });
           }}
         />
+
+        <MysterySketchModal
+          open={mysteryModalOpen}
+          onClose={() => setMysteryModalOpen(false)}
+          radiusKm={debouncedRadius}
+        />
       </div>
     );
   }

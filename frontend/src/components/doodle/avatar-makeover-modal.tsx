@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Brush, Eraser, RotateCcw, Send, Sparkles } from "lucide-react";
+import {
+  Brush,
+  Eraser,
+  Highlighter,
+  PenTool,
+  Redo2,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import {
   type DoodleStroke,
   parseDoodlePayload,
@@ -9,62 +19,19 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import {
+  DOODLE_BRUSH_SIZES,
+  DOODLE_PALETTE,
+  DOODLE_STAMPS,
+  type DoodleStampId,
+  type DoodleToolMode,
+  buildStampStrokes,
+  findHitStrokeIndex,
+  renderVectorStrokes,
+} from "@/lib/doodle-tools";
 import { cn } from "@/lib/utils";
 
-const MAKEOVER_CANVAS_SIZE = 240;
-
-const MAKEOVER_COLORS = [
-  { id: "violet", value: "#7c5dfa", label: "Violet" },
-  { id: "rose", value: "#f43f5e", label: "Rose" },
-  { id: "emerald", value: "#10b981", label: "Emerald" },
-  { id: "amber", value: "#f59e0b", label: "Gold" },
-  { id: "cyan", value: "#06b6d4", label: "Sky" },
-  { id: "white", value: "#ffffff", label: "Chalk" },
-] as const;
-
-const BRUSH_SIZES = [4, 7, 11] as const;
-
-function drawStrokesOnTransparentCanvas(
-  canvas: HTMLCanvasElement,
-  strokes: DoodleStroke[],
-  size = MAKEOVER_CANVAS_SIZE
-) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const dpr =
-    typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-  }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, size, size);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  for (const stroke of strokes) {
-    const pts = stroke.points;
-    if (pts.length < 2) continue;
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
-    ctx.lineWidth = stroke.size;
-    if (pts.length < 4) {
-      ctx.beginPath();
-      ctx.arc(pts[0], pts[1], stroke.size / 2, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    ctx.beginPath();
-    ctx.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length - 2; i += 2) {
-      const midX = (pts[i] + pts[i + 2]) / 2;
-      const midY = (pts[i + 1] + pts[i + 3]) / 2;
-      ctx.quadraticCurveTo(pts[i], pts[i + 1], midX, midY);
-    }
-    ctx.lineTo(pts[pts.length - 2], pts[pts.length - 1]);
-    ctx.stroke();
-  }
-}
+const MAKEOVER_CANVAS_SIZE = 280;
 
 export function AvatarMakeoverModal(props: {
   open: boolean;
@@ -109,22 +76,32 @@ function AvatarMakeoverModalInner({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<DoodleStroke | null>(null);
   const drawingRef = useRef(false);
+  const erasingRef = useRef(false);
 
   const [strokes, setStrokes] = useState<DoodleStroke[]>(() => {
     const parsed = parseDoodlePayload(initialStrokesJson);
     return parsed ? parsed.strokes : [];
   });
+  const [redoStack, setRedoStack] = useState<DoodleStroke[]>([]);
   const [selectedColor, setSelectedColor] = useState<string>(
-    MAKEOVER_COLORS[0].value
+    DOODLE_PALETTE[0].value
   );
-  const [brushSize, setBrushSize] = useState<number>(BRUSH_SIZES[1]);
+  const [brushSize, setBrushSize] = useState<number>(
+    DOODLE_BRUSH_SIZES[1].size
+  );
+  const [toolMode, setToolMode] = useState<DoodleToolMode>("pen");
 
   const redraw = useCallback(
     (nextStrokes: DoodleStroke[], active?: DoodleStroke | null) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const list = active ? [...nextStrokes, active] : nextStrokes;
-      drawStrokesOnTransparentCanvas(canvas, list);
+      renderVectorStrokes(
+        canvas,
+        list,
+        MAKEOVER_CANVAS_SIZE,
+        MAKEOVER_CANVAS_SIZE
+      );
     },
     []
   );
@@ -133,7 +110,9 @@ function AvatarMakeoverModalInner({
     redraw(strokes);
   }, [strokes, redraw]);
 
-  const pointerToCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const pointerToCanvasPoint = (
+    e: React.PointerEvent<HTMLCanvasElement>
+  ): [number, number] | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
@@ -145,15 +124,30 @@ function AvatarMakeoverModalInner({
     ];
   };
 
+  const eraseAtPoint = (x: number, y: number) => {
+    setStrokes((prev) => {
+      const hitIdx = findHitStrokeIndex(prev, x, y, 14);
+      if (hitIdx < 0) return prev;
+      return prev.filter((_, idx) => idx !== hitIdx);
+    });
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (sending) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = pointerToCanvasPoint(e);
     if (!pt) return;
+    if (toolMode === "eraser") {
+      erasingRef.current = true;
+      eraseAtPoint(pt[0], pt[1]);
+      return;
+    }
     drawingRef.current = true;
     const stroke: DoodleStroke = {
       color: selectedColor,
-      size: brushSize,
+      size:
+        toolMode === "highlighter" ? Math.max(12, brushSize * 2) : brushSize,
+      opacity: toolMode === "highlighter" ? 0.45 : 1,
       points: pt,
     };
     activeStrokeRef.current = stroke;
@@ -161,9 +155,13 @@ function AvatarMakeoverModalInner({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current || !activeStrokeRef.current) return;
     const pt = pointerToCanvasPoint(e);
     if (!pt) return;
+    if (toolMode === "eraser" && erasingRef.current) {
+      eraseAtPoint(pt[0], pt[1]);
+      return;
+    }
+    if (!drawingRef.current || !activeStrokeRef.current) return;
     const pts = activeStrokeRef.current.points;
     const lx = pts[pts.length - 2];
     const ly = pts[pts.length - 1];
@@ -173,13 +171,59 @@ function AvatarMakeoverModalInner({
   };
 
   const finishStroke = () => {
+    erasingRef.current = false;
     if (!drawingRef.current) return;
     drawingRef.current = false;
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
     if (finished && finished.points.length >= 2) {
+      setRedoStack([]);
       setStrokes((prev) => [...prev, finished]);
     }
+  };
+
+  const handleAddAvatarStamp = (stampId: DoodleStampId) => {
+    const cx = MAKEOVER_CANVAS_SIZE / 2;
+    let cy = MAKEOVER_CANVAS_SIZE / 2;
+    let scale = 0.95;
+    if (stampId === "crown") {
+      cy = 58;
+      scale = 1.05;
+    } else if (stampId === "glasses") {
+      cy = 126;
+      scale = 1.3;
+    } else if (stampId === "sparkles") {
+      cy = 68;
+    }
+    const added = buildStampStrokes(
+      stampId,
+      cx,
+      cy,
+      scale,
+      selectedColor,
+      Math.max(4, Math.min(8, brushSize))
+    );
+    setRedoStack([]);
+    setStrokes((prev) => [...prev, ...added]);
+    if (toolMode === "eraser") setToolMode("pen");
+  };
+
+  const handleUndo = () => {
+    setStrokes((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setRedoStack((r) => [...r, last]);
+      return prev.slice(0, -1);
+    });
+  };
+
+  const handleRedo = () => {
+    setRedoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev[prev.length - 1];
+      setStrokes((s) => [...s, next]);
+      return prev.slice(0, -1);
+    });
   };
 
   const handleSend = () => {
@@ -197,12 +241,12 @@ function AvatarMakeoverModalInner({
       open={open}
       onClose={onClose}
       title={`Doodle ${targetName}'s avatar`}
-      description="Draw funny glasses, crowns, sparkles, or horns over their avatar. They can preview & wear it for 24h!"
-      className="max-w-md"
+      description="Draw freely or tap quick accessories like glasses & crowns. They can preview & wear it for 24h!"
+      className="max-w-xl"
     >
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         <div className="flex items-center justify-center">
-          <div className="relative h-60 w-60 overflow-hidden rounded-full border-4 border-[var(--primary)]/40 bg-[var(--surface-muted)] shadow-lg">
+          <div className="relative h-72 w-72 overflow-hidden rounded-full border-4 border-[var(--primary)]/40 bg-[var(--surface-muted)] shadow-xl sm:h-80 sm:w-80">
             <Avatar
               src={targetAvatarUrl}
               name={targetName}
@@ -216,23 +260,103 @@ function AvatarMakeoverModalInner({
               onPointerMove={handlePointerMove}
               onPointerUp={finishStroke}
               onPointerCancel={finishStroke}
-              className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-full"
+              className={cn(
+                "absolute inset-0 h-full w-full touch-none rounded-full",
+                toolMode === "eraser" ? "cursor-cell" : "cursor-crosshair"
+              )}
             />
           </div>
         </div>
 
+        {/* Tools + Brush Sizes */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-2.5">
-          <div className="flex items-center gap-1.5">
-            {MAKEOVER_COLORS.map((c) => (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setToolMode("pen")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                toolMode === "pen"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                  : "bg-[var(--surface)] text-[var(--foreground)]"
+              )}
+            >
+              <PenTool className="h-3.5 w-3.5" />
+              Pen
+            </button>
+            <button
+              type="button"
+              onClick={() => setToolMode("highlighter")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                toolMode === "highlighter"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                  : "bg-[var(--surface)] text-[var(--foreground)]"
+              )}
+            >
+              <Highlighter className="h-3.5 w-3.5" />
+              Glow
+            </button>
+            <button
+              type="button"
+              onClick={() => setToolMode("eraser")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                toolMode === "eraser"
+                  ? "bg-rose-500 text-white"
+                  : "bg-[var(--surface)] text-[var(--foreground)]"
+              )}
+            >
+              <Eraser className="h-3.5 w-3.5" />
+              Eraser
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {DOODLE_BRUSH_SIZES.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                aria-label={`${b.label} size`}
+                onClick={() => {
+                  setBrushSize(b.size);
+                  if (toolMode === "eraser") setToolMode("pen");
+                }}
+                className={cn(
+                  "flex h-7 w-7 items-center justify-center rounded-full border transition",
+                  brushSize === b.size && toolMode !== "eraser"
+                    ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"
+                )}
+              >
+                <span
+                  className="rounded-full bg-current"
+                  style={{
+                    width: Math.min(16, b.size + 2),
+                    height: Math.min(16, b.size + 2),
+                  }}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 10 Colors + Avatar Stamps */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DOODLE_PALETTE.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 aria-label={c.label}
-                onClick={() => setSelectedColor(c.value)}
+                onClick={() => {
+                  setSelectedColor(c.value);
+                  if (toolMode === "eraser") setToolMode("pen");
+                }}
                 style={{ backgroundColor: c.value }}
                 className={cn(
                   "h-6 w-6 rounded-full border border-black/15 transition",
-                  selectedColor === c.value
+                  selectedColor === c.value && toolMode !== "eraser"
                     ? "scale-110 ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--surface)]"
                     : "opacity-85 hover:opacity-100"
                 )}
@@ -240,55 +364,57 @@ function AvatarMakeoverModalInner({
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
-            {BRUSH_SIZES.map((sz) => (
+          <div className="flex flex-wrap items-center gap-1">
+            {DOODLE_STAMPS.map((stamp) => (
               <button
-                key={sz}
+                key={stamp.id}
                 type="button"
-                aria-label={`Brush size ${sz}`}
-                onClick={() => setBrushSize(sz)}
-                className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-full border transition",
-                  brushSize === sz
-                    ? "border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]"
-                    : "border-transparent text-[var(--muted-foreground)] hover:bg-[var(--surface)]"
-                )}
+                onClick={() => handleAddAvatarStamp(stamp.id)}
+                title={`Add ${stamp.label}`}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-sm transition hover:scale-110 hover:bg-[var(--surface-muted)]"
               >
-                <span
-                  className="rounded-full bg-current"
-                  style={{ width: Math.min(12, sz + 2), height: Math.min(12, sz + 2) }}
-                />
+                {stamp.emoji}
               </button>
             ))}
-
-            <button
-              type="button"
-              onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-              disabled={strokes.length === 0 || sending}
-              aria-label="Undo last stroke"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface)] disabled:opacity-40"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setStrokes([])}
-              disabled={strokes.length === 0 || sending}
-              aria-label="Clear drawing"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted-foreground)] transition hover:bg-[var(--surface)] disabled:opacity-40"
-            >
-              <Eraser className="h-3.5 w-3.5" />
-            </button>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-            <Brush className="h-3.5 w-3.5 text-[var(--primary)]" />
-            {strokes.length === 0
-              ? "Draw right on top of the circle"
-              : `${strokes.length} stroke${strokes.length === 1 ? "" : "s"}`}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={strokes.length === 0 || sending}
+              onClick={handleUndo}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Undo
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={redoStack.length === 0 || sending}
+              onClick={handleRedo}
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+              Redo
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={strokes.length === 0 || sending}
+              onClick={() => {
+                setRedoStack([]);
+                setStrokes([]);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear
+            </Button>
+          </div>
 
           <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
@@ -300,13 +426,21 @@ function AvatarMakeoverModalInner({
               size="sm"
               disabled={strokes.length === 0 || Boolean(sending)}
               onClick={handleSend}
-              className="gap-1.5 rounded-full"
+              className="gap-1.5 rounded-full px-4"
             >
               <Sparkles className="h-3.5 w-3.5" />
               {sending ? "Sending..." : "Send Makeover"}
               <Send className="h-3 w-3" />
             </Button>
           </div>
+        </div>
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+          <Brush className="h-3 w-3 text-[var(--primary)]" />
+          <span>
+            {strokes.length === 0
+              ? "Draw or tap stamps right on top of the avatar"
+              : `${strokes.length} stroke${strokes.length === 1 ? "" : "s"}`}
+          </span>
         </div>
       </div>
     </Modal>

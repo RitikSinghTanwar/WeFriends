@@ -102,6 +102,18 @@ class WebSocketAuthChannelInterceptorTest {
             stompFrame(StompCommand.SUBSCRIBE, "/user/queue/calls", outsider),
             channel
         ));
+        assertDoesNotThrow(() -> interceptor.preSend(
+            stompFrame(StompCommand.SUBSCRIBE, "/user/queue/sketch-match", outsider),
+            channel
+        ));
+        assertDoesNotThrow(() -> interceptor.preSend(
+            stompFrame(StompCommand.SUBSCRIBE, "/topic/profile-updates", outsider),
+            channel
+        ));
+        assertDoesNotThrow(() -> interceptor.preSend(
+            stompFrame(StompCommand.SEND, "/app/sketch-matches/" + conversationId + "/stroke", outsider),
+            channel
+        ));
 
         assertThrows(
             AccessDeniedException.class,

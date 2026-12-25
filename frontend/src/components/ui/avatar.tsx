@@ -73,6 +73,7 @@ export function Avatar({
           d={strokePointsToSvgPath(stroke.points)}
           fill="none"
           stroke={stroke.color}
+          strokeOpacity={typeof stroke.opacity === "number" ? stroke.opacity : 1}
           strokeWidth={stroke.size}
           strokeLinecap="round"
           strokeLinejoin="round"

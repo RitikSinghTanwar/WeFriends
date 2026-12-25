@@ -33,5 +33,8 @@ public final class SocialEvents {
 
     public record ContentRemovedEvent(String targetType, UUID targetId) {
     }
+
+    public record ProfileUpdatedEvent(UUID userId, String kind) {
+    }
 }
 

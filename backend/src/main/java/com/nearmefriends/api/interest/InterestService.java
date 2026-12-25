@@ -3,12 +3,15 @@ package com.nearmefriends.api.interest;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ConflictException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.SocialEvents.ProfileUpdatedEvent;
 import com.nearmefriends.api.interest.InterestDtos.AdminInterestDto;
 import com.nearmefriends.api.interest.InterestDtos.InterestDto;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,13 +22,24 @@ public class InterestService {
 
     private final InterestRepository interestRepository;
     private final UserInterestRepository userInterestRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public InterestService(
         InterestRepository interestRepository,
         UserInterestRepository userInterestRepository
     ) {
+        this(interestRepository, userInterestRepository, null);
+    }
+
+    @Autowired
+    public InterestService(
+        InterestRepository interestRepository,
+        UserInterestRepository userInterestRepository,
+        @Autowired(required = false) ApplicationEventPublisher eventPublisher
+    ) {
         this.interestRepository = interestRepository;
         this.userInterestRepository = userInterestRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -97,6 +111,9 @@ public class InterestService {
             return ui;
         }).toList();
         userInterestRepository.saveAll(rows);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new ProfileUpdatedEvent(userId, "INTERESTS"));
+        }
 
         return activeMatches.stream().map(InterestDto::from).toList();
     }

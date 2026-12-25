@@ -3,6 +3,7 @@ package com.nearmefriends.api.profile;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.SocialEvents.ProfileUpdatedEvent;
 import com.nearmefriends.api.interest.InterestDtos.InterestDto;
 import com.nearmefriends.api.interest.InterestService;
 import com.nearmefriends.api.profile.ProfileDtos.MyProfileResponse;
@@ -26,6 +27,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,7 @@ public class ProfileService {
     private final InterestService interestService;
     private final MediaStorageService mediaStorageService;
     private final RelationshipAccessLookup relationshipAccessLookup;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProfileService(
         UserRepository userRepository,
@@ -50,12 +54,34 @@ public class ProfileService {
         MediaStorageService mediaStorageService,
         RelationshipAccessLookup relationshipAccessLookup
     ) {
+        this(
+            userRepository,
+            profileRepository,
+            privacyRepository,
+            interestService,
+            mediaStorageService,
+            relationshipAccessLookup,
+            null
+        );
+    }
+
+    @Autowired
+    public ProfileService(
+        UserRepository userRepository,
+        UserProfileRepository profileRepository,
+        PrivacySettingsRepository privacyRepository,
+        InterestService interestService,
+        MediaStorageService mediaStorageService,
+        RelationshipAccessLookup relationshipAccessLookup,
+        @Autowired(required = false) ApplicationEventPublisher eventPublisher
+    ) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.privacyRepository = privacyRepository;
         this.interestService = interestService;
         this.mediaStorageService = mediaStorageService;
         this.relationshipAccessLookup = relationshipAccessLookup;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -85,6 +111,7 @@ public class ProfileService {
         profile.setSocialLinks(sanitizeSocialLinks(request.socialLinks()));
 
         UserProfile saved = profileRepository.save(profile);
+        publishProfileUpdated(userId, "PROFILE");
         PrivacySettings privacy = getOrCreatePrivacySettings(userId);
         List<InterestDto> interests = interestService.getUserInterests(userId);
         return toMyProfileResponse(user, saved, privacy, interests);
@@ -99,7 +126,9 @@ public class ProfileService {
         settings.setFriendRequestPolicy(request.friendRequestPolicy());
         settings.setMessagePolicy(request.messagePolicy());
         settings.setShowOnlineStatus(request.showOnlineStatus());
-        return PrivacySettingsDto.from(privacyRepository.save(settings));
+        PrivacySettingsDto result = PrivacySettingsDto.from(privacyRepository.save(settings));
+        publishProfileUpdated(userId, "PRIVACY");
+        return result;
     }
 
     @Transactional
@@ -110,6 +139,7 @@ public class ProfileService {
         if (existingKey != null) {
             profile.setAvatarKey(null);
             profileRepository.save(profile);
+            publishProfileUpdated(userId, "AVATAR");
             if (!MediaStorageService.isToonAvatarKey(existingKey)) {
                 mediaStorageService.deleteMedia(existingKey);
             }
@@ -124,6 +154,7 @@ public class ProfileService {
         String objectKey = mediaStorageService.storeProfilePhoto(userId, file);
         profile.setAvatarKey(objectKey);
         profileRepository.save(profile);
+        publishProfileUpdated(userId, "AVATAR");
         if (previousKey != null && !MediaStorageService.isToonAvatarKey(previousKey)) {
             mediaStorageService.deleteMedia(previousKey);
         }
@@ -139,6 +170,7 @@ public class ProfileService {
             + request.presetId().trim().toLowerCase(Locale.ROOT);
         profile.setAvatarKey(presetKey);
         profileRepository.save(profile);
+        publishProfileUpdated(userId, "AVATAR");
         if (previousKey != null && !MediaStorageService.isToonAvatarKey(previousKey)) {
             mediaStorageService.deleteMedia(previousKey);
         }
@@ -280,6 +312,12 @@ public class ProfileService {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void publishProfileUpdated(UUID userId, String kind) {
+        if (eventPublisher != null && userId != null) {
+            eventPublisher.publishEvent(new ProfileUpdatedEvent(userId, kind));
+        }
     }
 
     private int calculateAge(LocalDate dob) {

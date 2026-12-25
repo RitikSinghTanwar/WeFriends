@@ -8,8 +8,10 @@ import {
   Brush,
   Clock,
   Heart,
+  Highlighter,
   MapPin,
   MessageCircle,
+  PenTool,
   RefreshCw,
   Sparkles,
   UserPlus,
@@ -25,6 +27,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { ApiError, userProfileHref } from "@/lib/api-client";
+import {
+  DOODLE_BRUSH_SIZES,
+  DOODLE_PALETTE,
+  DOODLE_STAMPS,
+  type DoodleStampId,
+  buildStampStrokes,
+  renderVectorStrokes,
+} from "@/lib/doodle-tools";
 import { cn } from "@/lib/utils";
 import { sendFriendRequest } from "@/services/friendship";
 import { sendAvatarMakeover } from "@/services/makeovers";
@@ -40,64 +50,13 @@ import {
 import { useSketchMatchStore } from "@/store/sketch-match-store";
 import { useUiStore } from "@/store/ui-store";
 
-const SKETCH_WIDTH = 360;
-const SKETCH_HEIGHT = 240;
-
-const SKETCH_COLORS = [
-  { id: "violet", value: "#7c5dfa", label: "Violet" },
-  { id: "rose", value: "#f43f5e", label: "Rose" },
-  { id: "emerald", value: "#10b981", label: "Emerald" },
-  { id: "amber", value: "#f59e0b", label: "Gold" },
-  { id: "sky", value: "#0ea5e9", label: "Sky" },
-] as const;
+const SKETCH_WIDTH = 480;
+const SKETCH_HEIGHT = 340;
 
 interface PendingStroke {
   sessionId: string;
   baseCount: number;
   stroke: DoodleStroke;
-}
-
-function drawCoopStrokes(
-  canvas: HTMLCanvasElement,
-  strokes: DoodleStroke[],
-  width = SKETCH_WIDTH,
-  height = SKETCH_HEIGHT
-) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const dpr =
-    typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-  }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  for (const stroke of strokes) {
-    const pts = stroke.points;
-    if (pts.length < 2) continue;
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
-    ctx.lineWidth = stroke.size;
-    if (pts.length < 4) {
-      ctx.beginPath();
-      ctx.arc(pts[0], pts[1], stroke.size / 2, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    ctx.beginPath();
-    ctx.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length - 2; i += 2) {
-      const midX = (pts[i] + pts[i + 2]) / 2;
-      const midY = (pts[i + 1] + pts[i + 3]) / 2;
-      ctx.quadraticCurveTo(pts[i], pts[i + 1], midX, midY);
-    }
-    ctx.lineTo(pts[pts.length - 2], pts[pts.length - 1]);
-    ctx.stroke();
-  }
 }
 
 export function MysterySketchModal({
@@ -119,11 +78,15 @@ export function MysterySketchModal({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
   const activeStrokeRef = useRef<DoodleStroke | null>(null);
+  const stampCountRef = useRef(0);
 
   const [selectedColor, setSelectedColor] = useState<string>(
-    SKETCH_COLORS[0].value
+    DOODLE_PALETTE[0].value
   );
-  const [brushSize, setBrushSize] = useState<number>(5);
+  const [brushSize, setBrushSize] = useState<number>(
+    DOODLE_BRUSH_SIZES[1].size
+  );
+  const [highlighter, setHighlighter] = useState(false);
   const [pendingStrokes, setPendingStrokes] = useState<PendingStroke[]>([]);
   const [countdownState, setCountdownState] = useState<{
     sessionId: string;
@@ -136,7 +99,6 @@ export function MysterySketchModal({
   const [makeoverModalOpen, setMakeoverModalOpen] = useState(false);
   const completionTriggeredRef = useRef<string | null>(null);
 
-  // Restore any active session when opening modal
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -152,7 +114,6 @@ export function MysterySketchModal({
     };
   }, [open, setStoreSession]);
 
-  // Safety polling fallback when open in WAITING/DRAWING/VOTING
   useEffect(() => {
     if (!open || !storeSession) return;
     if (
@@ -174,14 +135,12 @@ export function MysterySketchModal({
     return () => window.clearInterval(timer);
   }, [open, storeSession, setStoreSession]);
 
-  // Animate blur-to-sharp asynchronously when REVEALED
   useEffect(() => {
     if (storeSession?.status !== "REVEALED") return;
     const t = window.setTimeout(() => setRevealedSessionId(storeSession.id), 120);
     return () => window.clearTimeout(t);
   }, [storeSession?.id, storeSession?.status]);
 
-  // Countdown during DRAWING phase (all setState calls inside timer callbacks)
   useEffect(() => {
     if (
       !open ||
@@ -234,7 +193,7 @@ export function MysterySketchModal({
       const canvas = canvasRef.current;
       if (!canvas) return;
       const merged = activeStroke ? [...strokesList, activeStroke] : strokesList;
-      drawCoopStrokes(canvas, merged);
+      renderVectorStrokes(canvas, merged, SKETCH_WIDTH, SKETCH_HEIGHT);
     },
     []
   );
@@ -332,6 +291,24 @@ export function MysterySketchModal({
     storeSession?.status === "REVEALED" &&
     revealedSessionId === storeSession.id;
 
+  const pushStrokeToSession = (completed: DoodleStroke) => {
+    if (!storeSession) return;
+    const currentSessionId = storeSession.id;
+    const baseCount = serverStrokes.length;
+    setPendingStrokes((prev) => [
+      ...prev.filter((p) => p.sessionId === currentSessionId),
+      { sessionId: currentSessionId, baseCount, stroke: completed },
+    ]);
+
+    const serialized = JSON.stringify(completed);
+    const sentViaWs = stompSender?.(currentSessionId, serialized);
+    if (!sentViaWs) {
+      appendSketchMatchStroke(currentSessionId, serialized)
+        .then((updated: MysterySketchViewDto) => setStoreSession(updated))
+        .catch(() => undefined);
+    }
+  };
+
   const pointerPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -352,7 +329,8 @@ export function MysterySketchModal({
     drawingRef.current = true;
     const stroke: DoodleStroke = {
       color: selectedColor,
-      size: brushSize,
+      size: highlighter ? Math.max(14, brushSize * 2) : brushSize,
+      opacity: highlighter ? 0.42 : 1,
       points: pt,
     };
     activeStrokeRef.current = stroke;
@@ -377,21 +355,29 @@ export function MysterySketchModal({
     const completed = activeStrokeRef.current;
     activeStrokeRef.current = null;
     if (!completed || completed.points.length < 2) return;
+    pushStrokeToSession(completed);
+  };
 
-    const currentSessionId = storeSession.id;
-    const baseCount = serverStrokes.length;
-    setPendingStrokes((prev) => [
-      ...prev.filter((p) => p.sessionId === currentSessionId),
-      { sessionId: currentSessionId, baseCount, stroke: completed },
-    ]);
-
-    const serialized = JSON.stringify(completed);
-    const sentViaWs = stompSender?.(currentSessionId, serialized);
-    if (!sentViaWs) {
-      appendSketchMatchStroke(currentSessionId, serialized)
-        .then((updated: MysterySketchViewDto) => setStoreSession(updated))
-        .catch(() => undefined);
-    }
+  const handleAddStamp = (stampId: DoodleStampId) => {
+    if (!canDraw || !storeSession) return;
+    const step = stampCountRef.current++;
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [-105, -55],
+      [105, -55],
+      [-105, 60],
+      [105, 60],
+    ];
+    const [ox, oy] = offsets[step % offsets.length];
+    const strokesToAdd = buildStampStrokes(
+      stampId,
+      SKETCH_WIDTH / 2 + ox,
+      SKETCH_HEIGHT / 2 + oy,
+      1.1,
+      selectedColor,
+      Math.max(4, Math.min(8, brushSize))
+    );
+    strokesToAdd.forEach((s) => pushStrokeToSession(s));
   };
 
   const handleCancelOrLeave = async () => {
@@ -434,10 +420,10 @@ export function MysterySketchModal({
         onClose={onClose}
         title="Mystery Sketch Match"
         description="Play a 35s co-op doodle anonymously. Profiles unlock only if you both tap Reveal!"
-        className="max-w-lg"
+        className="max-w-2xl"
       >
         {!storeSession && (
-          <div className="space-y-4 py-2 text-center">
+          <div className="space-y-4 py-3 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--primary)]/12 text-[var(--primary)]">
               <Sparkles className="h-8 w-8" />
             </div>
@@ -524,7 +510,7 @@ export function MysterySketchModal({
                 </p>
               </div>
 
-              {/* Co-Op Drawing Canvas */}
+              {/* Large Co-Op Drawing Canvas */}
               <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-white dark:bg-slate-950">
                 <canvas
                   ref={canvasRef}
@@ -533,76 +519,127 @@ export function MysterySketchModal({
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
                   className={cn(
-                    "block h-56 w-full touch-none sm:h-64",
+                    "block aspect-[48/34] min-h-[260px] w-full touch-none sm:min-h-[340px]",
                     canDraw ? "cursor-crosshair" : "cursor-default"
                   )}
                 />
               </div>
 
               {canDraw ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {SKETCH_COLORS.map((c) => (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-2">
+                    <div className="flex items-center gap-1">
                       <button
-                        key={c.id}
                         type="button"
-                        aria-label={c.label}
-                        onClick={() => setSelectedColor(c.value)}
-                        style={{ backgroundColor: c.value }}
+                        onClick={() => setHighlighter(false)}
                         className={cn(
-                          "h-6 w-6 rounded-full border border-black/15 transition",
-                          selectedColor === c.value
-                            ? "scale-110 ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--surface)]"
-                            : "opacity-85 hover:opacity-100"
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+                          !highlighter
+                            ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                            : "bg-[var(--surface)] text-[var(--foreground)]"
                         )}
-                      />
-                    ))}
-                    <div className="ml-2 flex items-center gap-1">
-                      {[4, 8].map((sz) => (
+                      >
+                        <PenTool className="h-3.5 w-3.5" />
+                        Pen
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHighlighter(true)}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+                          highlighter
+                            ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                            : "bg-[var(--surface)] text-[var(--foreground)]"
+                        )}
+                      >
+                        <Highlighter className="h-3.5 w-3.5" />
+                        Glow
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      {DOODLE_BRUSH_SIZES.map((b) => (
                         <button
-                          key={sz}
+                          key={b.id}
                           type="button"
-                          onClick={() => setBrushSize(sz)}
-                          aria-label={`Brush ${sz}`}
+                          onClick={() => setBrushSize(b.size)}
+                          aria-label={`${b.label} size`}
                           className={cn(
                             "flex h-7 w-7 items-center justify-center rounded-full border",
-                            brushSize === sz
-                              ? "border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--primary)]"
-                              : "border-transparent text-[var(--muted-foreground)]"
+                            brushSize === b.size
+                              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                              : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"
                           )}
                         >
                           <span
                             className="rounded-full bg-current"
-                            style={{ width: sz + 2, height: sz + 2 }}
+                            style={{
+                              width: Math.min(16, b.size + 2),
+                              height: Math.min(16, b.size + 2),
+                            }}
                           />
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      {DOODLE_STAMPS.map((stamp) => (
+                        <button
+                          key={stamp.id}
+                          type="button"
+                          onClick={() => handleAddStamp(stamp.id)}
+                          title={`Add ${stamp.label}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-sm hover:scale-110"
+                        >
+                          {stamp.emoji}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleCancelOrLeave}
-                    >
-                      Leave
-                    </Button>
-                    {storeSession.status === "DRAWING" && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {DOODLE_PALETTE.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-label={c.label}
+                          onClick={() => setSelectedColor(c.value)}
+                          style={{ backgroundColor: c.value }}
+                          className={cn(
+                            "h-6 w-6 rounded-full border border-black/15 transition",
+                            selectedColor === c.value
+                              ? "scale-110 ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--surface)]"
+                              : "opacity-85 hover:opacity-100"
+                          )}
+                        />
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
-                        disabled={finishEarlyMutation.isPending}
-                        onClick={() =>
-                          finishEarlyMutation.mutate(storeSession.id)
-                        }
-                        className="rounded-full text-xs"
+                        onClick={handleCancelOrLeave}
                       >
-                        Done Drawing
+                        Leave
                       </Button>
-                    )}
+                      {storeSession.status === "DRAWING" && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={finishEarlyMutation.isPending}
+                          onClick={() =>
+                            finishEarlyMutation.mutate(storeSession.id)
+                          }
+                          className="rounded-full text-xs"
+                        >
+                          Done Drawing
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ) : (

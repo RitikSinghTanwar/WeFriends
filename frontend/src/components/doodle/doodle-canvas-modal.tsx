@@ -1,32 +1,47 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eraser, Palette, RotateCcw, Send, Sparkles } from "lucide-react";
+import {
+  Eraser,
+  Highlighter,
+  PenTool,
+  Redo2,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import {
+  DOODLE_BACKGROUNDS,
+  DOODLE_BRUSH_SIZES,
+  DOODLE_PALETTE,
+  DOODLE_STAMPS,
+  type DoodleStampId,
+  type DoodleToolMode,
+  buildStampStrokes,
+  findHitStrokeIndex,
+  renderVectorStrokes,
+} from "@/lib/doodle-tools";
 import { cn } from "@/lib/utils";
 
 export interface DoodleStroke {
   color: string;
   size: number;
+  opacity?: number;
   points: number[]; // flat [x0, y0, x1, y1, ...]
 }
 
 export interface DoodlePayload {
   width: number;
   height: number;
+  bg?: string;
   strokes: DoodleStroke[];
 }
 
-const CANVAS_WIDTH = 300;
-const CANVAS_HEIGHT = 200;
-
-const DOODLE_COLORS = [
-  { id: "violet", value: "#7c5dfa", label: "Doodle Violet" },
-  { id: "rose", value: "#f43f5e", label: "Coral Rose" },
-  { id: "emerald", value: "#10b981", label: "Emerald" },
-  { id: "amber", value: "#f59e0b", label: "Warm Gold" },
-] as const;
+const CANVAS_WIDTH = 480;
+const CANVAS_HEIGHT = 340;
 
 export function parseDoodlePayload(raw?: string | null): DoodlePayload | null {
   if (!raw || !raw.trim().startsWith("{")) return null;
@@ -45,8 +60,15 @@ export function parseDoodlePayload(raw?: string | null): DoodlePayload | null {
     );
     if (validStrokes.length === 0) return null;
     return {
-      width: typeof parsed.width === "number" && parsed.width > 0 ? parsed.width : CANVAS_WIDTH,
-      height: typeof parsed.height === "number" && parsed.height > 0 ? parsed.height : CANVAS_HEIGHT,
+      width:
+        typeof parsed.width === "number" && parsed.width > 0
+          ? parsed.width
+          : CANVAS_WIDTH,
+      height:
+        typeof parsed.height === "number" && parsed.height > 0
+          ? parsed.height
+          : CANVAS_HEIGHT,
+      bg: typeof parsed.bg === "string" ? parsed.bg : undefined,
       strokes: validStrokes,
     };
   } catch {
@@ -69,48 +91,6 @@ export function strokePointsToSvgPath(points: number[]): string {
   return cmds.join(" ");
 }
 
-function renderStrokesToCanvas(
-  canvas: HTMLCanvasElement,
-  strokes: DoodleStroke[],
-  width = CANVAS_WIDTH,
-  height = CANVAS_HEIGHT
-) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-  }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  for (const stroke of strokes) {
-    const pts = stroke.points;
-    if (pts.length < 2) continue;
-    ctx.strokeStyle = stroke.color;
-    ctx.fillStyle = stroke.color;
-    ctx.lineWidth = stroke.size;
-    if (pts.length < 4) {
-      ctx.beginPath();
-      ctx.arc(pts[0], pts[1], stroke.size / 2, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    ctx.beginPath();
-    ctx.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length - 2; i += 2) {
-      const midX = (pts[i] + pts[i + 2]) / 2;
-      const midY = (pts[i + 1] + pts[i + 3]) / 2;
-      ctx.quadraticCurveTo(pts[i], pts[i + 1], midX, midY);
-    }
-    ctx.lineTo(pts[pts.length - 2], pts[pts.length - 1]);
-    ctx.stroke();
-  }
-}
-
 export function DoodleMessageCard({
   payloadRaw,
   isMine,
@@ -121,9 +101,7 @@ export function DoodleMessageCard({
   const parsed = useMemo(() => parseDoodlePayload(payloadRaw), [payloadRaw]);
 
   if (!parsed) {
-    return (
-      <span className="text-xs italic opacity-75">Doodle sketch</span>
-    );
+    return <span className="text-xs italic opacity-75">Doodle sketch</span>;
   }
 
   return (
@@ -137,7 +115,8 @@ export function DoodleMessageCard({
     >
       <svg
         viewBox={`0 0 ${parsed.width} ${parsed.height}`}
-        className="block h-[132px] w-[200px] rounded-xl bg-[var(--surface)] sm:h-[146px] sm:w-[220px]"
+        style={parsed.bg ? { backgroundColor: parsed.bg } : undefined}
+        className="block h-[156px] w-[220px] rounded-xl bg-[var(--surface)] sm:h-[176px] sm:w-[248px]"
         role="img"
         aria-label="Doodle sketch"
       >
@@ -147,6 +126,9 @@ export function DoodleMessageCard({
             d={strokePointsToSvgPath(stroke.points)}
             fill="none"
             stroke={stroke.color}
+            strokeOpacity={
+              typeof stroke.opacity === "number" ? stroke.opacity : 1
+            }
             strokeWidth={stroke.size}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -176,41 +158,79 @@ export function DoodleCanvasModal({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+  const erasingRef = useRef(false);
   const activeStrokeRef = useRef<DoodleStroke | null>(null);
+  const stampCountRef = useRef(0);
 
   const [strokes, setStrokes] = useState<DoodleStroke[]>([]);
-  const [selectedColor, setSelectedColor] = useState<string>(DOODLE_COLORS[0].value);
-  const [brushSize, setBrushSize] = useState<number>(4);
+  const [redoStack, setRedoStack] = useState<DoodleStroke[]>([]);
+  const [selectedColor, setSelectedColor] = useState<string>(
+    DOODLE_PALETTE[0].value
+  );
+  const [brushSize, setBrushSize] = useState<number>(
+    DOODLE_BRUSH_SIZES[1].size
+  );
+  const [toolMode, setToolMode] = useState<DoodleToolMode>("pen");
+  const [canvasBg, setCanvasBg] = useState<string>(DOODLE_BACKGROUNDS[0].value);
 
-  const redraw = useCallback((nextStrokes: DoodleStroke[], active?: DoodleStroke | null) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const all = active ? [...nextStrokes, active] : nextStrokes;
-    renderStrokesToCanvas(canvas, all, CANVAS_WIDTH, CANVAS_HEIGHT);
-  }, []);
+  const redraw = useCallback(
+    (nextStrokes: DoodleStroke[], active?: DoodleStroke | null) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const all = active ? [...nextStrokes, active] : nextStrokes;
+      renderVectorStrokes(
+        canvas,
+        all,
+        CANVAS_WIDTH,
+        CANVAS_HEIGHT,
+        canvasBg || null
+      );
+    },
+    [canvasBg]
+  );
 
   useEffect(() => {
     if (!open) return;
     redraw(strokes, activeStrokeRef.current);
   }, [open, strokes, redraw]);
 
-  const toCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
+  const toCanvasPoint = (
+    e: React.PointerEvent<HTMLCanvasElement>
+  ): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * CANVAS_WIDTH * 10) / 10;
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * CANVAS_HEIGHT * 10) / 10;
+    const x =
+      Math.round(((e.clientX - rect.left) / rect.width) * CANVAS_WIDTH * 10) /
+      10;
+    const y =
+      Math.round(((e.clientY - rect.top) / rect.height) * CANVAS_HEIGHT * 10) /
+      10;
     return [
       Math.max(0, Math.min(CANVAS_WIDTH, x)),
       Math.max(0, Math.min(CANVAS_HEIGHT, y)),
     ];
   };
 
+  const eraseAtPoint = (x: number, y: number) => {
+    setStrokes((prev) => {
+      const hitIdx = findHitStrokeIndex(prev, x, y, 16);
+      if (hitIdx < 0) return prev;
+      return prev.filter((_, idx) => idx !== hitIdx);
+    });
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
-    drawingRef.current = true;
     const [x, y] = toCanvasPoint(e);
+    if (toolMode === "eraser") {
+      erasingRef.current = true;
+      eraseAtPoint(x, y);
+      return;
+    }
+    drawingRef.current = true;
     const stroke: DoodleStroke = {
       color: selectedColor,
-      size: brushSize,
+      size: toolMode === "highlighter" ? Math.max(14, brushSize * 2) : brushSize,
+      opacity: toolMode === "highlighter" ? 0.42 : 1,
       points: [x, y],
     };
     activeStrokeRef.current = stroke;
@@ -218,8 +238,12 @@ export function DoodleCanvasModal({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current || !activeStrokeRef.current) return;
     const [x, y] = toCanvasPoint(e);
+    if (toolMode === "eraser" && erasingRef.current) {
+      eraseAtPoint(x, y);
+      return;
+    }
+    if (!drawingRef.current || !activeStrokeRef.current) return;
     const pts = activeStrokeRef.current.points;
     const lastX = pts[pts.length - 2];
     const lastY = pts[pts.length - 1];
@@ -229,18 +253,59 @@ export function DoodleCanvasModal({
   };
 
   const finishStroke = () => {
+    erasingRef.current = false;
     if (!drawingRef.current || !activeStrokeRef.current) return;
     drawingRef.current = false;
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
+    setRedoStack([]);
     setStrokes((prev) => [...prev, finished]);
   };
 
+  const handleAddStamp = (stampId: DoodleStampId) => {
+    const step = stampCountRef.current++;
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [-105, -55],
+      [105, -55],
+      [-105, 60],
+      [105, 60],
+      [0, -70],
+    ];
+    const [ox, oy] = offsets[step % offsets.length];
+    const newStrokes = buildStampStrokes(
+      stampId,
+      CANVAS_WIDTH / 2 + ox,
+      CANVAS_HEIGHT / 2 + oy,
+      1.15,
+      selectedColor,
+      Math.max(4, Math.min(8, brushSize))
+    );
+    setRedoStack([]);
+    setStrokes((prev) => [...prev, ...newStrokes]);
+    if (toolMode === "eraser") setToolMode("pen");
+  };
+
   const handleUndo = () => {
-    setStrokes((prev) => prev.slice(0, -1));
+    setStrokes((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setRedoStack((r) => [...r, last]);
+      return prev.slice(0, -1);
+    });
+  };
+
+  const handleRedo = () => {
+    setRedoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev[prev.length - 1];
+      setStrokes((s) => [...s, next]);
+      return prev.slice(0, -1);
+    });
   };
 
   const handleClear = () => {
+    setRedoStack([]);
     setStrokes([]);
   };
 
@@ -249,10 +314,12 @@ export function DoodleCanvasModal({
     const payload: DoodlePayload = {
       width: CANVAS_WIDTH,
       height: CANVAS_HEIGHT,
+      bg: canvasBg || undefined,
       strokes,
     };
     const serialized = JSON.stringify(payload);
     setStrokes([]);
+    setRedoStack([]);
     onSend(serialized);
   };
 
@@ -261,67 +328,172 @@ export function DoodleCanvasModal({
       open={open}
       onClose={() => {
         setStrokes([]);
+        setRedoStack([]);
         onClose();
       }}
-      title={recipientName ? `Send a Doodle to ${recipientName}` : "Draw a Doodle"}
-      description="Sketch a quick 5-second wave or icebreaker — better than just saying Hey!"
+      title={recipientName ? `Doodle for ${recipientName}` : "Doodle Board"}
+      description="Draw freehand, use highlighter glow, tap quick stamps, or pick a paper background!"
+      className="max-w-2xl"
     >
-      <div className="space-y-3.5">
-        <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-2">
+      <div className="space-y-3">
+        {/* Big Drawing Canvas */}
+        <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-1.5 sm:p-2">
           <canvas
             ref={canvasRef}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={finishStroke}
             onPointerCancel={finishStroke}
-            className="block aspect-[3/2] w-full touch-none cursor-crosshair rounded-xl bg-[var(--surface)] shadow-inner"
+            className={cn(
+              "block aspect-[48/34] min-h-[260px] w-full touch-none rounded-xl bg-[var(--surface)] shadow-inner sm:min-h-[340px]",
+              toolMode === "eraser" ? "cursor-cell" : "cursor-crosshair"
+            )}
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Palette className="mr-0.5 h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-            {DOODLE_COLORS.map((color) => (
-              <button
-                key={color.id}
-                type="button"
-                aria-label={color.label}
-                onClick={() => setSelectedColor(color.value)}
-                style={{ backgroundColor: color.value }}
-                className={cn(
-                  "h-7 w-7 rounded-full border-2 transition",
-                  selectedColor === color.value
-                    ? "scale-110 border-[var(--foreground)] ring-2 ring-[var(--primary)]/30"
-                    : "border-white/70 dark:border-zinc-700"
-                )}
-              />
-            ))}
+        {/* Tools + Brush Sizes + Paper Backgrounds */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-2.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setToolMode("pen")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                toolMode === "pen"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                  : "bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+              )}
+            >
+              <PenTool className="h-3.5 w-3.5" />
+              Pen
+            </button>
+            <button
+              type="button"
+              onClick={() => setToolMode("highlighter")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                toolMode === "highlighter"
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                  : "bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+              )}
+            >
+              <Highlighter className="h-3.5 w-3.5" />
+              Glow
+            </button>
+            <button
+              type="button"
+              onClick={() => setToolMode("eraser")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                toolMode === "eraser"
+                  ? "bg-rose-500 text-white"
+                  : "bg-[var(--surface)] text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+              )}
+            >
+              <Eraser className="h-3.5 w-3.5" />
+              Eraser
+            </button>
           </div>
 
+          {/* Brush sizes */}
           <div className="flex items-center gap-1">
-            {[3, 5, 8].map((sz) => (
+            {DOODLE_BRUSH_SIZES.map((b) => (
               <button
-                key={sz}
+                key={b.id}
                 type="button"
-                aria-label={`Pen size ${sz}`}
-                onClick={() => setBrushSize(sz)}
+                aria-label={`${b.label} size`}
+                title={b.label}
+                onClick={() => {
+                  setBrushSize(b.size);
+                  if (toolMode === "eraser") setToolMode("pen");
+                }}
                 className={cn(
                   "flex h-7 w-7 items-center justify-center rounded-full border transition",
-                  brushSize === sz
+                  brushSize === b.size && toolMode !== "eraser"
                     ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)]"
                 )}
               >
                 <span
                   className="rounded-full bg-current"
-                  style={{ width: sz + 2, height: sz + 2 }}
+                  style={{
+                    width: Math.min(16, b.size + 2),
+                    height: Math.min(16, b.size + 2),
+                  }}
                 />
+              </button>
+            ))}
+          </div>
+
+          {/* Paper background swatches */}
+          <div className="flex items-center gap-1">
+            <span className="mr-0.5 text-[10px] font-semibold uppercase text-[var(--muted-foreground)]">
+              Bg
+            </span>
+            {DOODLE_BACKGROUNDS.map((bg) => (
+              <button
+                key={bg.id}
+                type="button"
+                aria-label={`${bg.label} background`}
+                title={`${bg.label} background`}
+                onClick={() => setCanvasBg(bg.value)}
+                style={{ backgroundColor: bg.swatch }}
+                className={cn(
+                  "h-5 w-5 rounded-full border border-black/20 transition",
+                  canvasBg === bg.value
+                    ? "scale-110 ring-2 ring-[var(--primary)]"
+                    : "opacity-80 hover:opacity-100"
+                )}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* 10-Color Palette */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DOODLE_PALETTE.map((color) => (
+              <button
+                key={color.id}
+                type="button"
+                aria-label={color.label}
+                title={color.label}
+                onClick={() => {
+                  setSelectedColor(color.value);
+                  if (toolMode === "eraser") setToolMode("pen");
+                }}
+                style={{ backgroundColor: color.value }}
+                className={cn(
+                  "h-7 w-7 rounded-full border-2 transition",
+                  selectedColor === color.value && toolMode !== "eraser"
+                    ? "scale-110 border-[var(--foreground)] ring-2 ring-[var(--primary)]/35"
+                    : "border-black/15 dark:border-zinc-700"
+                )}
+              />
+            ))}
+          </div>
+
+          {/* Quick 1-Tap Stamps */}
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-[10px] font-semibold uppercase text-[var(--muted-foreground)]">
+              Stamps
+            </span>
+            {DOODLE_STAMPS.map((stamp) => (
+              <button
+                key={stamp.id}
+                type="button"
+                onClick={() => handleAddStamp(stamp.id)}
+                title={`Add ${stamp.label}`}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-sm transition hover:scale-110 hover:bg-[var(--surface-muted)]"
+              >
+                {stamp.emoji}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
@@ -335,21 +507,32 @@ export function DoodleCanvasModal({
             </Button>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              disabled={redoStack.length === 0 || sending}
+              onClick={handleRedo}
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+              Redo
+            </Button>
+            <Button
+              type="button"
               variant="ghost"
               size="sm"
               disabled={strokes.length === 0 || sending}
               onClick={handleClear}
             >
-              <Eraser className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" />
               Clear
             </Button>
           </div>
 
           <Button
             type="button"
-            size="sm"
+            size="md"
             disabled={strokes.length === 0 || sending}
             onClick={handleSubmit}
+            className="rounded-full px-5"
           >
             <Send className="h-3.5 w-3.5" />
             {sending ? "Sending..." : "Send Doodle"}

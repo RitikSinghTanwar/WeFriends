@@ -3,6 +3,7 @@ package com.nearmefriends.api.makeover;
 import com.nearmefriends.api.common.ApiExceptions.BadRequestException;
 import com.nearmefriends.api.common.ApiExceptions.ForbiddenException;
 import com.nearmefriends.api.common.ApiExceptions.NotFoundException;
+import com.nearmefriends.api.common.SocialEvents.ProfileUpdatedEvent;
 import com.nearmefriends.api.makeover.AvatarMakeoverDtos.ActiveAvatarMakeoverSummary;
 import com.nearmefriends.api.makeover.AvatarMakeoverDtos.AvatarMakeoverView;
 import com.nearmefriends.api.makeover.AvatarMakeoverDtos.MyAvatarMakeoversResponse;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -50,7 +52,29 @@ public class AvatarMakeoverService {
     private final MediaStorageService mediaStorageService;
     private final NotificationService notificationService;
     private final MysterySketchRepository mysterySketchRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+
+    public AvatarMakeoverService(
+        AvatarMakeoverRepository makeoverRepository,
+        UserRepository userRepository,
+        UserProfileRepository profileRepository,
+        RelationshipAccessLookup relationshipAccessLookup,
+        MediaStorageService mediaStorageService,
+        NotificationService notificationService,
+        MysterySketchRepository mysterySketchRepository
+    ) {
+        this(
+            makeoverRepository,
+            userRepository,
+            profileRepository,
+            relationshipAccessLookup,
+            mediaStorageService,
+            notificationService,
+            mysterySketchRepository,
+            null
+        );
+    }
 
     @Autowired
     public AvatarMakeoverService(
@@ -60,7 +84,8 @@ public class AvatarMakeoverService {
         RelationshipAccessLookup relationshipAccessLookup,
         MediaStorageService mediaStorageService,
         NotificationService notificationService,
-        @Autowired(required = false) MysterySketchRepository mysterySketchRepository
+        @Autowired(required = false) MysterySketchRepository mysterySketchRepository,
+        @Autowired(required = false) ApplicationEventPublisher eventPublisher
     ) {
         this.makeoverRepository = makeoverRepository;
         this.userRepository = userRepository;
@@ -69,6 +94,7 @@ public class AvatarMakeoverService {
         this.mediaStorageService = mediaStorageService;
         this.notificationService = notificationService;
         this.mysterySketchRepository = mysterySketchRepository;
+        this.eventPublisher = eventPublisher;
         this.objectMapper = new ObjectMapper();
     }
 
@@ -246,6 +272,9 @@ public class AvatarMakeoverService {
         target.setStatus(AvatarMakeoverStatus.ACTIVE);
         target.setExpiresAt(now.plus(ACTIVE_DURATION_HOURS, ChronoUnit.HOURS));
         makeoverRepository.save(target);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new ProfileUpdatedEvent(userId, "AVATAR_MAKEOVER"));
+        }
 
         return getMyMakeovers(userId);
     }
@@ -269,6 +298,9 @@ public class AvatarMakeoverService {
         for (AvatarMakeover active : currentActive) {
             active.setStatus(AvatarMakeoverStatus.DISMISSED);
             makeoverRepository.save(active);
+        }
+        if (eventPublisher != null && !currentActive.isEmpty()) {
+            eventPublisher.publishEvent(new ProfileUpdatedEvent(userId, "AVATAR_MAKEOVER"));
         }
         return getMyMakeovers(userId);
     }

@@ -23,6 +23,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         Pattern.compile("^/topic/conversations/([0-9a-fA-F-]{36})$");
     private static final Pattern APP_CONVERSATION_PATTERN =
         Pattern.compile("^/app/conversations/([0-9a-fA-F-]{36})/(send|typing|read|delivered|call)$");
+    private static final Pattern APP_SKETCH_MATCH_PATTERN =
+        Pattern.compile("^/app/sketch-matches/([0-9a-fA-F-]{36})/stroke$");
 
     private final JwtService jwtService;
     private final ConversationMembershipChecker membershipChecker;
@@ -68,7 +70,9 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
                 || destination.equals("/user/queue/errors")
                 || destination.equals("/user/queue/notifications")
                 || destination.equals("/user/queue/relationships")
-                || destination.equals("/user/queue/calls")) {
+                || destination.equals("/user/queue/calls")
+                || destination.equals("/user/queue/sketch-match")
+                || destination.equals("/topic/profile-updates")) {
                 return message;
             }
             UUID conversationId = extractConversationId(TOPIC_CONVERSATION_PATTERN, destination);
@@ -83,6 +87,9 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             String destination = accessor.getDestination();
             if (destination == null) {
                 throw new AccessDeniedException("Message destination is required");
+            }
+            if (APP_SKETCH_MATCH_PATTERN.matcher(destination).matches()) {
+                return message;
             }
             UUID conversationId = extractConversationId(APP_CONVERSATION_PATTERN, destination);
             if (conversationId == null || !membershipChecker.isMember(user.userId(), conversationId)) {

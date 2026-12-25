@@ -28,7 +28,9 @@ import {
   notificationViewSchema,
   type NotificationPageResponseDto,
 } from "@/services/notifications";
+import { fetchActiveAvatarMakeoverMap } from "@/services/makeovers";
 import { mysterySketchViewSchema } from "@/services/sketch-match";
+import { useAvatarMakeoverStore } from "@/store/makeover-store";
 import { useSketchMatchStore } from "@/store/sketch-match-store";
 import { useUiStore } from "@/store/ui-store";
 
@@ -468,6 +470,37 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
           }
         });
 
+        client.subscribe("/topic/profile-updates", (frame) => {
+          try {
+            const event = JSON.parse(frame.body) as { userId?: string; kind?: string };
+            if (!event?.userId) return;
+            void queryClient.invalidateQueries({ queryKey: ["public-profile", event.userId] });
+            void queryClient.invalidateQueries({ queryKey: ["user-avatar-makeover", event.userId] });
+            void queryClient.invalidateQueries({ queryKey: ["user-posts", event.userId] });
+            void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+            void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+            void queryClient.invalidateQueries({ queryKey: ["people-directory"] });
+            void queryClient.invalidateQueries({ queryKey: ["friends"] });
+            void queryClient.invalidateQueries({ queryKey: ["friend-requests-received"] });
+            void queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] });
+            void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+            void queryClient.invalidateQueries({ queryKey: ["social-feed"] });
+            void queryClient.invalidateQueries({ queryKey: ["story-trays"] });
+            void queryClient.invalidateQueries({ queryKey: ["active-avatar-makeovers"] });
+            if (event.kind === "AVATAR_MAKEOVER") {
+              void fetchActiveAvatarMakeoverMap()
+                .then((items) => useAvatarMakeoverStore.getState().setMakeovers(items))
+                .catch(() => undefined);
+            }
+            if (currentUserId && event.userId === currentUserId) {
+              void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
+              void queryClient.invalidateQueries({ queryKey: ["my-avatar-makeovers"] });
+            }
+          } catch {
+            // Ignore malformed profile sync frame
+          }
+        });
+
         registerCallStompSender((conversationId, payload) => {
           if (!client.connected) return false;
           client.publish({
@@ -517,6 +550,14 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
         queryKey: ["friend-requests-received"],
       });
       void queryClient.invalidateQueries({ queryKey: ["friend-requests-sent"] });
+      void queryClient.invalidateQueries({ queryKey: ["public-profile"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-cards"] });
+      void queryClient.invalidateQueries({ queryKey: ["nearby-map"] });
+      void queryClient.invalidateQueries({ queryKey: ["people-directory"] });
+      void queryClient.invalidateQueries({ queryKey: ["social-feed"] });
+      void queryClient.invalidateQueries({ queryKey: ["story-trays"] });
+      void queryClient.invalidateQueries({ queryKey: ["active-avatar-makeovers"] });
+      void queryClient.invalidateQueries({ queryKey: ["user-avatar-makeover"] });
     };
 
     window.addEventListener("focus", syncOnVisibility);

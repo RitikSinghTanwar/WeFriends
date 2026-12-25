@@ -28,6 +28,8 @@ import {
   notificationViewSchema,
   type NotificationPageResponseDto,
 } from "@/services/notifications";
+import { mysterySketchViewSchema } from "@/services/sketch-match";
+import { useSketchMatchStore } from "@/store/sketch-match-store";
 import { useUiStore } from "@/store/ui-store";
 
 export function useNotificationStream(enabled: boolean, currentUserId?: string) {
@@ -140,6 +142,23 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                   });
                 }
                 break;
+              case "AVATAR_MAKEOVER":
+                void queryClient.invalidateQueries({
+                  queryKey: ["my-avatar-makeovers"],
+                });
+                void queryClient.invalidateQueries({
+                  queryKey: ["active-avatar-makeovers"],
+                });
+                break;
+              case "MYSTERY_SKETCH_REVEAL":
+                void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+                void queryClient.invalidateQueries({
+                  queryKey: ["chat-unread-count"],
+                });
+                void queryClient.invalidateQueries({
+                  queryKey: ["mystery-sketch-current"],
+                });
+                break;
               case "DIRECT_MESSAGE":
                 void queryClient.invalidateQueries({ queryKey: ["conversations"] });
                 void queryClient.invalidateQueries({
@@ -182,6 +201,14 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
                 case "PROFILE_LIKE":
                   targetHref = notif.actorId
                     ? userProfileHref(notif.actorId)
+                    : "/discover";
+                  break;
+                case "AVATAR_MAKEOVER":
+                  targetHref = "/profile?makeovers=1";
+                  break;
+                case "MYSTERY_SKETCH_REVEAL":
+                  targetHref = notif.referenceId
+                    ? `/chats?conversationId=${notif.referenceId}`
                     : "/discover";
                   break;
                 case "DIRECT_MESSAGE":
@@ -428,6 +455,19 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
           }
         });
 
+        client.subscribe("/user/queue/sketch-match", (frame) => {
+          try {
+            const session = mysterySketchViewSchema.parse(JSON.parse(frame.body));
+            useSketchMatchStore.getState().setSession(session);
+            if (session.status === "REVEALED") {
+              void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+              void queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+            }
+          } catch {
+            // Ignore malformed sketch match frame
+          }
+        });
+
         registerCallStompSender((conversationId, payload) => {
           if (!client.connected) return false;
           client.publish({
@@ -436,18 +476,30 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
           });
           return true;
         });
+
+        useSketchMatchStore.getState().registerStompSender((sessionId, strokeJson) => {
+          if (!client.connected) return false;
+          client.publish({
+            destination: `/app/sketch-matches/${sessionId}/stroke`,
+            body: JSON.stringify({ strokeJson }),
+          });
+          return true;
+        });
       },
       onDisconnect: () => {
         setStompConnected(false);
         registerCallStompSender(null);
+        useSketchMatchStore.getState().registerStompSender(null);
       },
       onWebSocketClose: () => {
         setStompConnected(false);
         registerCallStompSender(null);
+        useSketchMatchStore.getState().registerStompSender(null);
       },
       onStompError: () => {
         setStompConnected(false);
         registerCallStompSender(null);
+        useSketchMatchStore.getState().registerStompSender(null);
       },
     });
 
@@ -475,6 +527,7 @@ export function useNotificationStream(enabled: boolean, currentUserId?: string) 
       window.removeEventListener("focus", syncOnVisibility);
       document.removeEventListener("visibilitychange", syncOnVisibility);
       registerCallStompSender(null);
+      useSketchMatchStore.getState().registerStompSender(null);
       setStompConnected(false);
       void client.deactivate();
     };

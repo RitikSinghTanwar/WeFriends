@@ -6,16 +6,19 @@ import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Briefcase,
+  Brush,
   Camera,
   Check,
   Globe,
   GraduationCap,
   Loader2,
   MessageSquare,
+  Sparkles,
   Trash2,
   User,
 } from "lucide-react";
 import { AvatarCropModal } from "@/components/profile/avatar-crop-modal";
+import { AvatarMakeoverTrayModal } from "@/components/profile/avatar-makeover-tray";
 import { ProfileOnboardingWizard } from "@/components/profile/profile-onboarding-wizard";
 import { ToonAvatarPicker } from "@/components/profile/toon-avatar-picker";
 import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
@@ -40,6 +43,7 @@ import {
   updateMyProfile,
   uploadMyProfilePhoto,
 } from "@/services/profile";
+import { fetchMyAvatarMakeovers } from "@/services/makeovers";
 import { useUiStore } from "@/store/ui-store";
 
 const GENDER_SUGGESTIONS = [
@@ -52,9 +56,13 @@ const GENDER_SUGGESTIONS = [
 function ProfileContent() {
   const searchParams = useSearchParams();
   const onboardingParam = searchParams.get("onboarding") === "1";
+  const makeoversParam = searchParams.get("makeovers") === "1";
   const queryClient = useQueryClient();
   const pushToast = useUiStore((state) => state.pushToast);
   const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const [makeoversOverride, setMakeoversOverride] = useState<boolean | null>(null);
+  const makeoversOpen = makeoversOverride ?? makeoversParam;
+  const setMakeoversOpen = (open: boolean) => setMakeoversOverride(open);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -82,6 +90,15 @@ function ProfileContent() {
     queryFn: fetchInterestsCatalog,
     retry: false,
   });
+
+  const makeoversQuery = useQuery({
+    queryKey: ["my-avatar-makeovers"],
+    queryFn: fetchMyAvatarMakeovers,
+    enabled: Boolean(profile),
+    retry: false,
+  });
+  const activeMakeover = makeoversQuery.data?.active ?? null;
+  const pendingMakeovers = makeoversQuery.data?.pending ?? [];
 
   const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(Boolean(profile));
   const myStoryTrayIdx = profile ? (trayIndexByUserId.get(profile.userId) ?? -1) : -1;
@@ -461,6 +478,7 @@ function ProfileContent() {
                     )}
                   >
                     <Avatar
+                      userId={profile.userId}
                       src={profile.avatarUrl}
                       name={profile.displayName}
                       gender={profile.gender}
@@ -536,6 +554,38 @@ function ProfileContent() {
                     Setup Guide
                   </Button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setMakeoversOpen(true)}
+                  className={cn(
+                    "mt-3 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-95",
+                    pendingMakeovers.length > 0
+                      ? "border-[var(--primary)]/50 bg-[var(--primary)]/12 text-[var(--primary)]"
+                      : activeMakeover
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300"
+                        : "border-[var(--border)] bg-[var(--surface-muted)]/70 text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                  )}
+                >
+                  {activeMakeover ? (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Doodled by @{activeMakeover.artistUsername}
+                      {pendingMakeovers.length > 0 ? ` • ${pendingMakeovers.length} new` : ""}
+                    </>
+                  ) : pendingMakeovers.length > 0 ? (
+                    <>
+                      <Brush className="h-3.5 w-3.5" />
+                      {pendingMakeovers.length} Avatar Makeover
+                      {pendingMakeovers.length === 1 ? "" : "s"} waiting
+                    </>
+                  ) : (
+                    <>
+                      <Brush className="h-3.5 w-3.5" />
+                      Doodle Me Makeovers
+                    </>
+                  )}
+                </button>
               </div>
 
               {showOnboarding && (
@@ -788,6 +838,16 @@ function ProfileContent() {
           initialTrayIndex={myStoryTrayIdx}
           currentUserId={profile?.userId}
           onClose={() => setStoryViewerOpen(false)}
+        />
+      )}
+
+      {profile && (
+        <AvatarMakeoverTrayModal
+          open={makeoversOpen}
+          onClose={() => setMakeoversOpen(false)}
+          myDisplayName={profile.displayName}
+          myAvatarUrl={profile.avatarUrl}
+          myGender={profile.gender}
         />
       )}
     </div>

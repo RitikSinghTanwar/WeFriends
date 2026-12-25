@@ -8,6 +8,8 @@ export const notificationTypeSchema = z.enum([
   "POST_COMMENT",
   "POST_LIKE",
   "PROFILE_LIKE",
+  "AVATAR_MAKEOVER",
+  "MYSTERY_SKETCH_REVEAL",
 ]);
 
 export const notificationViewSchema = z.object({

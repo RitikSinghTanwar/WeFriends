@@ -335,6 +335,7 @@ export function ProfileCardStack({
                     {/* Circular avatar with accent ring */}
                     <div className={cn("rounded-full p-1 ring-4", RING_ACCENTS[accentIdx])}>
                       <Avatar
+                        userId={person.userId}
                         name={person.displayName}
                         src={person.avatarUrl}
                         gender={person.gender}

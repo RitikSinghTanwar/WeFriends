@@ -288,6 +288,68 @@ public class ChatService {
     }
 
     @Transactional
+    public UUID unlockDirectChatFromSketchMatch(
+        UUID playerAId,
+        UUID playerBId,
+        String doodlePayload,
+        String prompt
+    ) {
+        if (playerAId == null || playerBId == null || playerAId.equals(playerBId)) {
+            throw new BadRequestException("Invalid Mystery Sketch participants");
+        }
+        findActiveUserOrThrow(playerAId);
+        findActiveUserOrThrow(playerBId);
+        if (relationshipAccessLookup.isBlockedEitherWay(playerAId, playerBId)) {
+            throw new ForbiddenException("Cannot unlock chat between blocked users");
+        }
+
+        String pairKey = Conversation.directPairKey(playerAId, playerBId);
+        Conversation conversation = conversationRepository.findByDirectPairKey(pairKey)
+            .orElseGet(() -> createDirectConversation(playerAId, playerBId, pairKey, false));
+
+        if (conversation.getRequestStatus() != ConversationRequestStatus.ACCEPTED
+            || conversation.getRequestedByUserId() != null) {
+            conversation.setRequestStatus(ConversationRequestStatus.ACCEPTED);
+            conversation.setRequestedByUserId(null);
+            conversation = conversationRepository.save(conversation);
+        }
+
+        boolean hasStrokes = doodlePayload != null
+            && doodlePayload.trim().startsWith("{")
+            && doodlePayload.contains("\"points\"")
+            && doodlePayload.length() <= 65536;
+
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(conversation.getId());
+        message.setSenderId(playerAId);
+        if (hasStrokes) {
+            message.setMessageType(MessageType.DOODLE);
+            message.setBody(encryptText(doodlePayload.trim()));
+        } else {
+            String safePrompt = prompt != null && !prompt.isBlank()
+                ? prompt.trim()
+                : "Mystery Sketch Match";
+            message.setMessageType(MessageType.TEXT);
+            message.setBody(encryptText("Mystery Sketch Match unlocked: " + safePrompt));
+        }
+        message.setStatus(MessageStatus.SENT);
+
+        ChatMessage saved = messageRepository.save(message);
+        conversation.setLastMessageAt(saved.getCreatedAt());
+        conversationRepository.save(conversation);
+
+        SenderInfo senderInfo = loadSenderInfoByIds(List.of(playerAId)).get(playerAId);
+        MessageView view = toMessageView(saved, null, List.of(), senderInfo, null);
+        broadcastConversationEvent(
+            conversation.getId(),
+            List.of(playerAId, playerBId),
+            new ChatStreamEvent("MESSAGE", conversation.getId(), playerAId, view, null, saved.getCreatedAt())
+        );
+
+        return conversation.getId();
+    }
+
+    @Transactional
     public ConversationSummary createGroupConversation(UUID actorId, CreateGroupConversationRequest request) {
         User actor = findActiveUserOrThrow(actorId);
         String title = request.title() != null ? request.title().trim() : "";

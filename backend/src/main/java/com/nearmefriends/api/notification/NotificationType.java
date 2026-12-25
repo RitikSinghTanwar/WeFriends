@@ -6,5 +6,7 @@ public enum NotificationType {
     DIRECT_MESSAGE,
     POST_COMMENT,
     POST_LIKE,
-    PROFILE_LIKE
+    PROFILE_LIKE,
+    AVATAR_MAKEOVER,
+    MYSTERY_SKETCH_REVEAL
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Brush,
   Check,
   ChevronLeft,
   Clock,
@@ -12,12 +13,14 @@ import {
   Lock,
   MoreHorizontal,
   ShieldAlert,
+  Sparkles,
   UserCheck,
   UserMinus,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
+import { AvatarMakeoverModal } from "@/components/doodle/avatar-makeover-modal";
 import { ReportModal } from "@/components/safety/report-modal";
 import { StoryViewerModal } from "@/components/stories/story-viewer-modal";
 import { Avatar } from "@/components/ui/avatar";
@@ -46,6 +49,7 @@ import {
   upsertConversationInCache,
 } from "@/services/chat";
 import { fetchPublicProfile } from "@/services/profile";
+import { fetchUserAvatarMakeover, sendAvatarMakeover } from "@/services/makeovers";
 import { blockUser } from "@/services/safety";
 import { useUiStore } from "@/store/ui-store";
 
@@ -63,6 +67,7 @@ export function UserProfileClient() {
   const [reportOpen, setReportOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const [makeoverModalOpen, setMakeoverModalOpen] = useState(false);
   const { data: currentUser } = useCurrentUser();
   const { trays: storyTrays, trayIndexByUserId } = useStoryTrays(Boolean(currentUser));
   const peerStoryTrayIdx = userId ? (trayIndexByUserId.get(userId) ?? -1) : -1;
@@ -100,6 +105,32 @@ export function UserProfileClient() {
     queryFn: () => fetchUserPosts(userId, 0, 10),
     enabled: Boolean(userId) && Boolean(profile),
     retry: false,
+  });
+
+  const userMakeoverQuery = useQuery({
+    queryKey: ["user-avatar-makeover", userId],
+    queryFn: () => fetchUserAvatarMakeover(userId),
+    enabled: Boolean(userId) && Boolean(profile) && Boolean(currentUser) && currentUser?.id !== userId,
+    retry: false,
+  });
+
+  const sendMakeoverMutation = useMutation({
+    mutationFn: (strokesJson: string) => sendAvatarMakeover(userId, strokesJson),
+    onSuccess: () => {
+      setMakeoverModalOpen(false);
+      pushToast({
+        title: "Avatar makeover sent!",
+        description: `${profile?.displayName ?? "Your friend"} can preview & wear it for 24h.`,
+        variant: "info",
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        title: "Could not send makeover",
+        description: err instanceof ApiError ? err.message : "Please try again.",
+        variant: "warning",
+      });
+    },
   });
 
   const invalidateAll = async () => {
@@ -363,12 +394,20 @@ export function UserProfileClient() {
               )}
             >
               <Avatar
+                userId={profile.userId}
                 src={profile.avatarUrl}
                 name={profile.displayName}
                 gender={profile.gender}
+                makeoverStrokesJson={userMakeoverQuery.data?.active?.strokesJson}
                 className="h-24 w-24 text-2xl ring-2 ring-[var(--border)] shadow-md"
               />
             </button>
+            {userMakeoverQuery.data?.active && (
+              <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--primary)]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary)]">
+                <Sparkles className="h-3 w-3" />
+                Doodled by @{userMakeoverQuery.data.active.artistUsername}
+              </span>
+            )}
             {hasPeerStory && (
               <button
                 type="button"
@@ -449,6 +488,7 @@ export function UserProfileClient() {
                     className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-muted)]"
                   >
                     <Avatar
+                      userId={mutual.userId}
                       src={mutual.avatarUrl}
                       name={mutual.displayName}
                       gender={mutual.gender}
@@ -552,6 +592,20 @@ export function UserProfileClient() {
             >
               Message
             </Button>
+
+            {userMakeoverQuery.data?.canDoodleAvatar && (
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                onClick={() => setMakeoverModalOpen(true)}
+                aria-label="Doodle avatar"
+                className="h-11 gap-1.5 rounded-full px-4 text-xs font-semibold"
+              >
+                <Brush className="h-3.5 w-3.5 text-[var(--primary)]" />
+                Doodle
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -626,6 +680,16 @@ export function UserProfileClient() {
           onClose={() => setStoryViewerOpen(false)}
         />
       )}
+
+      <AvatarMakeoverModal
+        open={makeoverModalOpen}
+        onClose={() => setMakeoverModalOpen(false)}
+        targetName={profile.displayName}
+        targetAvatarUrl={profile.avatarUrl}
+        targetGender={profile.gender}
+        sending={sendMakeoverMutation.isPending}
+        onSend={(strokesJson) => sendMakeoverMutation.mutate(strokesJson)}
+      />
     </div>
   );
 }

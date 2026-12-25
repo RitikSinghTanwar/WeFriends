@@ -295,6 +295,7 @@ export function StoryViewerModal({
               className="flex min-w-0 items-center gap-2.5"
             >
               <Avatar
+                userId={activeTray.userId}
                 src={activeTray.avatarUrl}
                 name={activeTray.displayName}
                 gender={activeTray.gender}

@@ -418,6 +418,7 @@ function FriendsContent() {
                     className="flex min-w-0 flex-1 items-center gap-3"
                   >
                     <Avatar
+                      userId={friend.userId}
                       src={friend.avatarUrl}
                       name={friend.displayName}
                       gender={friend.gender}
@@ -514,6 +515,7 @@ function FriendsContent() {
                   >
                     <div className="flex items-start gap-3">
                       <Avatar
+                        userId={person.userId}
                         src={person.avatarUrl}
                         name={person.displayName}
                         gender={person.gender}
@@ -641,6 +643,7 @@ function FriendsContent() {
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar
+                        userId={req.userId}
                         src={req.avatarUrl}
                         name={req.displayName}
                         gender={req.gender}
@@ -720,6 +723,7 @@ function FriendsContent() {
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <Avatar
+                      userId={req.userId}
                       src={req.avatarUrl}
                       name={req.displayName}
                       gender={req.gender}

@@ -144,6 +144,7 @@ export function StoryBar({
             )}
           >
             <Avatar
+              userId={currentUser?.id}
               src={myAvatarUrl}
               name={myName}
               gender={myGender}
@@ -175,6 +176,7 @@ export function StoryBar({
             >
               <div className="relative rounded-full p-[2.5px] ring-2 ring-[var(--foreground)]">
                 <Avatar
+                  userId={tray.userId}
                   src={tray.avatarUrl}
                   name={tray.displayName}
                   gender={tray.gender}

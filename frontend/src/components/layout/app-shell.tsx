@@ -26,8 +26,10 @@ import { useNotificationStream } from "@/hooks/use-notification-stream";
 import { cn } from "@/lib/utils";
 import { fetchTotalUnreadCount } from "@/services/chat";
 import { fetchLocationPreferences } from "@/services/location";
+import { fetchActiveAvatarMakeoverMap } from "@/services/makeovers";
 import { fetchNotificationUnreadCount } from "@/services/notifications";
 import { fetchMyProfile } from "@/services/profile";
+import { useAvatarMakeoverStore } from "@/store/makeover-store";
 import { useUiStore } from "@/store/ui-store";
 
 const PRIMARY_TABS = [
@@ -117,6 +119,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     refetchInterval: () => (useUiStore.getState().stompConnected ? false : 4000),
     retry: false,
   });
+
+  const { data: activeMakeovers } = useQuery({
+    queryKey: ["active-avatar-makeovers"],
+    queryFn: fetchActiveAvatarMakeoverMap,
+    enabled: isAuthenticated,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (activeMakeovers) {
+      useAvatarMakeoverStore.getState().setMakeovers(activeMakeovers);
+    } else if (!isAuthenticated) {
+      useAvatarMakeoverStore.getState().clear();
+    }
+  }, [activeMakeovers, isAuthenticated]);
 
   const locationActive = isAuthenticated
     ? Boolean(locationPrefs?.sharingEnabled && locationPrefs?.hasActiveLocation)
@@ -242,6 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         )}
                       >
                         <Avatar
+                          userId={myProfile?.userId}
                           src={myProfile?.avatarUrl}
                           name={myProfile?.displayName ?? currentUser?.fullName ?? "Me"}
                           gender={myProfile?.gender}

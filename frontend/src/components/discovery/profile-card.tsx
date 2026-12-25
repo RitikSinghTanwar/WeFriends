@@ -38,6 +38,7 @@ export function ProfileCard({
     <Card className="flex flex-col justify-between gap-4 p-4 transition hover:border-violet-300 dark:hover:border-[var(--primary)]/60 hover:shadow-md">
       <div className="flex items-start gap-3.5">
         <Avatar
+          userId={person.userId}
           src={person.avatarUrl}
           name={person.displayName}
           gender={person.gender}

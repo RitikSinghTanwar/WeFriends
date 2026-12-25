@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
+  Brush,
   Heart,
   MessageCircle,
   MessageSquare,
+  Sparkles,
   UserCheck,
   UserPlus,
 } from "lucide-react";
@@ -44,8 +46,12 @@ function notificationMatchesCategory(
 ): boolean {
   if (category === "all") return true;
   if (category === "comments") return type === "POST_COMMENT";
-  if (category === "reactions") return type === "POST_LIKE" || type === "PROFILE_LIKE";
-  if (category === "messages") return type === "DIRECT_MESSAGE";
+  if (category === "reactions") {
+    return type === "POST_LIKE" || type === "PROFILE_LIKE" || type === "AVATAR_MAKEOVER";
+  }
+  if (category === "messages") {
+    return type === "DIRECT_MESSAGE" || type === "MYSTERY_SKETCH_REVEAL";
+  }
   return type === "FRIEND_REQUEST" || type === "FRIEND_ACCEPTED";
 }
 
@@ -62,6 +68,10 @@ function notificationIcon(type: NotificationType) {
     case "POST_LIKE":
     case "PROFILE_LIKE":
       return Heart;
+    case "AVATAR_MAKEOVER":
+      return Brush;
+    case "MYSTERY_SKETCH_REVEAL":
+      return Sparkles;
   }
 }
 
@@ -73,6 +83,12 @@ function notificationTargetHref(item: NotificationViewDto): string {
       return item.actorId ? userProfileHref(item.actorId) : "/friends";
     case "PROFILE_LIKE":
       return item.actorId ? userProfileHref(item.actorId) : "/discover";
+    case "AVATAR_MAKEOVER":
+      return "/profile?makeovers=1";
+    case "MYSTERY_SKETCH_REVEAL":
+      return item.referenceId
+        ? `/chats?conversationId=${item.referenceId}`
+        : "/discover";
     case "DIRECT_MESSAGE":
       return item.referenceId
         ? `/chats?conversationId=${item.referenceId}`

@@ -167,6 +167,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
       {/* Author row */}
       <div className="flex items-start gap-3">
         <Avatar
+          userId={post.author.userId}
           src={post.author.avatarUrl}
           name={post.author.displayName}
           gender={post.author.gender}
@@ -340,6 +341,7 @@ export function PostCard({ post }: { post: PostViewDto }) {
                 >
                   <div className="flex min-w-0 items-start gap-2.5">
                     <Avatar
+                      userId={comment.authorId}
                       src={comment.authorAvatarUrl}
                       name={comment.authorDisplayName}
                       className="h-7 w-7 text-[10px]"

@@ -133,6 +133,7 @@ export function CompatibilityCard({
           className="flex min-w-0 flex-1 items-center gap-3"
         >
           <Avatar
+            userId={person.userId}
             src={person.avatarUrl}
             name={person.displayName}
             gender={person.gender}

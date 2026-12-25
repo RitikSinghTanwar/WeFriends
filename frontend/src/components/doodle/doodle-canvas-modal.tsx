@@ -54,7 +54,7 @@ export function parseDoodlePayload(raw?: string | null): DoodlePayload | null {
   }
 }
 
-function strokePointsToSvgPath(points: number[]): string {
+export function strokePointsToSvgPath(points: number[]): string {
   if (points.length < 2) return "";
   if (points.length < 4) {
     return `M ${points[0]} ${points[1]} L ${points[0] + 0.01} ${points[1]}`;

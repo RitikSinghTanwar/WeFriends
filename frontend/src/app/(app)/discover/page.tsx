@@ -22,6 +22,7 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
@@ -37,6 +38,7 @@ import {
   type ShareableLocationTarget,
 } from "@/components/discovery/share-place-modal";
 import { DoodleCanvasModal } from "@/components/doodle/doodle-canvas-modal";
+import { MysterySketchModal } from "@/components/sketchmatch/mystery-sketch-modal";
 
 const NearbyMap = dynamic(
   () => import("@/components/discovery/nearby-map").then((mod) => mod.NearbyMap),
@@ -211,6 +213,7 @@ export default function DiscoverPage() {
     userId: string;
     displayName: string;
   } | null>(null);
+  const [mysteryModalOpen, setMysteryModalOpen] = useState(false);
   const [focusMarker, setFocusMarker] = useState<NearbyMapMarkerDto | null>(null);
   const [cardDismissed, setCardDismissed] = useState(false);
   const pendingFocusUserIdRef = useRef<string | null>(null);
@@ -902,6 +905,26 @@ export default function DiscoverPage() {
         )}
       </button>
 
+      {/* Mystery Sketch Match entry button */}
+      <button
+        type="button"
+        onClick={() => {
+          if (!isAuthenticated) {
+            pushToast({
+              title: "Sign in to play Mystery Draw",
+              description: "Draw 35s with someone nearby before revealing profiles!",
+              variant: "info",
+            });
+            return;
+          }
+          setMysteryModalOpen(true);
+        }}
+        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--primary)]/14 px-3.5 py-1.5 text-xs font-semibold text-[var(--primary)] shadow-2xs ring-1 ring-[var(--primary)]/25 transition active:scale-95 hover:bg-[var(--primary)]/22"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        Mystery Draw
+      </button>
+
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {quickChips.map((chip) => {
           const active = selectedInterest.toLowerCase() === chip.toLowerCase();
@@ -1178,6 +1201,7 @@ export default function DiscoverPage() {
                               className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--surface-muted)]"
                             >
                               <Avatar
+                                userId={item.userId}
                                 src={item.avatarUrl}
                                 name={item.displayName}
                                 gender={item.gender}
@@ -1352,6 +1376,7 @@ export default function DiscoverPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Avatar
+                      userId={activePinCard.creatorId}
                       src={activePinCard.creatorAvatarUrl}
                       name={activePinCard.creatorDisplayName}
                       gender={activePinCard.creatorGender}
@@ -1546,6 +1571,7 @@ export default function DiscoverPage() {
                       className="flex min-w-0 items-center gap-3"
                     >
                       <Avatar
+                        userId={displayedMarker.userId}
                         src={displayedMarker.avatarUrl}
                         name={displayedMarker.displayName}
                         gender={displayedMarker.gender}
@@ -1917,6 +1943,12 @@ export default function DiscoverPage() {
             doodlePayload,
           });
         }}
+      />
+
+      <MysterySketchModal
+        open={mysteryModalOpen}
+        onClose={() => setMysteryModalOpen(false)}
+        radiusKm={debouncedRadius}
       />
     </div>
   );

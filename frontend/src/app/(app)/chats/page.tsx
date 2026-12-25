@@ -2061,6 +2061,7 @@ function ChatsWorkspace() {
                           className="rounded-full p-[2px] ring-2 ring-[var(--foreground)] transition active:scale-95"
                         >
                           <Avatar
+                            userId={conv.peer.userId}
                             src={conv.peer.avatarUrl}
                             name={conv.peer.displayName}
                             gender={conv.peer.gender}
@@ -2069,6 +2070,7 @@ function ChatsWorkspace() {
                         </button>
                       ) : (
                         <Avatar
+                          userId={conv.peer.userId}
                           src={conv.peer.avatarUrl}
                           name={conv.peer.displayName}
                           gender={conv.peer.gender}
@@ -2217,6 +2219,7 @@ function ChatsWorkspace() {
                               className="rounded-full p-[2px] ring-2 ring-[var(--foreground)] transition active:scale-95"
                             >
                               <Avatar
+                                userId={activeConversation.peer.userId}
                                 src={activeConversation.peer.avatarUrl}
                                 name={activeConversation.peer.displayName}
                                 gender={activeConversation.peer.gender}
@@ -2226,6 +2229,7 @@ function ChatsWorkspace() {
                           ) : (
                             <Link href={userProfileHref(activeConversation.peer.userId)}>
                               <Avatar
+                                userId={activeConversation.peer.userId}
                                 src={activeConversation.peer.avatarUrl}
                                 name={activeConversation.peer.displayName}
                                 gender={activeConversation.peer.gender}
@@ -2984,6 +2988,7 @@ function ChatsWorkspace() {
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Avatar
+                          userId={friend.userId}
                           src={friend.avatarUrl}
                           name={friend.displayName}
                           gender={friend.gender}
